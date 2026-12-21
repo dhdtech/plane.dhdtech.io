@@ -32,6 +32,7 @@ import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-red
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
+import type { TEpicChildrenMap } from "../epic-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { isIssueNew } from "../utils";
 import { IssueColumn } from "./issue-column";
@@ -45,6 +46,7 @@ interface Props {
   portalElement: React.MutableRefObject<HTMLDivElement | null>;
   nestingLevel: number;
   issueId: string;
+  epicChildrenMap?: TEpicChildrenMap;
   isScrolled: MutableRefObject<boolean>;
   containerRef: MutableRefObject<HTMLTableElement | null>;
   spreadsheetColumnsList: (keyof IIssueDisplayProperties)[];
@@ -58,6 +60,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
   const {
     displayProperties,
     issueId,
+    epicChildrenMap,
     isEstimateEnabled,
     nestingLevel,
     portalElement,
@@ -120,6 +123,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
           isScrolled={isScrolled}
           isExpanded={isExpanded}
           setExpanded={setExpanded}
+          hasEpicChildren={!!epicChildrenMap?.[issueId]?.length}
           spreadsheetColumnsList={spreadsheetColumnsList}
           selectionHelpers={selectionHelpers}
           isEpic={isEpic}
@@ -132,6 +136,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
           <SpreadsheetIssueRow
             key={subIssueId}
             issueId={subIssueId}
+            epicChildrenMap={epicChildrenMap}
             displayProperties={displayProperties}
             quickActions={quickActions}
             canEditProperties={canEditProperties}
@@ -163,6 +168,7 @@ interface IssueRowDetailsProps {
   isScrolled: MutableRefObject<boolean>;
   isExpanded: boolean;
   setExpanded: Dispatch<SetStateAction<boolean>>;
+  hasEpicChildren?: boolean;
   spreadsheetColumnsList: (keyof IIssueDisplayProperties)[];
   spacingLeft?: number;
   selectionHelpers: TSelectionHelper;
@@ -182,6 +188,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
     isScrolled,
     isExpanded,
     setExpanded,
+    hasEpicChildren = false,
     spreadsheetColumnsList,
     spacingLeft = 6,
     selectionHelpers,
@@ -339,7 +346,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
 
               {/* sub-issues chevron */}
               <div className="grid size-4 place-items-center">
-                {subIssuesCount > 0 && !isEpic && (
+                {(subIssuesCount > 0 || hasEpicChildren) && !isEpic && (
                   <button
                     type="button"
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"

@@ -14,6 +14,7 @@ import { useParams } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { useOutsideClickDetector } from "@plane/hooks";
 // types
+import { ChevronRightIcon } from "@plane/propel/icons";
 import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import { Tooltip } from "@plane/propel/tooltip";
 import type { TIssue, IIssueDisplayProperties, IIssueMap } from "@plane/types";
@@ -28,10 +29,13 @@ import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifi
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
+import { useLabel } from "@/hooks/store/use-label";
 import { useProject } from "@/hooks/store/use-project";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
+import { isEpicIssueByLabel } from "../epic-children";
+import type { TEpicChildrenMap } from "../epic-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { IssueProperties } from "../properties/all-properties";
 
@@ -40,6 +44,9 @@ interface IssueBlockProps {
   groupId: string;
   subGroupId: string;
   issuesMap: IIssueMap;
+  epicChildrenMap?: TEpicChildrenMap;
+  hasHiddenEpicChildren?: boolean;
+  nestingLevel?: number;
   displayProperties: IIssueDisplayProperties | undefined;
   draggableId: string;
   canDropOverIssue: boolean;
@@ -59,11 +66,25 @@ interface IssueDetailsBlockProps {
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
   quickActions: TRenderQuickActions;
   isReadOnly: boolean;
+  isExpanded?: boolean;
+  showExpandToggle?: boolean;
+  onToggleExpand?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   isEpic?: boolean;
 }
 
 const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props: IssueDetailsBlockProps) {
-  const { cardRef, issue, updateIssue, quickActions, isReadOnly, displayProperties, isEpic = false } = props;
+  const {
+    cardRef,
+    issue,
+    updateIssue,
+    quickActions,
+    isReadOnly,
+    isExpanded = false,
+    showExpandToggle = false,
+    onToggleExpand,
+    displayProperties,
+    isEpic = false,
+  } = props;
   // refs
   const menuActionRef = useRef<HTMLDivElement | null>(null);
   // states
@@ -94,7 +115,23 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
 
   return (
     <>
-      <div className="relative">
+      <div className="relative flex items-center gap-1">
+        {showExpandToggle && (
+          <button
+            type="button"
+            aria-label={isExpanded ? "Collapse sub work items" : "Expand sub work items"}
+            aria-expanded={isExpanded}
+            className="grid size-4 flex-shrink-0 place-items-center rounded-xs text-placeholder hover:text-tertiary"
+            onClick={onToggleExpand}
+          >
+            <ChevronRightIcon
+              className={cn("size-3.5", {
+                "rotate-90": isExpanded,
+              })}
+              strokeWidth={2.5}
+            />
+          </button>
+        )}
         {issue.project_id && (
           <IssueIdentifier
             issueId={issue.id}
@@ -145,6 +182,9 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
     groupId,
     subGroupId,
     issuesMap,
+    epicChildrenMap,
+    hasHiddenEpicChildren = false,
+    nestingLevel = 0,
     displayProperties,
     canDropOverIssue,
     canDragIssuesInCurrentGrouping,
@@ -158,11 +198,15 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
 
   const cardRef = useRef<HTMLAnchorElement | null>(null);
   // router
-  const { workspaceSlug: routerWorkspaceSlug } = useParams();
+  const { workspaceSlug: routerWorkspaceSlug, projectId: routerProjectId } = useParams();
   const workspaceSlug = routerWorkspaceSlug?.toString();
+  const projectId = routerProjectId?.toString();
   // hooks
   const { getProjectIdentifierById } = useProject();
-  const { getIsIssuePeeked } = useIssueDetail(isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES);
+  const { getLabelById } = useLabel();
+  const { getIsIssuePeeked, subIssues: subIssuesStore } = useIssueDetail(
+    isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES
+  );
   const { handleRedirection } = useIssuePeekOverviewRedirection(isEpic);
   const { isMobile } = usePlatformOS();
 
@@ -175,10 +219,33 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
 
   const [isDraggingOverBlock, setIsDraggingOverBlock] = useState(false);
   const [isCurrentBlockDragging, setIsCurrentBlockDragging] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const canEditIssueProperties = canEditProperties(issue?.project_id ?? undefined);
+  const isNestedChild = nestingLevel > 0;
+  const isEpicLabelIssue = isEpicIssueByLabel(issue, getLabelById);
+  const subIssuesCount = issue?.sub_issues_count ?? 0;
+  const showExpandToggle = isEpicLabelIssue && !isEpic && (subIssuesCount > 0 || hasHiddenEpicChildren);
+  const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
 
-  const isDragAllowed = canDragIssuesInCurrentGrouping && !issue?.tempId && canEditIssueProperties;
+  const handleToggleExpand = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    event.preventDefault();
+    const nextIsExpanded = !isExpanded;
+
+    if (nextIsExpanded) {
+      const existingSubIssues = subIssuesStore.subIssuesByIssueId(issueId);
+      const parentProjectId = issue?.project_id ?? projectId;
+
+      if (!existingSubIssues && workspaceSlug && parentProjectId) {
+        subIssuesStore.fetchSubIssues(workspaceSlug, parentProjectId, issueId);
+      }
+    }
+
+    setIsExpanded(nextIsExpanded);
+  };
+
+  const isDragAllowed = !isNestedChild && canDragIssuesInCurrentGrouping && !issue?.tempId && canEditIssueProperties;
   const projectIdentifier = getProjectIdentifierById(issue?.project_id);
 
   const workItemLink = generateWorkItemLink({
@@ -219,7 +286,7 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
       }),
       dropTargetForElements({
         element,
-        canDrop: ({ source }) => source?.data?.id !== issue?.id && canDropOverIssue,
+        canDrop: ({ source }) => !isNestedChild && source?.data?.id !== issue?.id && canDropOverIssue,
         getData: () => ({ id: issue?.id, type: "ISSUE" }),
         onDragEnter: () => {
           setIsDraggingOverBlock(true);
@@ -233,7 +300,15 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
       })
     );
     // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
-  }, [cardRef?.current, issue?.id, isDragAllowed, canDropOverIssue, setIsCurrentBlockDragging, setIsDraggingOverBlock]);
+  }, [
+    cardRef?.current,
+    issue?.id,
+    isDragAllowed,
+    canDropOverIssue,
+    isNestedChild,
+    setIsCurrentBlockDragging,
+    setIsDraggingOverBlock,
+  ]);
 
   if (!issue) return null;
 
@@ -246,7 +321,7 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
         className={cn("group/kanban-block relative mb-2", { "z-[1]": isCurrentBlockDragging })}
         onDragStart={() => {
           if (isDragAllowed) setIsCurrentBlockDragging(true);
-          else {
+          else if (!isNestedChild) {
             setToast({
               type: TOAST_TYPE.WARNING,
               title: "Cannot move work item",
@@ -284,12 +359,41 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
               displayProperties={displayProperties}
               updateIssue={updateIssue}
               quickActions={quickActions}
-              isReadOnly={!canEditIssueProperties}
+              isReadOnly={isNestedChild || !canEditIssueProperties}
+              isExpanded={isExpanded}
+              showExpandToggle={showExpandToggle}
+              onToggleExpand={handleToggleExpand}
               isEpic={isEpic}
             />
           </RenderIfVisible>
         </ControlLink>
       </div>
+      {isExpanded && showExpandToggle && (
+        <div className="mb-2 ml-3 border-l border-subtle pl-2">
+          {subIssues?.map((subIssueId) => (
+            <KanbanIssueBlock
+              key={`${subIssueId}__nested`}
+              issueId={subIssueId}
+              groupId={groupId}
+              subGroupId={subGroupId}
+              issuesMap={issuesMap}
+              epicChildrenMap={epicChildrenMap}
+              hasHiddenEpicChildren={!!epicChildrenMap?.[subIssueId]?.length}
+              nestingLevel={nestingLevel + 1}
+              displayProperties={displayProperties}
+              draggableId={`${subIssueId}__nested`}
+              canDropOverIssue={false}
+              canDragIssuesInCurrentGrouping={false}
+              updateIssue={updateIssue}
+              quickActions={quickActions}
+              canEditProperties={canEditProperties}
+              scrollableContainerRef={scrollableContainerRef}
+              shouldRenderByDefault
+              isEpic={isEpic}
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 });

@@ -24,6 +24,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
+import type { TEpicChildrenMap } from "../epic-children";
 import { HIGHLIGHT_CLASS, getIssueBlockId, isIssueNew } from "../utils";
 import { IssueBlock } from "./block";
 import type { TRenderQuickActions } from "./list-view-types";
@@ -31,6 +32,7 @@ import type { TRenderQuickActions } from "./list-view-types";
 type Props = {
   issueId: string;
   issuesMap: TIssueMap;
+  epicChildrenMap?: TEpicChildrenMap;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
   quickActions: TRenderQuickActions;
   canEditProperties: (projectId: string | undefined) => boolean;
@@ -52,6 +54,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   const {
     issueId,
     issuesMap,
+    epicChildrenMap,
     groupId,
     updateIssue,
     quickActions,
@@ -130,6 +133,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   if (!issueId || !issuesMap[issueId]?.created_at) return null;
 
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const hasEpicChildren = !!epicChildrenMap?.[issueId]?.length;
   return (
     <div className="relative" ref={issueBlockRef} id={getIssueBlockId(issueId, groupId)}>
       <DropIndicator classNames={"absolute top-0 z-[2]"} isVisible={instruction === "DRAG_OVER"} />
@@ -152,6 +156,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
           displayProperties={displayProperties}
           isExpanded={isExpanded}
           setExpanded={setExpanded}
+          hasEpicChildren={hasEpicChildren}
           nestingLevel={nestingLevel}
           spacingLeft={spacingLeft}
           selectionHelpers={selectionHelpers}
@@ -169,6 +174,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
             key={`${subIssueId}`}
             issueId={subIssueId}
             issuesMap={issuesMap}
+            epicChildrenMap={epicChildrenMap}
             updateIssue={updateIssue}
             quickActions={quickActions}
             canEditProperties={canEditProperties}

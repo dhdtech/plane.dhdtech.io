@@ -42,6 +42,7 @@ import { useProjectState } from "@/hooks/store/use-project-state";
 import { useIntersectionObserver } from "@/hooks/use-intersection-observer";
 import { useIssuesStore } from "@/hooks/use-issue-layout-store";
 // local imports
+import type { TEpicChildrenMap } from "../epic-children";
 import { GroupDragOverlay } from "../group-drag-overlay";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { KanbanQuickAddIssueButton, QuickAddIssueRoot } from "../quick-add";
@@ -51,6 +52,7 @@ interface IKanbanGroup {
   groupId: string;
   issuesMap: IIssueMap;
   groupedIssueIds: TGroupedIssues | TSubGroupedIssues;
+  epicChildrenMap?: TEpicChildrenMap;
   displayProperties: IIssueDisplayProperties | undefined;
   sub_group_by: TIssueGroupByOptions | undefined;
   group_by: TIssueGroupByOptions | undefined;
@@ -80,6 +82,7 @@ export const KanbanGroup = observer(function KanbanGroup(props: IKanbanGroup) {
     orderBy,
     sub_group_by,
     issuesMap,
+    epicChildrenMap,
     displayProperties,
     groupedIssueIds,
     isDropDisabled,
@@ -302,6 +305,7 @@ export const KanbanGroup = observer(function KanbanGroup(props: IKanbanGroup) {
         sub_group_id={sub_group_id}
         groupId={groupId}
         issuesMap={issuesMap}
+        epicChildrenMap={epicChildrenMap}
         issueIds={issueIds || []}
         displayProperties={displayProperties}
         updateIssue={updateIssue}

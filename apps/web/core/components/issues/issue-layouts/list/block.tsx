@@ -44,6 +44,7 @@ interface IssueBlockProps {
   spacingLeft?: number;
   isExpanded: boolean;
   setExpanded: Dispatch<SetStateAction<boolean>>;
+  hasEpicChildren?: boolean;
   selectionHelpers: TSelectionHelper;
   isCurrentBlockDragging: boolean;
   setIsCurrentBlockDragging: React.Dispatch<React.SetStateAction<boolean>>;
@@ -64,6 +65,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
     spacingLeft = 14,
     isExpanded,
     setExpanded,
+    hasEpicChildren = false,
     selectionHelpers,
     isCurrentBlockDragging,
     setIsCurrentBlockDragging,
@@ -249,7 +251,7 @@ export const IssueBlock = observer(function IssueBlock(props: IssueBlockProps) {
 
               {/* sub-issues chevron */}
               <div className="grid size-4 flex-shrink-0 place-items-center">
-                {subIssuesCount > 0 && !isEpic && (
+                {(subIssuesCount > 0 || hasEpicChildren) && !isEpic && (
                   <button
                     type="button"
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"

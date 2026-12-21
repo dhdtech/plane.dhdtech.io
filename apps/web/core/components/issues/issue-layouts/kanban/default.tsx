@@ -25,12 +25,14 @@ import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { KanbanColumnLoader } from "@/components/ui/loader/layouts/kanban-layout-loader";
 // hooks
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
+import { useLabel } from "@/hooks/store/use-label";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // types
 // parent components
 import { useWorkFlowFDragNDrop } from "@/components/workflow";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import type { GroupDropLocation } from "../utils";
+import { filterEpicChildrenFromGroupedIssueIds } from "../epic-children";
 import { getGroupByColumns, isWorkspaceLevel, getApproximateCardHeight } from "../utils";
 // components
 import { HeaderGroupByCard } from "./headers/group-by-card";
@@ -101,8 +103,13 @@ export const KanBan = observer(function KanBan(props: IKanBan) {
   // store hooks
   const storeType = useIssueStoreType();
   const issueKanBanView = useKanbanView();
+  const { getLabelById } = useLabel();
   // derived values
   const isDragDisabled = !issueKanBanView?.getCanUserDragDrop(group_by, sub_group_by);
+
+  const { groupedIssueIds: visibleGroupedIssueIds, epicChildrenMap } = isEpic
+    ? { groupedIssueIds, epicChildrenMap: {} }
+    : filterEpicChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, getLabelById);
 
   const { getIsWorkflowWorkItemCreationDisabled } = useWorkFlowFDragNDrop(group_by, sub_group_by);
 
@@ -153,8 +160,8 @@ export const KanBan = observer(function KanBan(props: IKanBan) {
           if (groupByVisibilityToggle.showGroup === false) return <></>;
 
           const issueIds = isSubGroup
-            ? ((groupedIssueIds as TSubGroupedIssues)?.[subList.id]?.[sub_group_id] ?? [])
-            : ((groupedIssueIds as TGroupedIssues)?.[subList.id] ?? []);
+            ? ((visibleGroupedIssueIds as TSubGroupedIssues)?.[subList.id]?.[sub_group_id] ?? [])
+            : ((visibleGroupedIssueIds as TGroupedIssues)?.[subList.id] ?? []);
           const issueLength = issueIds?.length;
           const groupHeight = issueLength * approximateCardHeight;
 
@@ -209,7 +216,8 @@ export const KanBan = observer(function KanBan(props: IKanBan) {
                   <KanbanGroup
                     groupId={subList.id}
                     issuesMap={issuesMap}
-                    groupedIssueIds={groupedIssueIds}
+                    groupedIssueIds={visibleGroupedIssueIds}
+                    epicChildrenMap={epicChildrenMap}
                     displayProperties={displayProperties}
                     sub_group_by={sub_group_by}
                     group_by={group_by}

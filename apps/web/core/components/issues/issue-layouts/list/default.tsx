@@ -25,12 +25,14 @@ import type {
 // components
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
 // hooks
+import { useLabel } from "@/hooks/store/use-label";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // plane web components
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // plane web hooks
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // utils
+import { filterEpicChildrenFromGroupedIssueIds } from "../epic-children";
 import type { GroupDropLocation } from "../utils";
 import { getGroupByColumns, isWorkspaceLevel, isSubGrouped } from "../utils";
 import { ListGroup } from "./list-group";
@@ -84,8 +86,16 @@ export const List = observer(function List(props: IList) {
   const storeType = useIssueStoreType();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
+  const { getLabelById } = useLabel();
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const { groupedIssueIds: visibleGroupedIssueIds, epicChildrenMap } = isEpic
+    ? { groupedIssueIds, epicChildrenMap: {} }
+    : (filterEpicChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, getLabelById) as {
+        groupedIssueIds: TGroupedIssues;
+        epicChildrenMap: Record<string, string[]>;
+      });
 
   const groups = getGroupByColumns({
     groupBy: group_by as GroupByColumnTypes,
@@ -122,9 +132,9 @@ export const List = observer(function List(props: IList) {
   let entities: Record<string, string[]> = {};
 
   if (is_list) {
-    entities = Object.assign(orderedGroups, { [groupIds[0]]: groupedIssueIds[ALL_ISSUES] ?? [] });
-  } else if (!isSubGrouped(groupedIssueIds)) {
-    entities = Object.assign(orderedGroups, { ...groupedIssueIds });
+    entities = Object.assign(orderedGroups, { [groupIds[0]]: visibleGroupedIssueIds[ALL_ISSUES] ?? [] });
+  } else if (!isSubGrouped(visibleGroupedIssueIds)) {
+    entities = Object.assign(orderedGroups, { ...visibleGroupedIssueIds });
   } else {
     entities = orderedGroups;
   }
@@ -145,8 +155,9 @@ export const List = observer(function List(props: IList) {
                 {groups.map((group: IGroupByColumn) => (
                   <ListGroup
                     key={group.id}
-                    groupIssueIds={groupedIssueIds?.[group.id]}
+                    groupIssueIds={visibleGroupedIssueIds?.[group.id]}
                     issuesMap={issuesMap}
+                    epicChildrenMap={epicChildrenMap}
                     group_by={group_by}
                     group={group}
                     updateIssue={updateIssue}

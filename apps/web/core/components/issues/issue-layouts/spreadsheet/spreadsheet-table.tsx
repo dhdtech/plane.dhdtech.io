@@ -17,6 +17,7 @@ import { useIssuesStore } from "@/hooks/use-issue-layout-store";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { useTableKeyboardNavigation } from "@/hooks/use-table-keyboard-navigation";
 // local imports
+import type { TEpicChildrenMap } from "../epic-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { getDisplayPropertiesCount } from "../utils";
 import { SpreadsheetIssueRow } from "./issue-row";
@@ -27,6 +28,7 @@ type Props = {
   displayFilters: IIssueDisplayFilterOptions;
   handleDisplayFilterUpdate: (data: Partial<IIssueDisplayFilterOptions>) => void;
   issueIds: string[];
+  epicChildrenMap?: TEpicChildrenMap;
   isEstimateEnabled: boolean;
   quickActions: TRenderQuickActions;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
@@ -46,6 +48,7 @@ export const SpreadsheetTable = observer(function SpreadsheetTable(props: Props)
     displayFilters,
     handleDisplayFilterUpdate,
     issueIds,
+    epicChildrenMap,
     isEstimateEnabled,
     portalElement,
     quickActions,
@@ -127,6 +130,7 @@ export const SpreadsheetTable = observer(function SpreadsheetTable(props: Props)
           <SpreadsheetIssueRow
             key={id}
             issueId={id}
+            epicChildrenMap={epicChildrenMap}
             displayProperties={displayProperties}
             quickActions={quickActions}
             canEditProperties={canEditProperties}

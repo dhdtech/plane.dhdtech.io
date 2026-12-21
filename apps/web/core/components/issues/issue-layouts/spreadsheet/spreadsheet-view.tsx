@@ -15,9 +15,12 @@ import { EIssueLayoutTypes } from "@plane/types";
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // hooks
+import { useIssues } from "@/hooks/store/use-issues";
+import { useLabel } from "@/hooks/store/use-label";
 import { useProject } from "@/hooks/store/use-project";
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // local imports
+import { filterEpicChildrenFromIssueIds } from "../epic-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { QuickAddIssueRoot, SpreadsheetAddIssueButton } from "../quick-add";
 import { SpreadsheetTable } from "./spreadsheet-table";
@@ -62,8 +65,14 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
   const portalRef = useRef<HTMLDivElement | null>(null);
   // store hooks
   const { currentProjectDetails } = useProject();
+  const { issueMap } = useIssues();
+  const { getLabelById } = useLabel();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
+
+  const { issueIds: visibleIssueIds, epicChildrenMap } = isEpic
+    ? { issueIds: issueIds ?? [], epicChildrenMap: {} }
+    : filterEpicChildrenFromIssueIds(issueIds, issueMap, getLabelById);
 
   const isEstimateEnabled: boolean = currentProjectDetails?.estimate !== null;
 
@@ -75,14 +84,14 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
         return true;
       });
 
-  if (!issueIds || issueIds.length === 0) return <></>;
+  if (!visibleIssueIds || visibleIssueIds.length === 0) return <></>;
   return (
     <div className="relative flex h-full w-full flex-col overflow-x-hidden bg-layer-1 whitespace-nowrap text-secondary">
       <div ref={portalRef} className="spreadsheet-menu-portal" />
       <MultipleSelectGroup
         containerRef={containerRef}
         entities={{
-          [SPREADSHEET_SELECT_GROUP]: issueIds,
+          [SPREADSHEET_SELECT_GROUP]: visibleIssueIds,
         }}
         disabled={!isBulkOperationsEnabled || isEpic}
       >
@@ -93,7 +102,8 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
                 displayProperties={displayProperties}
                 displayFilters={displayFilters}
                 handleDisplayFilterUpdate={handleDisplayFilterUpdate}
-                issueIds={issueIds}
+                issueIds={visibleIssueIds}
+                epicChildrenMap={epicChildrenMap}
                 isEstimateEnabled={isEstimateEnabled}
                 portalElement={portalRef}
                 quickActions={quickActions}
