@@ -61,6 +61,7 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
+from plane.utils.epic_state_sync import sync_epic_children_state
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -214,6 +215,11 @@ class IssueViewSet(BaseViewSet):
 
     def get_serializer_class(self):
         return IssueCreateSerializer if self.action in ["create", "update", "partial_update"] else IssueSerializer
+
+    def perform_update(self, serializer):
+        previous_state_id = serializer.instance.state_id
+        instance = serializer.save()
+        sync_epic_children_state(instance, previous_state_id, self.request.user)
 
     def get_queryset(self):
         issues = Issue.issue_objects.filter(
@@ -677,9 +683,11 @@ class IssueViewSet(BaseViewSet):
         current_instance = json.dumps(IssueDetailSerializer(issue).data, cls=DjangoJSONEncoder)
 
         requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
+        previous_state_id = issue.state_id
         serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
         if serializer.is_valid():
             serializer.save()
+            sync_epic_children_state(issue, previous_state_id, request.user)
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update
             # Log all the updates

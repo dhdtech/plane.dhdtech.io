@@ -4,23 +4,12 @@
  * See the LICENSE file for details.
  */
 
-import type { IIssueLabel, TGroupedIssues, TIssue, TIssueMap, TSubGroupedIssues } from "@plane/types";
+import type { IIssueLabel, TGroupedIssues, TIssueMap, TSubGroupedIssues } from "@plane/types";
+import { EPIC_LABEL_NAME, isEpicIssueByLabel } from "@/helpers/epic.helper";
 
 export type TEpicChildrenMap = Record<string, string[]>;
 
-export const EPIC_LABEL_NAME = "epic";
-
-export const isEpicIssueByLabel = (
-  issue: TIssue | undefined,
-  getLabelById: (labelId: string) => IIssueLabel | null
-): boolean => {
-  if (!issue?.label_ids?.length) return false;
-
-  return issue.label_ids.some((labelId) => {
-    const label = getLabelById(labelId);
-    return label?.name?.trim().toLowerCase() === EPIC_LABEL_NAME;
-  });
-};
+export { EPIC_LABEL_NAME, isEpicIssueByLabel };
 
 const isNestedGroupedIssues = (
   groupedIssueIds: TGroupedIssues | TSubGroupedIssues

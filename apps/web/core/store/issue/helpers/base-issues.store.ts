@@ -30,6 +30,7 @@ import { EIssueServiceType, EIssueLayoutTypes } from "@plane/types";
 // helpers
 import { convertToISODateString } from "@plane/utils";
 // plane web imports
+import { isEpicIssueByLabel } from "@/helpers/epic.helper";
 // services
 import { CycleService } from "@/services/cycle.service";
 import { IssueArchiveService, IssueService } from "@/services/issue";
@@ -561,10 +562,30 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
   ) {
     // Store Before state of the issue
     const issueBeforeUpdate = clone(this.rootIssueStore.issues.getIssueById(issueId));
+    const currentIssue = issueBeforeUpdate ?? this.rootIssueStore.issues.getIssueById(issueId);
+    const previousChildStateIds: Record<string, TIssue["state_id"]> = {};
+    const isEpicStateChange =
+      data.state_id !== undefined &&
+      currentIssue !== undefined &&
+      currentIssue.state_id !== data.state_id &&
+      isEpicIssueByLabel(currentIssue, (labelId) => this.rootIssueStore.labelMap?.[labelId] ?? null);
+    const epicChildIds = isEpicStateChange
+      ? Object.values(this.rootIssueStore.issues.issuesMap)
+          .filter((issue) => issue && issue.id !== issueId && issue.parent_id === issueId)
+          .map((issue) => issue.id)
+      : [];
     try {
       // Update the Respective Stores
       this.rootIssueStore.issues.updateIssue(issueId, data);
       this.updateIssueList({ ...issueBeforeUpdate, ...data } as TIssue, issueBeforeUpdate);
+
+      // Cascade the state change to the epic's loaded direct children
+      epicChildIds.forEach((childId) => {
+        const childBeforeUpdate = this.rootIssueStore.issues.getIssueById(childId);
+        if (!childBeforeUpdate || childBeforeUpdate.state_id === data.state_id) return;
+        previousChildStateIds[childId] = childBeforeUpdate.state_id;
+        this.rootIssueStore.issues.updateIssue(childId, { state_id: data.state_id });
+      });
 
       // Check if should Sync
       if (!shouldSync) return;
@@ -581,6 +602,10 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       // call fetch Parent Stats
       this.fetchParentStats(workspaceSlug, projectId);
     } catch (error) {
+      // Revert the cascaded state of the epic's children
+      Object.entries(previousChildStateIds).forEach(([childId, stateId]) => {
+        this.rootIssueStore.issues.updateIssue(childId, { state_id: stateId });
+      });
       // If errored out update store again to revert the change
       this.rootIssueStore.issues.updateIssue(issueId, issueBeforeUpdate ?? {});
       this.updateIssueList(issueBeforeUpdate, { ...issueBeforeUpdate, ...data } as TIssue);

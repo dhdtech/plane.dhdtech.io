@@ -79,6 +79,7 @@ from plane.db.models import (
     Workspace,
 )
 from plane.settings.storage import S3Storage
+from plane.utils.epic_state_sync import sync_epic_children_state
 from plane.utils.path_validator import sanitize_filename
 from plane.utils.order_queryset import (
     ACTIVITY_ORDER_BY_ALLOWLIST,
@@ -644,6 +645,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                 # Get the requested data, encode it as django object and pass it
                 # to serializer to validation
                 requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
+                previous_state_id = issue.state_id
                 serializer = IssueSerializer(
                     issue,
                     data=request.data,
@@ -657,6 +659,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     # If the serializer is valid, save the issue and dispatch
                     # the update issue activity worker event.
                     serializer.save()
+                    sync_epic_children_state(issue, previous_state_id, request.user)
                     issue_activity.delay(
                         type="issue.activity.updated",
                         requested_data=requested_data,
@@ -778,6 +781,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
         project = Project.objects.get(pk=project_id)
         current_instance = json.dumps(IssueSerializer(issue).data, cls=DjangoJSONEncoder)
         requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
+        previous_state_id = issue.state_id
         serializer = IssueSerializer(
             issue,
             data=request.data,
@@ -804,6 +808,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                 )
 
             serializer.save()
+            sync_epic_children_state(issue, previous_state_id, request.user)
             issue_activity.delay(
                 type="issue.activity.updated",
                 requested_data=requested_data,
