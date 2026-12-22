@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # See the LICENSE file for details.
 
-from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Value
+from django.db.models import F, Func, IntegerField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 
 from plane.db.models import IssueRelation
@@ -11,7 +11,7 @@ from plane.db.models import IssueRelation
 def _count_subquery(queryset):
     return Coalesce(
         Subquery(
-            queryset.order_by().annotate(count=Count("id")).values("count"),
+            queryset.order_by().annotate(count=Func(F("id"), function="Count")).values("count"),
             output_field=IntegerField(),
         ),
         Value(0),
