@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { CommandPaletteScreen } from '@ds/command-palette-screen/CommandPaletteScreen';
 import { useApp, type PreviewState } from '../app/context';
+import { parseProjectRoute, userInitials, userName } from '../app/util';
+import { usePlane } from '../app/workspace';
 import { ChevronSelect, Dropdown, LogoLockup } from './ui';
 
 interface NavItem {
@@ -37,33 +39,10 @@ interface NavItem {
   badge?: boolean;
 }
 
-const PRIMARY_NAV: NavItem[] = [
-  { href: '/app/home', label: 'Home', icon: <Home size={16} aria-hidden="true" /> },
-  { href: '/app/inbox', label: 'Inbox', icon: <Inbox size={16} aria-hidden="true" />, count: 2 },
-  { href: '/app/notifications', label: 'Notifications', icon: <Bell size={16} aria-hidden="true" />, badge: true },
-  { href: '/app/projects', label: 'Projects', icon: <FolderKanban size={16} aria-hidden="true" /> },
-  { href: '/app/projects/website-redesign/work-items', label: 'Work items', icon: <ListTodo size={16} aria-hidden="true" /> },
-  { href: '/app/cycles', label: 'Cycles', icon: <RefreshCw size={16} aria-hidden="true" /> },
-  { href: '/app/modules', label: 'Modules', icon: <Boxes size={16} aria-hidden="true" /> },
-  { href: '/app/pages', label: 'Pages', icon: <FileText size={16} aria-hidden="true" /> },
-  { href: '/app/stickies', label: 'Stickies', icon: <StickyNote size={16} aria-hidden="true" /> },
-  { href: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={16} aria-hidden="true" /> },
-];
-
-const WORKSPACE_NAV: NavItem[] = [
-  { href: '/app/settings/workspace', label: 'Workspace settings', icon: <Settings size={16} aria-hidden="true" /> },
-  { href: '/app/profile', label: 'Profile', icon: <User size={16} aria-hidden="true" /> },
-  { href: '/app/billing', label: 'Billing & plans', icon: <CreditCard size={16} aria-hidden="true" /> },
-  { href: '/admin', label: 'Admin console', icon: <Shield size={16} aria-hidden="true" /> },
-  { href: '/spaces/website-redesign', label: 'Public space', icon: <LayoutGrid size={16} aria-hidden="true" /> },
-];
-
 const TITLES: Array<[string, string]> = [
   ['/app/home', 'Home'],
   ['/app/inbox', 'Inbox'],
   ['/app/notifications', 'Notifications'],
-  ['/app/projects/website-redesign/work-items', 'Work items'],
-  ['/app/projects/website-redesign/issues/', 'Work item'],
   ['/app/projects', 'Projects'],
   ['/app/cycles', 'Cycles'],
   ['/app/modules', 'Modules'],
@@ -74,30 +53,14 @@ const TITLES: Array<[string, string]> = [
   ['/app/settings/project', 'Project settings'],
   ['/app/profile', 'Profile'],
   ['/app/billing', 'Billing & plans'],
-  ['/admin', 'Admin'],
+  ['/admin', 'Admin console'],
   ['/spaces/', 'Public space'],
 ];
 
-const TITLE_BY_HREF: Record<string, string> = {
-  '/app/home': 'Home',
-  '/app/inbox': 'Inbox',
-  '/app/notifications': 'Notifications',
-  '/app/projects': 'Projects',
-  '/app/projects/website-redesign/work-items': 'Work items',
-  '/app/cycles': 'Cycles',
-  '/app/modules': 'Modules',
-  '/app/pages': 'Pages',
-  '/app/stickies': 'Stickies',
-  '/app/analytics': 'Analytics',
-  '/app/settings/workspace': 'Workspace settings',
-  '/app/settings/project': 'Project settings',
-  '/app/profile': 'Profile',
-  '/app/billing': 'Billing & plans',
-  '/admin': 'Admin console',
-  '/spaces/website-redesign': 'Public space',
-};
-
 export function routeTitle(path: string): string {
+  const route = parseProjectRoute(path);
+  if (route.isIssue) return route.issueKeyValue ?? 'Work item';
+  if (route.isWorkItems) return 'Work items';
   const hit = TITLES.find(([prefix]) => path.startsWith(prefix));
   if (hit) return hit[1];
   return 'Plane';
@@ -109,9 +72,15 @@ function readTheme(): 'light' | 'dark' {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { path, navigate, previewState, setPreviewState, requestCreate, paletteOpen, setPaletteOpen } = useApp();
+  const { workspace, workspaces, projects, user, signOut, switchWorkspace } = usePlane();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
   const [paletteQuery, setPaletteQuery] = useState('');
+
+  const route = parseProjectRoute(path);
+  const currentProject = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
+  const workItemsHref = currentProject ? `/app/projects/${currentProject.id}/work-items` : '/app/projects';
+  const workspaceName = workspace?.name ?? 'Workspace';
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -145,21 +114,40 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const active = (href: string) => {
-    if (href === '/app/projects/website-redesign/work-items') {
-      return path.startsWith('/app/projects/website-redesign/');
+    if (href === workItemsHref && workItemsHref !== '/app/projects') {
+      return route.isWorkItems || route.isIssue || path === '/app/work-items';
     }
-    if (href === '/app/projects') {
-      return path === '/app/projects';
-    }
-    if (href === '/app/settings/workspace') return path.startsWith('/app/settings/workspace');
+    if (href === '/app/projects') return path === '/app/projects';
     if (href === '/app/settings/project') return path.startsWith('/app/settings/project');
+    if (href === '/app/settings/workspace') return path.startsWith('/app/settings/workspace');
     return path === href;
   };
+
+  const primaryNav: NavItem[] = [
+    { href: '/app/home', label: 'Home', icon: <Home size={16} aria-hidden="true" /> },
+    { href: '/app/inbox', label: 'Inbox', icon: <Inbox size={16} aria-hidden="true" /> },
+    { href: '/app/notifications', label: 'Notifications', icon: <Bell size={16} aria-hidden="true" /> },
+    { href: '/app/projects', label: 'Projects', icon: <FolderKanban size={16} aria-hidden="true" /> },
+    { href: workItemsHref, label: 'Work items', icon: <ListTodo size={16} aria-hidden="true" /> },
+    { href: '/app/cycles', label: 'Cycles', icon: <RefreshCw size={16} aria-hidden="true" /> },
+    { href: '/app/modules', label: 'Modules', icon: <Boxes size={16} aria-hidden="true" /> },
+    { href: '/app/pages', label: 'Pages', icon: <FileText size={16} aria-hidden="true" /> },
+    { href: '/app/stickies', label: 'Stickies', icon: <StickyNote size={16} aria-hidden="true" /> },
+    { href: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={16} aria-hidden="true" /> },
+  ];
+
+  const manageNav: NavItem[] = [
+    { href: '/app/settings/workspace', label: 'Workspace settings', icon: <Settings size={16} aria-hidden="true" /> },
+    { href: '/app/profile', label: 'Profile', icon: <User size={16} aria-hidden="true" /> },
+    { href: '/app/billing', label: 'Billing & plans', icon: <CreditCard size={16} aria-hidden="true" /> },
+    { href: '/admin', label: 'Admin console', icon: <Shield size={16} aria-hidden="true" /> },
+    { href: '/spaces/website-redesign', label: 'Public space', icon: <LayoutGrid size={16} aria-hidden="true" /> },
+  ];
 
   const navList = (items: NavItem[]) =>
     items.map((item) => (
       <button
-        key={item.href}
+        key={item.label}
         type="button"
         className="nav-item"
         data-active={active(item.href) ? 'true' : undefined}
@@ -174,12 +162,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     ));
 
   const paletteCommands = [
-    { id: 'new-issue', label: 'New work item', group: 'Create', shortcut: 'N', keywords: ['issue', 'task', 'create'], description: 'Create a work item in Website Redesign' },
+    { id: 'new-issue', label: 'New work item', group: 'Create', shortcut: 'N', keywords: ['issue', 'task', 'create'], description: 'Create a work item in the current project' },
     { id: '/app/home', label: 'Go to Home', group: 'Navigate', shortcut: 'G H', keywords: ['dashboard'] },
     { id: '/app/inbox', label: 'Go to Inbox', group: 'Navigate', shortcut: 'G I', keywords: ['requests'] },
     { id: '/app/notifications', label: 'Go to Notifications', group: 'Navigate', keywords: ['alerts'] },
     { id: '/app/projects', label: 'Go to Projects', group: 'Navigate', keywords: ['portfolio'] },
-    { id: '/app/projects/website-redesign/work-items', label: 'Go to Work items', group: 'Navigate', keywords: ['issues', 'board'] },
+    { id: workItemsHref, label: 'Go to Work items', group: 'Navigate', keywords: ['issues', 'board'] },
+    ...projects.map((p) => ({
+      id: `/app/projects/${p.id}/work-items`,
+      label: `Project: ${p.name}`,
+      group: 'Projects',
+      keywords: [p.identifier.toLowerCase(), p.name.toLowerCase()],
+      description: p.identifier,
+    })),
     { id: '/app/cycles', label: 'Go to Cycles', group: 'Navigate', keywords: ['sprints'] },
     { id: '/app/modules', label: 'Go to Modules', group: 'Navigate' },
     { id: '/app/pages', label: 'Go to Pages', group: 'Navigate', keywords: ['docs', 'wiki'] },
@@ -195,11 +190,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     { id: 'sign-out', label: 'Sign out', group: 'Account' },
   ];
 
-  const onSelectCommand = (id: string) => {
+  const onSelectCommand = async (id: string) => {
     setPaletteOpen(false);
     setPaletteQuery('');
     if (id === 'new-issue') {
-      navigate('/app/projects/website-redesign/work-items');
+      navigate(workItemsHref);
       requestCreate();
       return;
     }
@@ -208,11 +203,24 @@ export function AppShell({ children }: { children: ReactNode }) {
       return;
     }
     if (id === 'sign-out') {
+      await signOut();
       navigate('/sign-in');
       return;
     }
     if (id.startsWith('/')) navigate(id);
   };
+
+  const paletteResults = paletteQuery.trim()
+    ? [
+        ...projects
+          .filter((p) => `${p.name} ${p.identifier}`.toLowerCase().includes(paletteQuery.trim().toLowerCase()))
+          .slice(0, 6)
+          .map((p) => ({ id: `/app/projects/${p.id}/work-items`, title: p.name, subtitle: `${p.identifier} · Project` })),
+        ...(currentProject
+          ? [{ id: `/app/projects/${currentProject.id}/work-items`, title: `${currentProject.name} work items`, subtitle: 'Open board' }]
+          : []),
+      ]
+    : [];
 
   return (
     <div className="app-frame" data-sidebar-open={sidebarOpen ? 'true' : undefined}>
@@ -229,10 +237,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           width={236}
           trigger={() => (
             <button type="button" className="ws-switch" aria-label="Switch workspace">
-              <span className="ws-avatar" aria-hidden="true">AS</span>
+              <span className="ws-avatar" aria-hidden="true">{userInitials({ display_name: workspaceName })}</span>
               <span className="ws-meta">
-                <strong>Acme Studio</strong>
-                <span>Free plan · 5 members</span>
+                <strong>{workspaceName}</strong>
+                <span>{workspace ? `${workspace.total_members} member${workspace.total_members === 1 ? '' : 's'}` : 'Workspace'}</span>
               </span>
               <ChevronDown size={14} aria-hidden="true" style={{ marginLeft: 'auto', color: 'var(--color-text-muted)' }} />
             </button>
@@ -240,14 +248,22 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           {(close) => (
             <>
-              <button type="button" onClick={() => { close(); go('/app/home'); }}>
-                <span className="ws-avatar" style={{ width: 22, height: 22, fontSize: 10 }} aria-hidden="true">AS</span>
-                Acme Studio <span className="muted" style={{ marginLeft: 'auto' }}>current</span>
-              </button>
-              <button type="button" onClick={() => { close(); go('/app/home'); }}>
-                <span className="ws-avatar" style={{ width: 22, height: 22, fontSize: 10, background: 'var(--color-surface-sunken)', color: 'var(--color-text-body)' }} aria-hidden="true">NL</span>
-                Northwind Labs
-              </button>
+              {workspaces.map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={async () => {
+                    close();
+                    if (w.slug !== workspace?.slug) {
+                      await switchWorkspace(w);
+                      navigate('/app/home');
+                    }
+                  }}
+                >
+                  <span className="ws-avatar" style={{ width: 22, height: 22, fontSize: 10 }} aria-hidden="true">{userInitials({ display_name: w.name })}</span>
+                  {w.name} {w.slug === workspace?.slug ? <span className="muted" style={{ marginLeft: 'auto' }}>current</span> : null}
+                </button>
+              ))}
               <div className="sep" />
               <button type="button" onClick={() => { close(); go('/app/settings/workspace'); }}>
                 <Settings size={14} aria-hidden="true" /> Workspace settings
@@ -255,8 +271,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button type="button" onClick={() => { close(); go('/app/billing'); }}>
                 <CreditCard size={14} aria-hidden="true" /> Billing &amp; plans
               </button>
-              <button type="button" onClick={() => { close(); go('/sign-in'); }}>
-                <Plus size={14} aria-hidden="true" /> Add a workspace
+              <button type="button" onClick={() => { close(); go('/app/projects'); }}>
+                <Plus size={14} aria-hidden="true" /> New project
               </button>
             </>
           )}
@@ -264,20 +280,22 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <div className="nav-section">
           <span className="nav-label">Workspace</span>
-          {navList(PRIMARY_NAV)}
+          {navList(primaryNav)}
         </div>
 
-        <div className="nav-section">
-          <span className="nav-label">Project · Website Redesign</span>
-          {navList([
-            { href: '/app/projects/website-redesign/work-items', label: 'Issues', icon: <ListTodo size={16} aria-hidden="true" /> },
-            { href: '/app/settings/project', label: 'Project settings', icon: <Settings size={16} aria-hidden="true" /> },
-          ])}
-        </div>
+        {currentProject ? (
+          <div className="nav-section">
+            <span className="nav-label">Project · {currentProject.name}</span>
+            {navList([
+              { href: workItemsHref, label: 'Issues', icon: <ListTodo size={16} aria-hidden="true" /> },
+              { href: '/app/settings/project', label: 'Project settings', icon: <Settings size={16} aria-hidden="true" /> },
+            ])}
+          </div>
+        ) : null}
 
         <div className="nav-section">
           <span className="nav-label">Manage</span>
-          {navList(WORKSPACE_NAV)}
+          {navList(manageNav)}
         </div>
 
         <div className="sidebar-spacer" />
@@ -287,10 +305,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             width={230}
             trigger={() => (
               <button type="button" className="user-chip" aria-label="Account menu">
-                <span className="avatar-fallback" aria-hidden="true">AL</span>
+                <span className="avatar-fallback" aria-hidden="true">{userInitials(user)}</span>
                 <span className="user-meta">
-                  <strong>Ada Lovelace</strong>
-                  <span>ada@acme.studio</span>
+                  <strong>{userName(user)}</strong>
+                  <span>{user?.email ?? ''}</span>
                 </span>
                 <ChevronDown size={14} aria-hidden="true" style={{ marginLeft: 'auto', color: 'var(--color-text-muted)' }} />
               </button>
@@ -311,7 +329,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <Shield size={14} aria-hidden="true" /> Admin console
                 </button>
                 <div className="sep" />
-                <button type="button" onClick={() => { close(); navigate('/sign-in'); }}>
+                <button type="button" onClick={async () => { close(); await signOut(); navigate('/sign-in'); }}>
                   Sign out
                 </button>
               </>
@@ -326,7 +344,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu size={16} aria-hidden="true" />
           </button>
           <div className="topbar-context">
-            <span>Acme Studio</span>
+            <span>{workspaceName}</span>
             <span aria-hidden="true">/</span>
             <strong>{routeTitle(path)}</strong>
           </div>
@@ -356,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               className="btn-primary"
               onClick={() => {
-                navigate('/app/projects/website-redesign/work-items');
+                navigate(workItemsHref);
                 requestCreate();
               }}
             >
@@ -373,22 +391,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <CommandPaletteScreen
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
-            context="Acme Studio"
+            context={workspaceName}
             query={paletteQuery}
             onQueryChange={setPaletteQuery}
             commands={paletteCommands}
             pages={[]}
-            results={[
-              { id: 'r1', title: 'WEB-124: Fix login redirect on expired session', subtitle: 'Website Redesign' },
-              { id: 'r2', title: 'Release notes — February', subtitle: 'Page' },
-            ]}
+            results={paletteResults}
             sequences={[{ id: 'goto-inbox', keys: ['g', 'i'], label: 'Go to inbox' }]}
             onSelectCommand={onSelectCommand}
             onSelectResult={(id) => {
               setPaletteOpen(false);
               setPaletteQuery('');
-              if (id === 'r1') navigate('/app/projects/website-redesign/issues/WEB-124');
-              else navigate('/app/pages');
+              if (id.startsWith('/')) navigate(id);
             }}
             onSequence={(id) => {
               if (id === 'goto-inbox') {
@@ -407,5 +421,3 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-export const NAV_TITLE_BY_HREF = TITLE_BY_HREF;

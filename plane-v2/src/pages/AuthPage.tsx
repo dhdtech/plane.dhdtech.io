@@ -1,20 +1,17 @@
 import { useState } from 'react';
 import { AuthScreens } from '@ds/auth-screens/AuthScreens';
 import { useApp } from '../app/context';
-
-const SCREENS = [
-  { id: 'sign-in', label: 'Sign in' },
-  { id: 'sign-up', label: 'Sign up' },
-  { id: 'forgot-password', label: 'Reset' },
-] as const;
+import { usePlane } from '../app/workspace';
 
 export function AuthPage() {
   const { navigate } = useApp();
-  const [screen, setScreen] = useState<'sign-in' | 'sign-up' | 'forgot-password'>('sign-in');
-  const [email, setEmail] = useState('ada@acme.studio');
+  const { signIn } = usePlane();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false);
 
   return (
     <div className="auth-layout">
@@ -29,82 +26,79 @@ export function AuthPage() {
           <span className="eyebrow">Plan work in orbit</span>
           <h1>Keep every cycle, module and issue in one calm place.</h1>
           <p>
-            Plane brings projects, sprints and knowledge together in a fast workspace built for product teams.
-            Start free, invite your team, and ship the next release with clarity.
+            Sign in to your Plane workspace to plan projects, track work items and ship the next release with
+            clarity. Every view is connected to your live workspace data.
           </p>
         </div>
         <div className="auth-quote">
-          <div className="row" style={{ gap: 6 }}>
-            <span className="avatar-sm" aria-hidden="true">AL</span>
-            <span className="avatar-sm" aria-hidden="true" style={{ marginLeft: -10, border: '2px solid var(--color-surface-raised)' }}>RP</span>
-            <span className="avatar-sm" aria-hidden="true" style={{ marginLeft: -10, border: '2px solid var(--color-surface-raised)' }}>IC</span>
-          </div>
-          <span>Trusted by 12,000+ product teams · SOC 2 Type II</span>
+          <span className="muted">Secure session-based sign-in · Workspace data stays in Plane</span>
         </div>
       </section>
 
       <section className="auth-pane">
         <div className="auth-card">
           <div>
-            <h2>{screen === 'sign-in' ? 'Welcome back' : screen === 'sign-up' ? 'Create your account' : 'Reset your password'}</h2>
-            <p className="auth-lead">
-              {screen === 'sign-in'
-                ? 'Sign in to continue to your workspace.'
-                : screen === 'sign-up'
-                  ? 'Set up your workspace in under a minute.'
-                  : 'Enter your email and we will send a reset link.'}
-            </p>
+            <h2>Welcome back</h2>
+            <p className="auth-lead">Sign in with your Plane workspace email and password.</p>
           </div>
 
-          <div className="auth-tabs" role="tablist" aria-label="Authentication screens">
-            {SCREENS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                className="auth-tab"
-                aria-selected={screen === s.id}
-                data-active={screen === s.id ? 'true' : undefined}
-                onClick={() => { setScreen(s.id); setError(false); }}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+          {missing ? (
+            <div className="notice-bar" role="alert" style={{ borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 10%, transparent)' }}>
+              Enter both your email and password to continue.
+            </div>
+          ) : null}
 
           <AuthScreens
-            screen={screen}
+            screen="sign-in"
             appName="Plane"
             email={email}
             password={password}
-            name={name}
+            loading={loading}
             error={error}
-            oauthProviders={[
-              { id: 'google', label: 'Google', enabled: true },
-              { id: 'github', label: 'GitHub', enabled: true },
-            ]}
+            errorMessage={errorMessage ?? undefined}
+            oauthProviders={[]}
             legalLinks={[
-              { label: 'Terms', href: '#/terms' },
-              { label: 'Privacy', href: '#/privacy' },
+              { label: 'Terms', href: 'https://example.com/terms' },
+              { label: 'Privacy', href: 'https://example.com/privacy' },
             ]}
-            onEmailChange={setEmail}
-            onPasswordChange={setPassword}
-            onNameChange={setName}
-            onOAuth={() => navigate('/app/home')}
-            onSubmit={(values) => {
-              if (!values.email || (screen !== 'forgot-password' && !values.password)) {
-                setError(true);
+            onEmailChange={(value) => {
+              setEmail(value);
+              setError(false);
+              setErrorMessage(null);
+              setMissing(false);
+            }}
+            onPasswordChange={(value) => {
+              setPassword(value);
+              setError(false);
+              setErrorMessage(null);
+              setMissing(false);
+            }}
+            onSubmit={async (values) => {
+              const nextEmail = (values.email ?? email).trim();
+              const nextPassword = values.password ?? password;
+              if (!nextEmail || !nextPassword) {
+                setMissing(true);
                 return;
               }
+              setLoading(true);
               setError(false);
-              navigate(screen === 'sign-up' ? '/onboarding' : '/app/home');
+              setErrorMessage(null);
+              try {
+                await signIn(nextEmail, nextPassword);
+                navigate('/app/home');
+              } catch (err) {
+                setError(true);
+                setErrorMessage(err instanceof Error ? err.message : 'Could not sign in. Check your email and password.');
+              } finally {
+                setLoading(false);
+              }
             }}
           />
 
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span className="muted">Just exploring?</span>
-            <button type="button" className="link-btn" onClick={() => navigate('/app/home')}>
-              Open the workspace demo
+            <span className="muted">Trouble signing in?</span>
+            <button type="button" className="link-btn" onClick={() => navigate('/onboarding')}>
+              Workspace setup
             </button>
           </div>
         </div>
