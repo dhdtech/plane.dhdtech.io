@@ -123,9 +123,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
       setError(null);
       const me = await apiSignIn(email, password);
       const typedUser = me as unknown as PlaneUser;
-      setUser(typedUser);
       const workspaceList = await apiGet<PlaneWorkspace[]>('/api/users/me/workspaces/');
-      setWorkspaces(workspaceList);
       const current = workspaceList[0] ?? null;
       if (current) {
         await loadWorkspaceData(current);
@@ -134,6 +132,8 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
         setProjectsState([]);
         setMembers([]);
       }
+      setWorkspaces(workspaceList);
+      setUser(typedUser);
     },
     [loadWorkspaceData],
   );
