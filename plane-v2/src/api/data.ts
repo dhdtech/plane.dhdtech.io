@@ -1,0 +1,201 @@
+import { apiGet, apiPatch, apiPost } from './client';
+import type {
+  PlaneActivityItem,
+  PlaneComment,
+  PlaneCycle,
+  PlaneInvitation,
+  PlaneIssue,
+  PlaneIssueDetail,
+  PlaneLabel,
+  PlaneModule,
+  PlaneNotification,
+  PlanePage,
+  PlaneProject,
+  PlaneProjectMember,
+  PlaneRelations,
+  PlaneState,
+  PlaneSticky,
+  PlaneTicketType,
+  PlaneUserStats,
+  PlaneWorkspaceMember,
+} from './types';
+
+export interface ProjectCore {
+  states: PlaneState[];
+  issues: PlaneIssue[];
+  labels: PlaneLabel[];
+}
+
+const coreCache = new Map<string, Promise<ProjectCore>>();
+const membersCache = new Map<string, Promise<PlaneProjectMember[]>>();
+
+function issueListPath(slug: string, projectId: string): string {
+  return `/api/workspaces/${slug}/projects/${projectId}/issues/?per_page=100&order_by=-created_at`;
+}
+
+export function getProjectCore(slug: string, projectId: string, force = false): Promise<ProjectCore> {
+  const key = `${slug}:${projectId}`;
+  if (!force && coreCache.has(key)) return coreCache.get(key)!;
+  const promise = Promise.all([
+    apiGet<PlaneState[]>(`/api/workspaces/${slug}/projects/${projectId}/states/`),
+    apiGet<{ results?: PlaneIssue[] } | PlaneIssue[]>(issueListPath(slug, projectId)),
+    apiGet<PlaneLabel[]>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/`).catch(() => [] as PlaneLabel[]),
+  ]).then(([states, issuePayload, labels]) => {
+    const issues = Array.isArray(issuePayload) ? issuePayload : (issuePayload?.results ?? []);
+    return {
+      states: [...states].sort((a, b) => (a.sequence ?? a.order ?? 0) - (b.sequence ?? b.order ?? 0)),
+      issues,
+      labels: Array.isArray(labels) ? labels : [],
+    };
+  });
+  coreCache.set(key, promise);
+  promise.catch(() => coreCache.delete(key));
+  return promise;
+}
+
+export async function loadAllProjectCores(slug: string, projects: PlaneProject[]): Promise<Array<{ project: PlaneProject; core: ProjectCore }>> {
+  return Promise.all(projects.map(async (project) => ({ project, core: await getProjectCore(slug, project.id) })));
+}
+
+export function getProjectMembers(slug: string, projectId: string): Promise<PlaneProjectMember[]> {
+  const key = `${slug}:${projectId}`;
+  if (membersCache.has(key)) return membersCache.get(key)!;
+  const promise = apiGet<PlaneProjectMember[]>(`/api/workspaces/${slug}/projects/${projectId}/members/`);
+  membersCache.set(key, promise);
+  promise.catch(() => membersCache.delete(key));
+  return promise;
+}
+
+export function getWorkspaceMembers(slug: string): Promise<PlaneWorkspaceMember[]> {
+  return apiGet<PlaneWorkspaceMember[]>(`/api/workspaces/${slug}/members/`);
+}
+
+export function getProjectBundle(slug: string, projectId: string) {
+  return Promise.all([
+    getProjectCore(slug, projectId),
+    getProjectMembers(slug, projectId).catch(() => [] as PlaneProjectMember[]),
+    apiGet<PlaneCycle[]>(`/api/workspaces/${slug}/projects/${projectId}/cycles/`).catch(() => [] as PlaneCycle[]),
+    apiGet<PlaneModule[]>(`/api/workspaces/${slug}/projects/${projectId}/modules/`).catch(() => [] as PlaneModule[]),
+    apiGet<PlanePage[]>(`/api/workspaces/${slug}/projects/${projectId}/pages/`).catch(() => [] as PlanePage[]),
+  ]).then(([core, members, cycles, modules, pages]) => ({ ...core, members, cycles, modules, pages }));
+}
+
+export function getIssueByKey(slug: string, key: string): Promise<PlaneIssueDetail> {
+  return apiGet<PlaneIssueDetail>(`/api/workspaces/${slug}/work-items/${encodeURIComponent(key)}/`);
+}
+
+export function getIssueComments(slug: string, projectId: string, issueId: string): Promise<PlaneComment[]> {
+  return apiGet<PlaneComment[]>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/comments/`);
+}
+
+export function getIssueRelations(slug: string, projectId: string, issueId: string): Promise<PlaneRelations> {
+  return apiGet<PlaneRelations>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/issue-relation/`).catch(
+    () => ({}),
+  );
+}
+
+export function patchIssue(slug: string, projectId: string, issueId: string, data: Partial<PlaneIssue>): Promise<void> {
+  return apiPatch<void>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/`, data);
+}
+
+export function createIssue(slug: string, projectId: string, data: Record<string, unknown>): Promise<PlaneIssue> {
+  return apiPost<PlaneIssue>(`/api/workspaces/${slug}/projects/${projectId}/issues/`, data);
+}
+
+export function createIssueComment(slug: string, projectId: string, issueId: string, commentHtml: string): Promise<PlaneComment> {
+  return apiPost<PlaneComment>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/comments/`, {
+    comment_html: commentHtml,
+  });
+}
+
+export function createProject(slug: string, data: Record<string, unknown>): Promise<PlaneProject> {
+  return apiPost<PlaneProject>(`/api/workspaces/${slug}/projects/`, data);
+}
+
+export function updateWorkspace(slug: string, data: Record<string, unknown>): Promise<unknown> {
+  return apiPatch<unknown>(`/api/workspaces/${slug}/`, data);
+}
+
+export function updateProject(slug: string, projectId: string, data: Record<string, unknown>): Promise<PlaneProject> {
+  return apiPatch<PlaneProject>(`/api/workspaces/${slug}/projects/${projectId}/`, data);
+}
+
+export function getWorkspaceStickies(slug: string): Promise<PlaneSticky[]> {
+  return apiGet<{ results?: PlaneSticky[] } | PlaneSticky[]>(
+    `/api/workspaces/${slug}/stickies/?cursor=30:0:0&per_page=30&query=`,
+  ).then((payload) => (Array.isArray(payload) ? payload : (payload?.results ?? [])));
+}
+
+export function getNotifications(slug: string): Promise<PlaneNotification[]> {
+  return apiGet<PlaneNotification[] | { results?: PlaneNotification[] }>(`/api/workspaces/${slug}/users/notifications/?per_page=50`).then(
+    (payload) => (Array.isArray(payload) ? payload : (payload?.results ?? [])),
+  );
+}
+
+export function getTicketTypes(slug: string): Promise<PlaneTicketType[]> {
+  return apiGet<PlaneTicketType[]>(`/api/workspaces/${slug}/ticket-types/?include_deleted=true`).catch(() => []);
+}
+
+export function getInvitations(slug: string): Promise<PlaneInvitation[]> {
+  return apiGet<PlaneInvitation[]>(`/api/workspaces/${slug}/invitations/`).catch(() => []);
+}
+
+export function getUserStats(slug: string, userId: string): Promise<PlaneUserStats> {
+  return apiGet<PlaneUserStats>(`/api/workspaces/${slug}/user-stats/${userId}/`);
+}
+
+export function getUserActivity(slug: string, userId: string): Promise<PlaneActivityItem[]> {
+  return apiGet<{ results?: PlaneActivityItem[] } | PlaneActivityItem[]>(
+    `/api/workspaces/${slug}/user-activity/${userId}/?per_page=50`,
+  ).then((payload) => (Array.isArray(payload) ? payload : (payload?.results ?? [])));
+}
+
+export function invalidateProjectCache(projectId: string): void {
+  for (const key of [...coreCache.keys()]) {
+    if (key.endsWith(`:${projectId}`)) coreCache.delete(key);
+  }
+  for (const key of [...membersCache.keys()]) {
+    if (key.endsWith(`:${projectId}`)) membersCache.delete(key);
+  }
+}
+
+export function htmlToText(html: string | null | undefined): string {
+  if (!html) return '';
+  if (typeof DOMParser !== 'undefined') {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return (doc.body.textContent ?? '').replace(/\s+\n/g, '\n').trim();
+  }
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function textToHtml(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+export function stateGroupLabel(group: string | undefined): string {
+  switch (group) {
+    case 'backlog':
+      return 'Backlog';
+    case 'unstarted':
+      return 'Todo';
+    case 'started':
+      return 'In progress';
+    case 'completed':
+      return 'Done';
+    case 'cancelled':
+      return 'Cancelled';
+    default:
+      return 'Backlog';
+  }
+}

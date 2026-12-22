@@ -1,6 +1,8 @@
 import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AppContext, type PreviewState } from './app/context';
 import { navigate, useHashPath } from './app/router';
+import { PlaneWorkspaceProvider, usePlane } from './app/workspace';
+import { parseProjectRoute } from './app/util';
 import { AppShell } from './components/AppShell';
 import { AdminPage } from './pages/AdminPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -54,16 +56,27 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
 }
 
+const AUTH_ROUTES = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/onboarding'];
+
+function isAuthRoute(path: string): boolean {
+  return AUTH_ROUTES.includes(path);
+}
+
+function isPublicRoute(path: string): boolean {
+  return path.startsWith('/spaces/');
+}
+
 function pageFor(path: string) {
-  if (path === '/sign-in' || path === '/sign-up' || path === '/forgot-password' || path === '/reset-password') return <AuthPage />;
-  if (path === '/onboarding') return <OnboardingPage />;
+  if (isAuthRoute(path)) return <AuthPage />;
   if (path === '/admin' || path.startsWith('/admin/')) return <AdminPage />;
   if (path.startsWith('/spaces/')) return <SpacePage />;
 
-  if (path === '/app/home' || path === '/app') return <HomePage />;
+  const route = parseProjectRoute(path);
+  if (route.isIssue) return <IssueDetailPage />;
+  if (route.isWorkItems) return <WorkItemsPage />;
+
+  if (path === '/app/home' || path === '/app' || path === '/') return <HomePage />;
   if (path === '/app/projects') return <ProjectsPage />;
-  if (path === '/app/projects/website-redesign/work-items' || path === '/app/work-items' || path === '/app/projects/website-redesign') return <WorkItemsPage />;
-  if (path.startsWith('/app/projects/website-redesign/issues/')) return <IssueDetailPage />;
   if (path === '/app/cycles') return <CyclesPage />;
   if (path === '/app/modules') return <ModulesPage />;
   if (path === '/app/pages') return <PagesPage />;
@@ -78,18 +91,21 @@ function pageFor(path: string) {
   return <HomePage />;
 }
 
-const STANDALONE = (path: string) =>
-  path === '/sign-in' ||
-  path === '/sign-up' ||
-  path === '/forgot-password' ||
-  path === '/reset-password' ||
-  path === '/onboarding' ||
-  path === '/admin' ||
-  path.startsWith('/admin/') ||
-  path.startsWith('/spaces/');
+function AppSplash() {
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface-default)' }}>
+      <div className="stack" style={{ alignItems: 'center', gap: 14 }}>
+        <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" style={{ height: 32 }} />
+        <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" style={{ height: 32 }} />
+        <span className="muted" role="status">Loading your workspace…</span>
+      </div>
+    </div>
+  );
+}
 
-export function App() {
+function AuthenticatedApp() {
   const path = useHashPath();
+  const { sessionLoading, authenticated, user } = usePlane();
   const [previewState, setPreviewState] = useState<PreviewState>('ready');
   const [createSignal, setCreateSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -97,6 +113,17 @@ export function App() {
   useEffect(() => {
     if (!window.location.hash) window.location.hash = '#/app/home';
   }, []);
+
+  useEffect(() => {
+    if (sessionLoading) return;
+    if (isAuthRoute(path)) {
+      if (authenticated && path !== '/onboarding') navigate('/app/home');
+      return;
+    }
+    if (!isPublicRoute(path) && !authenticated) {
+      navigate('/sign-in');
+    }
+  }, [sessionLoading, authenticated, path, user]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -110,21 +137,48 @@ export function App() {
     [path, previewState, createSignal, requestCreate, clearCreateSignal, paletteOpen],
   );
 
-  const standalone = STANDALONE(path);
-  const page = pageFor(path);
+  if (sessionLoading) return <AppSplash />;
+
+  const authRoute = isAuthRoute(path);
+  const publicRoute = isPublicRoute(path);
+  if (authRoute) {
+    if (authenticated && path !== '/onboarding') return <AppSplash />;
+    if (path === '/onboarding') return <OnboardingPage />;
+    return (
+      <AppContext.Provider value={value}>
+        <ErrorBoundary resetKey={path}>
+          <AuthPage />
+        </ErrorBoundary>
+      </AppContext.Provider>
+    );
+  }
+  if (publicRoute) {
+    return (
+      <AppContext.Provider value={value}>
+        <ErrorBoundary resetKey={path}>
+          <SpacePage />
+        </ErrorBoundary>
+      </AppContext.Provider>
+    );
+  }
+  if (!authenticated) return <AppSplash />;
 
   return (
     <AppContext.Provider value={value}>
       <ErrorBoundary resetKey={path}>
-        {standalone ? (
-          page
-        ) : (
-          <AppShell>
-            <ErrorBoundary resetKey={path}>{page}</ErrorBoundary>
-          </AppShell>
-        )}
+        <AppShell>
+          <ErrorBoundary resetKey={path}>{pageFor(path)}</ErrorBoundary>
+        </AppShell>
       </ErrorBoundary>
     </AppContext.Provider>
+  );
+}
+
+export function App() {
+  return (
+    <PlaneWorkspaceProvider>
+      <AuthenticatedApp />
+    </PlaneWorkspaceProvider>
   );
 }
 

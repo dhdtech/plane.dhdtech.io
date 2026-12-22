@@ -1,38 +1,99 @@
-import { useState } from 'react';
-import { StickiesBoard } from '@ds/stickies-board/StickiesBoard';
-import { stateArgs as STICKY_ARGS } from '@ds/stickies-board/StickiesBoard.fixtures';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, StickyNote } from 'lucide-react';
 import { useApp } from '../app/context';
+import { usePlane } from '../app/workspace';
+import { getWorkspaceStickies } from '../api/data';
+import type { PlaneSticky } from '../api/types';
+import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/ui';
+import { formatRelative } from '../app/util';
+
+const COLORS = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3'];
 
 export function StickiesPage() {
-  const { previewState } = useApp();
-  const [stickies, setStickies] = useState(
-    [
-      { id: 's1', content: 'Ship the design-system gap closure', color: 'yellow', updatedAt: '2026-03-01T10:00:00Z' },
-      { id: 's2', content: 'Review coverage evidence before Friday', color: 'blue', updatedAt: '2026-03-02T10:00:00Z' },
-      { id: 's3', content: 'Idea: keyboard shortcuts overlay for boards', color: 'green', updatedAt: '2026-03-03T09:00:00Z' },
-      { id: 's4', content: 'Follow up with customer success on public spaces', color: 'pink', updatedAt: '2026-03-03T12:00:00Z' },
-    ],
-  );
-  const base = STICKY_ARGS.default as Record<string, unknown>;
-  const props = {
-    ...base,
-    stickies: previewState === 'empty' ? [] : stickies,
-    loading: previewState === 'loading',
-    error: previewState === 'error',
-    onSave: (id: string, content: string) => setStickies((prev) => prev.map((s) => (s.id === id ? { ...s, content } : s))),
-    onCreate: () => {
-      const id = `s${Date.now()}`;
-      setStickies((prev) => [{ id, content: 'New sticky note', color: 'yellow', updatedAt: new Date().toISOString() }, ...prev]);
-    },
-    onDelete: (id: string) => setStickies((prev) => prev.filter((s) => s.id !== id)),
-    onColorChange: (id: string, color: string) => setStickies((prev) => prev.map((s) => (s.id === id ? { ...s, color } : s))),
-  };
+  const { previewState, setPreviewState } = useApp();
+  const { workspace } = usePlane();
+  const [stickies, setStickies] = useState<PlaneSticky[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!workspace) {
+      setStickies([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setFailure(null);
+    try {
+      const list = await getWorkspaceStickies(workspace.slug);
+      setStickies(list);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : 'Could not load stickies.');
+    } finally {
+      setLoading(false);
+    }
+  }, [workspace]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (previewState === 'loading' || loading) {
+    return (
+      <div className="page">
+        <PageHeader eyebrow={workspace?.name ?? 'Workspace'} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
+        <LoadingBlock label="Loading stickies…" rows={4} />
+      </div>
+    );
+  }
+
+  if (previewState === 'error' || failure) {
+    return (
+      <div className="page">
+        <PageHeader eyebrow={workspace?.name ?? 'Workspace'} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
+        <ErrorBlock message={failure ?? 'Could not load stickies.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
+      </div>
+    );
+  }
 
   return (
     <div className="page">
-      <div className="ds-screen">
-        <StickiesBoard {...(props as any)} />
-      </div>
+      <PageHeader
+        eyebrow={workspace?.name ?? 'Workspace'}
+        title="Stickies"
+        subtitle="Quick notes for the team — keep ideas and decisions visible."
+        actions={
+          <button type="button" className="btn-secondary" onClick={() => { void load(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </button>
+        }
+      />
+
+      {previewState === 'empty' || stickies.length === 0 ? (
+        <EmptyBlock
+          title="No stickies yet"
+          description="Create a sticky note in Plane to jot down quick ideas, reminders and decisions for your workspace."
+        />
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>
+          {stickies.map((sticky, index) => {
+            const content = sticky.content || sticky.description || sticky.name || sticky.title || '';
+            return (
+              <article
+                key={sticky.id}
+                className="card stack"
+                style={{ background: sticky.background_color || sticky.color || COLORS[index % COLORS.length], color: '#1f2937', border: '0', minHeight: 150, boxShadow: '0 1px 0 rgba(0,0,0,.06)' }}
+              >
+                <div className="row" style={{ justifyContent: 'space-between', color: 'rgba(31,41,55,.65)' }}>
+                  <StickyNote size={15} aria-hidden="true" />
+                  <span style={{ fontSize: 11 }}>{formatRelative(sticky.updated_at || sticky.created_at)}</span>
+                </div>
+                <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{content}</p>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

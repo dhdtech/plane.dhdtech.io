@@ -1,33 +1,332 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProjectSettings } from '@ds/project-settings/ProjectSettings';
-import { stateArgs as PROJECT_SETTINGS_ARGS } from '@ds/project-settings/ProjectSettings.fixtures';
 import { WorkspaceSettings } from '@ds/workspace-settings/WorkspaceSettings';
-import { stateArgs as WORKSPACE_SETTINGS_ARGS } from '@ds/workspace-settings/WorkspaceSettings.fixtures';
 import { useApp } from '../app/context';
+import { usePlane } from '../app/workspace';
+import {
+  getInvitations,
+  getProjectCore,
+  getTicketTypes,
+  updateProject,
+  updateWorkspace,
+} from '../api/data';
+import type { PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
+import { ErrorBlock } from '../components/ui';
+
+const WORKSPACE_BASE = {
+  workspaceName: 'Workspace',
+  activeSection: 'general',
+  readOnly: false,
+  loading: false,
+  error: false,
+  disabled: false,
+  deleteConfirmValue: '',
+  general: { name: '', slug: '', description: '', timezone: 'UTC' },
+  members: [],
+  invitations: [],
+  ticketTypes: [],
+  webhooks: [],
+  integrations: [],
+  exports: [],
+  onSectionChange: () => undefined,
+  onSaveGeneral: () => undefined,
+  onMemberRoleChange: () => undefined,
+  onRemoveMember: () => undefined,
+  onInvite: () => undefined,
+  onRevokeInvitation: () => undefined,
+  onCreateTicketType: () => undefined,
+  onDeleteTicketType: () => undefined,
+  onToggleWebhook: () => undefined,
+  onDeleteWebhook: () => undefined,
+  onToggleIntegration: () => undefined,
+  onExport: () => undefined,
+  onDeleteWorkspace: () => undefined,
+};
+
+const PROJECT_BASE = {
+  projectName: 'Project',
+  activeCategory: 'general',
+  locale: 'en-US',
+  readOnly: false,
+  loading: false,
+  error: false,
+  disabled: false,
+  general: { name: '', identifier: '', description: '' },
+  features: [],
+  labels: [],
+  states: [],
+  estimates: [],
+  automationRules: [],
+  onCategoryChange: () => undefined,
+  onSaveGeneral: () => undefined,
+  onToggleFeature: () => undefined,
+  onCreateLabel: () => undefined,
+  onDeleteLabel: () => undefined,
+  onCreateState: () => undefined,
+  onDeleteState: () => undefined,
+  onCreateEstimate: () => undefined,
+  onDeleteEstimate: () => undefined,
+  onToggleAutomation: () => undefined,
+  onSaveAutomation: () => undefined,
+  onDeleteAutomation: () => undefined,
+};
+
+const ROLE_LABEL: Record<number, string> = { 20: 'Owner', 15: 'Admin', 5: 'Member' };
+
+function roleForWorkspace(role: number): string {
+  if (role === 20) return 'owner';
+  if (role === 15) return 'admin';
+  return 'member';
+}
 
 export function SettingsPage() {
-  const { path, previewState } = useApp();
+  const { path, previewState, setPreviewState, navigate } = useApp();
+  const { workspace, projects, members, refresh } = usePlane();
   const isProject = path.startsWith('/app/settings/project');
-  const base = (isProject ? PROJECT_SETTINGS_ARGS.default : WORKSPACE_SETTINGS_ARGS.default) as Record<string, unknown>;
+
+  if (!workspace) {
+    return (
+      <div className="page">
+        <ErrorBlock message="Workspace is not loaded yet." onRetry={() => { void refresh(); }} />
+      </div>
+    );
+  }
+
+  return isProject ? (
+    <ProjectSettingsPage
+      workspaceSlug={workspace.slug}
+      projects={projects}
+      previewState={previewState}
+      setPreviewState={setPreviewState}
+      navigate={navigate}
+    />
+  ) : (
+    <WorkspaceSettingsPage
+      workspaceSlug={workspace.slug}
+      workspaceName={workspace.name}
+      members={members}
+      previewState={previewState}
+      setPreviewState={setPreviewState}
+      refresh={refresh}
+    />
+  );
+}
+
+function WorkspaceSettingsPage({
+  workspaceSlug,
+  workspaceName,
+  members,
+  previewState,
+  setPreviewState,
+  refresh,
+}: {
+  workspaceSlug: string;
+  workspaceName: string;
+  members: ReturnType<typeof usePlane>['members'];
+  previewState: string;
+  setPreviewState: (state: 'ready') => void;
+  refresh: () => Promise<void>;
+}) {
+  const [section, setSection] = useState('general');
+  const [ticketTypes, setTicketTypes] = useState<PlaneTicketType[]>([]);
+  const [invitations, setInvitations] = useState<PlaneInvitation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailure(null);
+    try {
+      const [types, invites] = await Promise.all([getTicketTypes(workspaceSlug), getInvitations(workspaceSlug)]);
+      setTicketTypes(types);
+      setInvitations(invites);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : 'Could not load workspace settings.');
+    } finally {
+      setLoading(false);
+    }
+  }, [workspaceSlug]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const mappedMembers = useMemo(
+    () =>
+      members.map((entry) => ({
+        id: entry.member.id,
+        name: entry.member.display_name || `${entry.member.first_name ?? ''} ${entry.member.last_name ?? ''}`.trim() || entry.member.email || entry.member.id,
+        email: entry.member.email || '',
+        role: roleForWorkspace(entry.role),
+      })),
+    [members],
+  );
+
   const props = {
-    ...base,
-    ...(isProject
-      ? {
-          projectName: 'Website Redesign',
-          general: { name: 'Website Redesign', identifier: 'WEB', description: 'Customer-facing marketing site and public space refresh.' },
-        }
-      : {
-          workspaceName: 'Acme Studio',
-          general: { name: 'Acme Studio', slug: 'acme-studio', description: 'Product team workspace for planning and shipping.', timezone: 'UTC' },
-          deleteConfirmValue: 'Acme Studio',
-        }),
-    loading: previewState === 'loading',
-    error: previewState === 'error',
-    disabled: previewState === 'loading' || previewState === 'error',
+    ...WORKSPACE_BASE,
+    workspaceName,
+    activeSection: section,
+    general: { name: workspaceName, slug: workspaceSlug, description: '', timezone: 'UTC' },
+    deleteConfirmValue: workspaceName,
+    members: mappedMembers,
+    invitations: invitations.map((invite) => ({
+      id: invite.id,
+      email: invite.email,
+      role: invite.role === 20 ? 'admin' : 'member',
+      status: invite.accepted ? 'accepted' : 'pending',
+    })),
+    ticketTypes: ticketTypes.map((type, index) => ({ id: type.id, name: type.name, level: type.level ?? index + 1 })),
+    loading: loading || previewState === 'loading',
+    error: Boolean(failure) || previewState === 'error',
+    onSectionChange: setSection,
+    onSaveGeneral: async (general: { name?: string; description?: string; timezone?: string }) => {
+      try {
+        await updateWorkspace(workspaceSlug, { name: general?.name || workspaceName });
+        await refresh();
+      } catch (err) {
+        setFailure(err instanceof Error ? err.message : 'Could not save workspace settings.');
+      }
+    },
   };
+
+  if (previewState === 'error' || failure) {
+    return (
+      <div className="page">
+        <ErrorBlock message={failure ?? 'Could not load workspace settings.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
+      </div>
+    );
+  }
+
   return (
     <div className="page">
       <div className="ds-screen">
-        {isProject ? <ProjectSettings {...(props as any)} /> : <WorkspaceSettings {...(props as any)} />}
+        <WorkspaceSettings {...(props as any)} />
+      </div>
+    </div>
+  );
+}
+
+function ProjectSettingsPage({
+  workspaceSlug,
+  projects,
+  previewState,
+  setPreviewState,
+  navigate,
+}: {
+  workspaceSlug: string;
+  projects: PlaneProject[];
+  previewState: string;
+  setPreviewState: (state: 'ready') => void;
+  navigate: (path: string) => void;
+}) {
+  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
+  const [category, setCategory] = useState('general');
+  const [states, setStates] = useState<PlaneState[]>([]);
+  const [labels, setLabels] = useState<PlaneLabel[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!projectId && projects[0]) setProjectId(projects[0].id);
+  }, [projects, projectId]);
+
+  const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+
+  const load = useCallback(async () => {
+    if (!project) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setFailure(null);
+    try {
+      const core = await getProjectCore(workspaceSlug, project.id);
+      setStates(core.states);
+      setLabels(core.labels);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : 'Could not load project settings.');
+    } finally {
+      setLoading(false);
+    }
+  }, [workspaceSlug, project]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  if (!project) {
+    return (
+      <div className="page">
+        <div className="card muted">No project selected. Create a project first.</div>
+      </div>
+    );
+  }
+
+  if (previewState === 'error' || failure) {
+    return (
+      <div className="page">
+        <ErrorBlock message={failure ?? 'Could not load project settings.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
+      </div>
+    );
+  }
+
+  const props = {
+    ...PROJECT_BASE,
+    projectName: project.name,
+    activeCategory: category,
+    general: { name: project.name, identifier: project.identifier, description: project.description || '' },
+    features: [
+      { id: 'f-cycles', label: 'Cycles', flag: 'PROJECT_CYCLES', enabled: Boolean(project.cycle_view), locked: false },
+      { id: 'f-modules', label: 'Modules', flag: 'PROJECT_MODULES', enabled: Boolean(project.module_view), locked: false },
+      { id: 'f-pages', label: 'Pages', flag: 'PROJECT_PAGES', enabled: Boolean(project.page_view), locked: false },
+      { id: 'f-intake', label: 'Intake', flag: 'PROJECT_INTAKE', enabled: Boolean(project.inbox_view), locked: false },
+    ],
+    labels: labels.map((label) => ({ id: label.id, name: label.name, color: label.color || 'gray' })),
+    states: states.map((state) => ({ id: state.id, name: state.name, group: state.group })),
+    estimates: [],
+    automationRules: [],
+    loading: loading || previewState === 'loading',
+    error: Boolean(failure) || previewState === 'error',
+    onCategoryChange: setCategory,
+    onSaveGeneral: async (general: { name?: string; description?: string }) => {
+      try {
+        await updateProject(workspaceSlug, project.id, { name: general?.name || project.name, description_html: `<p>${(general?.description || '').replace(/</g, '&lt;')}</p>` });
+      } catch (err) {
+        setFailure(err instanceof Error ? err.message : 'Could not save project settings.');
+      }
+    },
+    onToggleFeature: async (feature: { flag: string }, enabled: boolean) => {
+      const fieldMap: Record<string, string> = {
+        PROJECT_CYCLES: 'cycle_view',
+        PROJECT_MODULES: 'module_view',
+        PROJECT_PAGES: 'page_view',
+        PROJECT_INTAKE: 'inbox_view',
+      };
+      const field = fieldMap[feature.flag];
+      if (!field) return;
+      try {
+        await updateProject(workspaceSlug, project.id, { [field]: enabled });
+      } catch (err) {
+        setFailure(err instanceof Error ? err.message : 'Could not update feature.');
+      }
+    },
+  };
+
+  return (
+    <div className="page">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div className="row">
+          <span className="muted">Project</span>
+          <select className="state-select" aria-label="Select project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <button type="button" className="link-btn" onClick={() => navigate(`/app/projects/${project.id}/work-items`)}>
+          Open work items
+        </button>
+      </div>
+      <div className="ds-screen">
+        <ProjectSettings {...(props as any)} />
       </div>
     </div>
   );
