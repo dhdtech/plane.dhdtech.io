@@ -104,6 +104,7 @@ export function SettingsPage() {
     <WorkspaceSettingsPage
       workspaceSlug={workspace.slug}
       workspaceName={workspace.name}
+      workspaceTimezone={workspace.timezone || 'UTC'}
       members={members}
       previewState={previewState}
       setPreviewState={setPreviewState}
@@ -115,6 +116,7 @@ export function SettingsPage() {
 function WorkspaceSettingsPage({
   workspaceSlug,
   workspaceName,
+  workspaceTimezone,
   members,
   previewState,
   setPreviewState,
@@ -122,6 +124,7 @@ function WorkspaceSettingsPage({
 }: {
   workspaceSlug: string;
   workspaceName: string;
+  workspaceTimezone: string;
   members: ReturnType<typeof usePlane>['members'];
   previewState: string;
   setPreviewState: (state: 'ready') => void;
@@ -166,7 +169,7 @@ function WorkspaceSettingsPage({
     ...WORKSPACE_BASE,
     workspaceName,
     activeSection: section,
-    general: { name: workspaceName, slug: workspaceSlug, description: '', timezone: 'UTC' },
+    general: { name: workspaceName, slug: workspaceSlug, description: '', timezone: workspaceTimezone },
     deleteConfirmValue: workspaceName,
     members: mappedMembers,
     invitations: invitations.map((invite) => ({

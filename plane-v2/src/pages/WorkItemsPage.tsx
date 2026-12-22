@@ -87,6 +87,11 @@ export function WorkItemsPage() {
       const data = await getProjectBundle(workspace.slug, project.id);
       setBundle({ states: data.states, issues: data.issues, members: data.members, cycles: data.cycles, modules: data.modules, pages: data.pages });
       setIssues(data.issues);
+      const issueDates = data.issues
+        .map((issue) => (issue.target_date || issue.start_date || issue.created_at || '').slice(0, 10))
+        .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
+        .sort();
+      if (issueDates.length) setCalendarDate(issueDates[issueDates.length - 1]);
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'Could not load work items.');
     } finally {
