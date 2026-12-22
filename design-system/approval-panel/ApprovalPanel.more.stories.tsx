@@ -31,7 +31,7 @@ const SCENE = { subject: SUBJECT, verdicts: VERDICTS };
 const text = (el: Element | null): string => (el?.textContent ?? '').trim();
 
 /** A committed `returned` decision: its own word and glyph, and the state on the root. */
-export const Returned: Story = {
+export const ReturnedCommitted: Story = {
   args: { ...SCENE, decision: RETURNED },
   play: async ({ canvasElement }) => {
     const root = canvasElement.querySelector('[data-ui="approval-panel"][data-part="root"]') as HTMLElement;
