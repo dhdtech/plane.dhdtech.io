@@ -1,0 +1,27 @@
+/* Process-pane rules scoped to [data-mode="process"]; override by import order. */
+
+/* Let one-finger touch scroll the page instead of panning the frame. */
+[data-mode="process"] .react-flow__pane {
+  touch-action: auto;
+}
+
+/* Edge labels ride above the cards; the library stacks edges below nodes. */
+[data-mode="process"] .react-flow__edges {
+  z-index: 1;
+}
+
+/* The live run's marker is a sibling of that layer and rides above them both. */
+[data-mode="process"] .react-flow__viewport-portal {
+  z-index: 2;
+}
+
+/* Hand overflow out so the frame scrolls; the library clips the pan surface. */
+/* !important reaches the inline style set on the element by the library. */
+[data-mode="process"] .react-flow {
+  overflow: visible !important;
+}
+
+/* Non-fitting lineage panes scroll too; the fitted canvas keeps its clip. */
+[data-part="pane"][data-scroll] .react-flow {
+  overflow: visible !important;
+}

@@ -1,0 +1,22 @@
+/* Scoped motion for the shared date picker; disabled under reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui='input-datetime'][data-part='root'] {
+    animation: ds-field-enter var(--duration-slow) var(--easing-standard) both;
+  }
+  [data-ui='input-datetime'][data-part='root']:hover,
+  [data-ui='input-datetime'][data-part='root']:active,
+  [data-ui='input-datetime'][data-part='root']:focus-within,
+  [data-ui='input-datetime'][data-part='root'][data-state~='open'] {
+    animation-play-state: paused;
+  }
+  /* The calendar chevron holds still: a form control's parts do not travel at rest. */
+  /* The confirm button kicks on press -- the commit the draft waits for. */
+  [data-ui='input-datetime'] [data-part='confirm']:active {
+    scale: var(--motion-press-scale);
+    transition: scale var(--duration-fast) var(--easing-standard);
+  }
+  /* A picked day lands: the entrance keyframe, no overshoot. */
+  [data-ui='input-datetime'] [data-day][aria-selected='true'] {
+    animation: ds-check-pop var(--duration-aggressive) var(--easing-standard) both;
+  }
+}

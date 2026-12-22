@@ -1,0 +1,31 @@
+/* The manager is a separate bundle from the preview: the library's `tailwind.css` -- and with it the
+   scrollbar rule -- loads in the story iframe only, so the sidebar, the panel and the pane's own bars
+   kept Chrome's default (measured: `scrollbar-width: auto`, a white trough). Same material here, in
+   `currentColor` because the manager's palette comes from the Storybook theme, not from our tokens. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-clip: content-box;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+*::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, currentColor 60%, transparent);
+}

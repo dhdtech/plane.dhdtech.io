@@ -1,0 +1,11 @@
+.ab-svg-root { position: relative; isolation: isolate; width: 100%; min-height: 100%; background: var(--color-surface-default, transparent); }
+.ab-svg-root > [data-part="effect"] { position: absolute; inset: 0; display: block; pointer-events: none; }
+.ab-svg-root > [data-part="scrim"] { position: absolute; inset: 0; z-index: 0; background: var(--color-surface-scrim, transparent); opacity: var(--opacity-artwork-scrim, 1); pointer-events: none; }
+.ab-svg-root > [data-part="content"] { position: relative; z-index: 1; width: 100%; min-height: 100%; }
+.ab-svg-root .ab-motion { animation-timing-function: var(--motion-ambient-easing, ease-in-out); animation-iteration-count: infinite; animation-direction: alternate; transform-box: fill-box; transform-origin: center; }
+.ab-svg-root[data-state="paused"] .ab-motion, .ab-svg-root[data-state="static-frame"] .ab-motion { animation-play-state: paused; }
+@keyframes ab-svg-drift { from { transform: translate(-6px, -8px); } to { transform: translate(9px, 10px); } }
+@keyframes ab-svg-breathe { from { opacity: .35; transform: scale(.96); } to { opacity: .85; transform: scale(1.04); } }
+@keyframes ab-svg-turn { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+@keyframes ab-svg-sway { from { transform: skewY(-2deg) translateY(-9px); } to { transform: skewY(2deg) translateY(9px); } }
+@media (prefers-reduced-motion: reduce) { .ab-svg-root .ab-motion { animation: none !important; } }

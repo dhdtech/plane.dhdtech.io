@@ -1,0 +1,23 @@
+/* Scoped motion for the range picker root and parts, guarded by reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui='input-datetime-range'][data-part='root'] {
+    animation: ds-field-enter var(--duration-slow) var(--easing-standard) both;
+  }
+  [data-ui='input-datetime-range'][data-part='root']:hover,
+  [data-ui='input-datetime-range'][data-part='root']:active,
+  [data-ui='input-datetime-range'][data-part='root']:focus-within,
+  [data-ui='input-datetime-range'][data-part='root'][data-state~='open'] {
+    animation-play-state: paused;
+  }
+  /* The calendar chevron holds still: a form control's parts do not travel at rest. */
+  /* The apply action holds still too: press feedback is its only motion. */
+  [data-ui='input-datetime-range'] [data-part='apply']:active,
+  [data-ui='input-datetime-range'] [data-part='cancel']:active {
+    scale: var(--motion-press-scale);
+    transition: scale var(--duration-fast) var(--easing-standard);
+  }
+  /* A picked day lands: the entrance keyframe, no overshoot. */
+  [data-ui='input-datetime-range'] [data-day][aria-selected='true'] {
+    animation: ds-check-pop var(--duration-aggressive) var(--easing-standard) both;
+  }
+}

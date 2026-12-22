@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="presentation">
+  <!-- The scaffold's mark: two concentric diamonds on a fully transparent ground, drawn in the ink the
+       surface it sits on needs. This is the cut for a surface the theme paints light; `mark-dark.svg` is
+       the same geometry in the ink a dark surface needs. The inner diamond is knocked out of the outer
+       one's centre rather than layered over it, so the mark reads as one figure at 16px and keeps the
+       ground it is drawn on visible through the middle. -->
+  <path fill="#ffffff" fill-rule="evenodd" d="M16 1.5 30.5 16 16 30.5 1.5 16ZM16 9.5 22.5 16 16 22.5 9.5 16Z" />
+</svg>
