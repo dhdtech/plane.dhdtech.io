@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": false,
+    "forceConsistentCasingInFileNames": true,
+    "ignoreDeprecations": "6.0",
+    "paths": { "@ds/*": ["../design-system/*"] },
+    "types": ["vite/client"]
+  },
+  "include": ["src", "../design-system/**/*.ts", "../design-system/**/*.tsx", "../design-system/**/*.d.ts"],
+  "exclude": ["node_modules", "../design-system/node_modules", "../design-system/.sweep", "../design-system/.contract", "../design-system/**/*.stories.ts", "../design-system/**/*.stories.tsx", "../design-system/**/*.plays.ts"]
+}
