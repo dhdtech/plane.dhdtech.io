@@ -58,7 +58,7 @@ export const Tones: Story = {
 };
 
 /** The chain: with no asset for any form the name alone renders -- no image, no placeholder, no empty box. */
-export const Fallback: Story = {
+export const FallbackChain: Story = {
   args: { alt: NAME },
   render: ({ alt }) => (
     <LogoAssetsContext.Provider value={{}}>
