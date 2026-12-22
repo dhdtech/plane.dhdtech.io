@@ -4,7 +4,7 @@
  * See the LICENSE file for details.
  */
 
-import { CircleDot, XCircle } from "lucide-react";
+import { CircleDot, Copy, CopyPlus, XCircle } from "lucide-react";
 import { RelatedIcon, DuplicatePropertyIcon } from "@plane/propel/icons";
 import type { TRelationObject } from "@/components/issues/issue-detail-widgets/relations";
 import type { TIssueRelationTypes } from "@plane/types";
@@ -22,6 +22,27 @@ export const ISSUE_RELATION_OPTIONS: Record<TIssueRelationTypes, TRelationObject
     i18n_label: "issue.relation.duplicate",
     className: "bg-layer-1 text-secondary",
     icon: (size) => <DuplicatePropertyIcon width={size} height={size} className="text-secondary" />,
+    placeholder: "None",
+  },
+  duplicated_by: {
+    key: "duplicated_by",
+    i18n_label: "issue.relation.duplicated_by",
+    className: "bg-layer-1 text-secondary",
+    icon: (size) => <DuplicatePropertyIcon width={size} height={size} className="text-secondary" />,
+    placeholder: "None",
+  },
+  clone: {
+    key: "clone",
+    i18n_label: "issue.relation.clone",
+    className: "bg-layer-1 text-secondary",
+    icon: (size) => <CopyPlus size={size} className="text-secondary" />,
+    placeholder: "None",
+  },
+  cloned_by: {
+    key: "cloned_by",
+    i18n_label: "issue.relation.cloned_by",
+    className: "bg-layer-1 text-secondary",
+    icon: (size) => <Copy size={size} className="text-secondary" />,
     placeholder: "None",
   },
   blocked_by: {

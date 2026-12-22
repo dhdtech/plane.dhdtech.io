@@ -72,6 +72,7 @@ from plane.utils.grouper import (
 )
 from plane.utils.host import base_host
 from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_relation_counts import issue_relation_count_annotations
 from plane.utils.order_queryset import order_issue_queryset
 from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPaginator
 from plane.utils.timezone_converter import user_timezone_converter
@@ -149,6 +150,7 @@ class IssueListEndpoint(BaseAPIView):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(**issue_relation_count_annotations())
             .distinct()
         )
 
@@ -199,6 +201,9 @@ class IssueListEndpoint(BaseAPIView):
                 "updated_by",
                 "attachment_count",
                 "link_count",
+                "relation_count",
+                "blocking_count",
+                "blocked_by_count",
                 "is_draft",
                 "archived_at",
                 "deleted_at",
@@ -280,6 +285,7 @@ class IssueViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(**issue_relation_count_annotations())
         )
 
         return issues
@@ -485,6 +491,9 @@ class IssueViewSet(BaseViewSet):
                     "updated_by",
                     "attachment_count",
                     "link_count",
+                    "relation_count",
+                    "blocking_count",
+                    "blocked_by_count",
                     "is_draft",
                     "archived_at",
                     "deleted_at",
@@ -552,6 +561,7 @@ class IssueViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(**issue_relation_count_annotations())
             .annotate(
                 label_ids=Coalesce(
                     Subquery(
@@ -881,6 +891,7 @@ class IssuePaginatedViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(**issue_relation_count_annotations())
         )
 
     def process_paginated_result(self, fields, results, timezone):
@@ -927,6 +938,9 @@ class IssuePaginatedViewSet(BaseViewSet):
             "link_count",
             "attachment_count",
             "sub_issues_count",
+            "relation_count",
+            "blocking_count",
+            "blocked_by_count",
         ]
 
         if str(is_description_required).lower() == "true":
@@ -1036,6 +1050,7 @@ class IssueDetailEndpoint(BaseAPIView):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(**issue_relation_count_annotations())
             .prefetch_related(
                 Prefetch(
                     "issue_assignee",
@@ -1289,6 +1304,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(**issue_relation_count_annotations())
             .filter(sequence_id=issue_identifier)
             .annotate(
                 label_ids=Coalesce(

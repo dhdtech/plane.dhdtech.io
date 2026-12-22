@@ -22,6 +22,18 @@ export const getRelationActivityContent = (activity: TIssueActivity | undefined)
       return activity.old_value === ""
         ? `marked this work item as duplicate of `
         : `removed this work item as a duplicate of `;
+    case "duplicated_by":
+      return activity.old_value === ""
+        ? `marked this work item is duplicated by `
+        : `removed this work item being duplicated by `;
+    case "clone":
+      return activity.old_value === ""
+        ? `marked this work item as a clone of `
+        : `removed this work item as a clone of `;
+    case "cloned_by":
+      return activity.old_value === ""
+        ? `marked this work item is cloned by `
+        : `removed this work item being cloned by `;
     case "relates_to":
       return activity.old_value === "" ? `marked that this work item relates to ` : `removed the relation from `;
   }

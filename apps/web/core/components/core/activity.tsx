@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 // icons
 import {
   TagIcon,
+  Copy,
   CopyPlus,
   Calendar,
   Link2Icon,
@@ -654,6 +655,63 @@ const activityDetails: {
         );
     },
     icon: <CopyPlus size={12} className="text-secondary" />,
+  },
+  duplicated_by: {
+    message: (activity, showIssue) => {
+      if (activity.old_value === "")
+        return (
+          <>
+            marked {showIssue ? <IssueLink activity={activity} /> : "this work item"} is duplicated by{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.new_value}</span>.
+          </>
+        );
+      else
+        return (
+          <>
+            removed {showIssue ? <IssueLink activity={activity} /> : "this work item"} being duplicated by{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.old_value}</span>.
+          </>
+        );
+    },
+    icon: <CopyPlus size={12} className="text-secondary" />,
+  },
+  clone: {
+    message: (activity, showIssue) => {
+      if (activity.old_value === "")
+        return (
+          <>
+            marked {showIssue ? <IssueLink activity={activity} /> : "this work item"} as clone of{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.new_value}</span>.
+          </>
+        );
+      else
+        return (
+          <>
+            removed {showIssue ? <IssueLink activity={activity} /> : "this work item"} as a clone of{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.old_value}</span>.
+          </>
+        );
+    },
+    icon: <Copy size={12} className="text-secondary" />,
+  },
+  cloned_by: {
+    message: (activity, showIssue) => {
+      if (activity.old_value === "")
+        return (
+          <>
+            marked {showIssue ? <IssueLink activity={activity} /> : "this work item"} is cloned by{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.new_value}</span>.
+          </>
+        );
+      else
+        return (
+          <>
+            removed {showIssue ? <IssueLink activity={activity} /> : "this work item"} being cloned by{" "}
+            <span className="font-medium whitespace-nowrap text-primary">{activity.old_value}</span>.
+          </>
+        );
+    },
+    icon: <Copy size={12} className="text-secondary" />,
   },
   state: {
     message: (activity, showIssue) => (

@@ -41,6 +41,7 @@ from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.timezone_converter import user_timezone_converter
 from collections import defaultdict
 from plane.utils.host import base_host
+from plane.utils.issue_relation_counts import issue_relation_count_annotations
 from plane.utils.order_queryset import order_issue_queryset
 from plane.utils.grouper import normalize_issue_group_by
 
@@ -99,6 +100,7 @@ class SubIssuesEndpoint(BaseAPIView):
                     0,
                 )
             )
+            .annotate(**issue_relation_count_annotations())
             .annotate(
                 label_ids=Coalesce(
                     Subquery(
@@ -178,6 +180,9 @@ class SubIssuesEndpoint(BaseAPIView):
                 "updated_by",
                 "attachment_count",
                 "link_count",
+                "relation_count",
+                "blocking_count",
+                "blocked_by_count",
                 "is_draft",
                 "archived_at",
                 "state_group",
@@ -251,7 +256,11 @@ class SubIssuesEndpoint(BaseAPIView):
 
         _ = Issue.objects.bulk_update(sub_issues, ["parent"], batch_size=10)
 
-        updated_sub_issues = Issue.issue_objects.filter(id__in=sub_issue_ids).annotate(state_group=F("state__group"))
+        updated_sub_issues = (
+            Issue.issue_objects.filter(id__in=sub_issue_ids)
+            .annotate(state_group=F("state__group"))
+            .annotate(**issue_relation_count_annotations())
+        )
 
         # Track the issue
         _ = [

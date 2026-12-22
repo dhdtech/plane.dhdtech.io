@@ -57,6 +57,9 @@ export type TBaseIssue = {
   sub_issues_count: number;
   attachment_count: number;
   link_count: number;
+  relation_count?: number;
+  blocking_count?: number;
+  blocked_by_count?: number;
 
   project_id: string | null;
   parent_id: string | null;
@@ -181,6 +184,9 @@ export interface IPublicIssue extends Pick<
   | "attachment_count"
   | "sub_issues_count"
   | "link_count"
+  | "relation_count"
+  | "blocking_count"
+  | "blocked_by_count"
   | "estimate_point"
 > {
   comments: TIssuePublicComment[];

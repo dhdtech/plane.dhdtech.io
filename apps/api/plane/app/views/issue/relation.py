@@ -30,6 +30,7 @@ from plane.db.models import (
     CycleIssue,
 )
 from plane.bgtasks.issue_activities_task import issue_activity
+from plane.utils.issue_relation_counts import issue_relation_count_annotations
 from plane.utils.issue_relation_mapper import get_actual_relation
 from plane.utils.host import base_host
 
@@ -42,31 +43,37 @@ class IssueRelationViewSet(BaseViewSet):
     def list(self, request, slug, project_id, issue_id):
         issue_relations = (
             IssueRelation.objects.filter(Q(issue_id=issue_id) | Q(related_issue=issue_id))
-            .filter(workspace__slug=self.kwargs.get("slug"))
+            .filter(workspace__slug=self.kwargs.get("slug"), deleted_at__isnull=True)
             .select_related("project")
             .select_related("workspace")
             .select_related("issue")
             .order_by("-created_at")
             .distinct()
         )
-        # get all blocking issues
+        # get all issues this issue blocks
         blocking_issues = issue_relations.filter(relation_type="blocked_by", related_issue_id=issue_id).values_list(
             "issue_id", flat=True
         )
 
-        # get all blocked by issues
+        # get all issues blocking this issue
         blocked_by_issues = issue_relations.filter(relation_type="blocked_by", issue_id=issue_id).values_list(
             "related_issue_id", flat=True
         )
 
-        # get all duplicate issues
+        # get all issues this issue duplicates / is duplicated by
         duplicate_issues = issue_relations.filter(issue_id=issue_id, relation_type="duplicate").values_list(
             "related_issue_id", flat=True
         )
-
-        # get all relates to issues
-        duplicate_issues_related = issue_relations.filter(
+        duplicated_by_issues = issue_relations.filter(
             related_issue_id=issue_id, relation_type="duplicate"
+        ).values_list("issue_id", flat=True)
+
+        # get all issues this issue clones / is cloned by
+        clone_issues = issue_relations.filter(issue_id=issue_id, relation_type="clone").values_list(
+            "related_issue_id", flat=True
+        )
+        cloned_by_issues = issue_relations.filter(
+            related_issue_id=issue_id, relation_type="clone"
         ).values_list("issue_id", flat=True)
 
         # get all relates to issues
@@ -99,6 +106,14 @@ class IssueRelationViewSet(BaseViewSet):
             "related_issue_id", flat=True
         )
 
+        # get all implemented_by / implements issues
+        implemented_by_issues = issue_relations.filter(
+            relation_type="implemented_by", issue_id=issue_id
+        ).values_list("related_issue_id", flat=True)
+        implements_issues = issue_relations.filter(
+            relation_type="implemented_by", related_issue_id=issue_id
+        ).values_list("issue_id", flat=True)
+
         queryset = (
             Issue.issue_objects.filter(workspace__slug=slug)
             .select_related("workspace", "project", "state", "parent")
@@ -129,6 +144,7 @@ class IssueRelationViewSet(BaseViewSet):
                 .annotate(count=Func(F("id"), function="Count"))
                 .values("count")
             )
+            .annotate(**issue_relation_count_annotations())
             .annotate(
                 label_ids=Coalesce(
                     ArrayAgg(
@@ -170,6 +186,9 @@ class IssueRelationViewSet(BaseViewSet):
             "created_by",
             "updated_by",
             "relation_type",
+            "relation_count",
+            "blocking_count",
+            "blocked_by_count",
         ]
 
         response_data = {
@@ -181,9 +200,15 @@ class IssueRelationViewSet(BaseViewSet):
             .values(*fields),
             "duplicate": queryset.filter(pk__in=duplicate_issues)
             .annotate(relation_type=Value("duplicate", output_field=CharField()))
-            .values(*fields)
-            | queryset.filter(pk__in=duplicate_issues_related)
-            .annotate(relation_type=Value("duplicate", output_field=CharField()))
+            .values(*fields),
+            "duplicated_by": queryset.filter(pk__in=duplicated_by_issues)
+            .annotate(relation_type=Value("duplicated_by", output_field=CharField()))
+            .values(*fields),
+            "clone": queryset.filter(pk__in=clone_issues)
+            .annotate(relation_type=Value("clone", output_field=CharField()))
+            .values(*fields),
+            "cloned_by": queryset.filter(pk__in=cloned_by_issues)
+            .annotate(relation_type=Value("cloned_by", output_field=CharField()))
             .values(*fields),
             "relates_to": queryset.filter(pk__in=relates_to_issues)
             .annotate(relation_type=Value("relates_to", output_field=CharField()))
@@ -202,6 +227,12 @@ class IssueRelationViewSet(BaseViewSet):
             .values(*fields),
             "finish_before": queryset.filter(pk__in=finish_before_issues)
             .annotate(relation_type=Value("finish_before", output_field=CharField()))
+            .values(*fields),
+            "implemented_by": queryset.filter(pk__in=implemented_by_issues)
+            .annotate(relation_type=Value("implemented_by", output_field=CharField()))
+            .values(*fields),
+            "implements": queryset.filter(pk__in=implements_issues)
+            .annotate(relation_type=Value("implements", output_field=CharField()))
             .values(*fields),
         }
 
@@ -227,13 +258,20 @@ class IssueRelationViewSet(BaseViewSet):
             ).values_list("id", flat=True)
         )
 
+        swap_relation_types = [
+            "blocking",
+            "start_after",
+            "finish_after",
+            "duplicated_by",
+            "cloned_by",
+            "implements",
+        ]
+
         issue_relation = IssueRelation.objects.bulk_create(
             [
                 IssueRelation(
-                    issue_id=(issue if relation_type in ["blocking", "start_after", "finish_after"] else issue_id),
-                    related_issue_id=(
-                        issue_id if relation_type in ["blocking", "start_after", "finish_after"] else issue
-                    ),
+                    issue_id=(issue if relation_type in swap_relation_types else issue_id),
+                    related_issue_id=(issue_id if relation_type in swap_relation_types else issue),
                     relation_type=(get_actual_relation(relation_type)),
                     project_id=project_id,
                     workspace_id=project.workspace_id,
@@ -258,7 +296,7 @@ class IssueRelationViewSet(BaseViewSet):
             origin=base_host(request=request, is_app=True),
         )
 
-        if relation_type in ["blocking", "start_after", "finish_after"]:
+        if relation_type in swap_relation_types:
             return Response(
                 RelatedIssueSerializer(issue_relation, many=True).data,
                 status=status.HTTP_201_CREATED,

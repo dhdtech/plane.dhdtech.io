@@ -34,6 +34,7 @@ import { ModuleDropdown } from "@/components/dropdowns/module/dropdown";
 import { PriorityDropdown } from "@/components/dropdowns/priority";
 import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 import { TicketTypeSelect } from "@/components/ticket-types";
+import { RelationIndicator } from "@/components/issues/relations/relation-indicator";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
@@ -181,6 +182,7 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   });
 
   const redirectToIssueDetail = () => router.push(`${workItemLink}#sub-issues`);
+  const redirectToRelations = () => router.push(`${workItemLink}#relations`);
 
   if (!displayProperties || !issue.project_id) return null;
 
@@ -464,6 +466,9 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
           </Tooltip>
         </WithDisplayPropertiesHOC>
       )}
+
+      {/* relations */}
+      <RelationIndicator issue={issue} onClick={redirectToRelations} />
 
       {/* attachments */}
       <WithDisplayPropertiesHOC

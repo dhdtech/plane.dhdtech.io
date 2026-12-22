@@ -10,5 +10,8 @@ export const REVERSE_RELATIONS: { [key in TIssueRelationTypes]: TIssueRelationTy
   blocked_by: "blocking",
   blocking: "blocked_by",
   relates_to: "relates_to",
-  duplicate: "duplicate",
+  duplicate: "duplicated_by",
+  duplicated_by: "duplicate",
+  clone: "cloned_by",
+  cloned_by: "clone",
 };

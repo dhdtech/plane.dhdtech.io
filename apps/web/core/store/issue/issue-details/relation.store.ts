@@ -109,6 +109,18 @@ export class IssueRelationStore implements IIssueRelationStore {
     return this.relationMap?.[issueId]?.[relationType] ?? undefined;
   };
 
+  updateRelationCounts = (issueId: string, delta: { relation?: number; blocking?: number; blockedBy?: number }) => {
+    if (!issueId) return;
+    const issueStore = this.rootIssueDetailStore.rootIssueStore.issues;
+    const issue = issueStore.getIssueById(issueId);
+    if (!issue) return;
+    const updates: Partial<TIssue> = {};
+    if (delta.relation) updates.relation_count = Math.max(0, (issue.relation_count ?? 0) + delta.relation);
+    if (delta.blocking) updates.blocking_count = Math.max(0, (issue.blocking_count ?? 0) + delta.blocking);
+    if (delta.blockedBy) updates.blocked_by_count = Math.max(0, (issue.blocked_by_count ?? 0) + delta.blockedBy);
+    if (Object.keys(updates).length > 0) issueStore.updateIssue(issueId, updates);
+  };
+
   // actions
   fetchRelations = async (workspaceSlug: string, projectId: string, issueId: string) => {
     const response = await this.issueRelationService.listIssueRelations(workspaceSlug, projectId, issueId);
@@ -162,6 +174,24 @@ export class IssueRelationStore implements IIssueRelationStore {
         set(this.relationMap, [issueId, relationType], uniq(issuesOfRelation));
       });
 
+    if (response && response.length > 0) {
+      this.updateRelationCounts(issueId, {
+        relation: response.length,
+        blocking: relationType === "blocking" ? response.length : 0,
+        blockedBy: relationType === "blocked_by" ? response.length : 0,
+      });
+      response.forEach((issue) => {
+        if (issue.id === issueId) return;
+        // If the API returned fresh counts they were already merged by addIssue above
+        if (typeof issue.relation_count === "number") return;
+        this.updateRelationCounts(issue.id, {
+          relation: 1,
+          blocking: reverseRelatedType === "blocking" ? 1 : 0,
+          blockedBy: reverseRelatedType === "blocked_by" ? 1 : 0,
+        });
+      });
+    }
+
     // fetching activity
     this.rootIssueDetailStore.activity.fetchActivities(workspaceSlug, projectId, issueId);
     return response;
@@ -184,6 +214,7 @@ export class IssueRelationStore implements IIssueRelationStore {
 
     const issuesOfRelation = get(this.relationMap, [issueId, relationType]);
     const issuesOfRelated = get(this.relationMap, [relatedIssueId, reverseRelatedType]);
+    const isNewRelation = !issuesOfRelation?.includes(relatedIssueId);
 
     try {
       // update relations before API call
@@ -200,6 +231,19 @@ export class IssueRelationStore implements IIssueRelationStore {
           set(this.relationMap, [relatedIssueId, reverseRelatedType], uniq([...issuesOfRelated, issueId]));
         }
       });
+
+      if (isNewRelation) {
+        this.updateRelationCounts(issueId, {
+          relation: 1,
+          blocking: relationType === "blocking" ? 1 : 0,
+          blockedBy: relationType === "blocked_by" ? 1 : 0,
+        });
+        this.updateRelationCounts(relatedIssueId, {
+          relation: 1,
+          blocking: reverseRelatedType === "blocking" ? 1 : 0,
+          blockedBy: reverseRelatedType === "blocked_by" ? 1 : 0,
+        });
+      }
 
       // perform API call
       await this.issueRelationService.createIssueRelations(workspaceSlug, projectId, issueId, {
@@ -218,6 +262,19 @@ export class IssueRelationStore implements IIssueRelationStore {
         }
       });
 
+      if (isNewRelation) {
+        this.updateRelationCounts(issueId, {
+          relation: -1,
+          blocking: relationType === "blocking" ? -1 : 0,
+          blockedBy: relationType === "blocked_by" ? -1 : 0,
+        });
+        this.updateRelationCounts(relatedIssueId, {
+          relation: -1,
+          blocking: reverseRelatedType === "blocking" ? -1 : 0,
+          blockedBy: reverseRelatedType === "blocked_by" ? -1 : 0,
+        });
+      }
+
       throw e;
     }
   };
@@ -230,10 +287,13 @@ export class IssueRelationStore implements IIssueRelationStore {
     related_issue: string,
     updateLocally = false
   ) => {
+    const reverseRelatedType = REVERSE_RELATIONS[relationType];
+    let removedRelation = false;
     try {
       const relationIndex = this.relationMap[issueId]?.[relationType]?.findIndex(
         (_issueId) => _issueId === related_issue
       );
+      removedRelation = relationIndex >= 0;
       if (relationIndex >= 0)
         runInAction(() => {
           this.relationMap[issueId]?.[relationType]?.splice(relationIndex, 1);
@@ -246,12 +306,24 @@ export class IssueRelationStore implements IIssueRelationStore {
         });
       }
 
+      if (removedRelation) {
+        this.updateRelationCounts(issueId, {
+          relation: -1,
+          blocking: relationType === "blocking" ? -1 : 0,
+          blockedBy: relationType === "blocked_by" ? -1 : 0,
+        });
+        this.updateRelationCounts(related_issue, {
+          relation: -1,
+          blocking: reverseRelatedType === "blocking" ? -1 : 0,
+          blockedBy: reverseRelatedType === "blocked_by" ? -1 : 0,
+        });
+      }
+
       // While removing one relation, reverse of the relation should also be removed
-      const reverseRelatedType = REVERSE_RELATIONS[relationType];
       const relatedIndex = this.relationMap[related_issue]?.[reverseRelatedType]?.findIndex(
-        (_issueId) => _issueId === related_issue
+        (_issueId) => _issueId === issueId
       );
-      if (relationIndex >= 0)
+      if (relatedIndex >= 0)
         runInAction(() => {
           this.relationMap[related_issue]?.[reverseRelatedType]?.splice(relatedIndex, 1);
         });
@@ -259,6 +331,18 @@ export class IssueRelationStore implements IIssueRelationStore {
       // fetching activity
       this.rootIssueDetailStore.activity.fetchActivities(workspaceSlug, projectId, issueId);
     } catch (error) {
+      if (removedRelation) {
+        this.updateRelationCounts(issueId, {
+          relation: 1,
+          blocking: relationType === "blocking" ? 1 : 0,
+          blockedBy: relationType === "blocked_by" ? 1 : 0,
+        });
+        this.updateRelationCounts(related_issue, {
+          relation: 1,
+          blocking: reverseRelatedType === "blocking" ? 1 : 0,
+          blockedBy: reverseRelatedType === "blocked_by" ? 1 : 0,
+        });
+      }
       this.fetchRelations(workspaceSlug, projectId, issueId);
       throw error;
     }

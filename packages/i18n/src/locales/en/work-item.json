@@ -185,15 +185,19 @@
     },
     "relation": {
       "relates_to": "Relates to",
-      "duplicate": "Duplicate of",
+      "duplicate": "Duplicates",
       "blocked_by": "Blocked by",
-      "blocking": "Blocking",
+      "blocking": "Blocks",
+      "duplicated_by": "Duplicated by",
+      "clone": "Clones",
+      "cloned_by": "Cloned by",
       "start_before": "Starts Before",
       "start_after": "Starts After",
       "finish_before": "Finishes Before",
       "finish_after": "Finishes After",
       "implements": "Implements",
-      "implemented_by": "Implemented By"
+      "implemented_by": "Implemented By",
+      "indicator_tooltip": "{total} relations · {blocking} blocks · {blocked_by} blocked by"
     },
     "copy_link": "Copy work item link",
     "delete": {

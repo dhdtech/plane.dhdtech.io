@@ -271,8 +271,12 @@ class IssueBlocker(ProjectBaseModel):
 
 class IssueRelationChoices(models.TextChoices):
     DUPLICATE = "duplicate", "Duplicate"
+    DUPLICATED_BY = "duplicated_by", "Duplicated By"
     RELATES_TO = "relates_to", "Relates To"
     BLOCKED_BY = "blocked_by", "Blocked By"
+    BLOCKING = "blocking", "Blocking"
+    CLONE = "clone", "Clone"
+    CLONED_BY = "cloned_by", "Cloned By"
     START_BEFORE = "start_before", "Start Before"
     FINISH_BEFORE = "finish_before", "Finish Before"
     IMPLEMENTED_BY = "implemented_by", "Implemented By"
@@ -283,7 +287,8 @@ class IssueRelationChoices(models.TextChoices):
 IssueRelationChoices._RELATION_PAIRS = (
     ("blocked_by", "blocking"),
     ("relates_to", "relates_to"),  # symmetric
-    ("duplicate", "duplicate"),  # symmetric
+    ("duplicate", "duplicated_by"),
+    ("clone", "cloned_by"),
     ("start_before", "start_after"),
     ("finish_before", "finish_after"),
     ("implemented_by", "implements"),
@@ -298,6 +303,7 @@ class IssueRelation(ProjectBaseModel):
     related_issue = models.ForeignKey(Issue, related_name="issue_related", on_delete=models.CASCADE)
     relation_type = models.CharField(
         max_length=20,
+        choices=IssueRelationChoices.choices,
         verbose_name="Issue Relation Type",
         default=IssueRelationChoices.BLOCKED_BY,
     )

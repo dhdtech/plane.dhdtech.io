@@ -39,6 +39,7 @@ from plane.utils.grouper import (
     issue_queryset_grouper,
 )
 from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_relation_counts import issue_relation_count_annotations
 from plane.utils.order_queryset import order_issue_queryset
 from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPaginator
 from plane.app.permissions import allow_permission, ROLE
@@ -92,6 +93,7 @@ class IssueArchiveViewSet(BaseViewSet):
                     .values("count")
                 )
             )
+            .annotate(**issue_relation_count_annotations())
             .prefetch_related("assignees", "labels", "issue_module__module")
         )
 
@@ -245,6 +247,7 @@ class IssueArchiveViewSet(BaseViewSet):
                     )
                 )
             )
+            .annotate(**issue_relation_count_annotations())
         ).first()
         if not issue:
             return Response(
