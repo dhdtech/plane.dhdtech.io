@@ -56,6 +56,7 @@
 .ds-overview__lead {
   margin: 0;
   max-width: 68ch;
+  overflow-wrap: anywhere;
   color: var(--color-text-muted);
   font-size: var(--font-size-lg);
   line-height: var(--line-height-relaxed);
@@ -101,6 +102,7 @@
 .ds-overview__section h2 { margin: 0; color: var(--color-text-heading); font-family: var(--font-family-display); font-size: var(--font-size-xl); letter-spacing: -0.01em; }
 .ds-overview__section p.ds-overview__sub { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); max-width: 72ch; line-height: var(--line-height-relaxed); }
 .ds-overview__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-3); }
+.ds-overview__grid > *, .ds-overview__categories > *, .ds-overview__principles > *, .ds-overview__stats > * { min-width: 0; }
 .ds-overview__card {
   display: flex;
   flex-direction: column;
@@ -110,7 +112,8 @@
   border-radius: var(--radius-md);
   background: var(--color-surface-raised);
 }
-.ds-overview__card-title { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-heading); font-weight: var(--font-weight-semibold); font-size: var(--font-size-sm); }
+.ds-overview__card-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; color: var(--color-text-heading); font-weight: var(--font-weight-semibold); font-size: var(--font-size-sm); }
+.ds-overview__card-title > span { min-width: 0; overflow-wrap: anywhere; }
 .ds-overview__card-title svg { color: var(--color-brand-500); flex: none; }
 .ds-overview__card p { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); }
 .ds-overview__demo {
@@ -129,7 +132,8 @@
 .ds-overview__swatch { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .ds-overview__swatch-chip { height: 44px; border-radius: var(--radius-md); border: 1px solid var(--color-border-default); }
 .ds-overview__swatch code { color: var(--color-text-muted); font-family: var(--font-family-mono); font-size: 11px; overflow-wrap: anywhere; }
-.ds-overview__type-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-1); border-bottom: 1px solid var(--color-border-default); }
+.ds-overview__type-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; padding-block: var(--space-1); border-bottom: 1px solid var(--color-border-default); }
+.ds-overview__type-row > * { min-width: 0; overflow-wrap: anywhere; }
 .ds-overview__type-row:last-child { border-bottom: none; }
 .ds-overview__type-row span { color: var(--color-text-muted); font-size: 11px; font-family: var(--font-family-mono); white-space: nowrap; }
 .ds-overview__type-display { font-family: var(--font-family-display); font-size: var(--font-size-2xl); line-height: var(--line-height-tight); font-weight: var(--font-weight-bold); color: var(--color-text-heading); }
@@ -140,9 +144,10 @@
 .ds-overview__categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-2); }
 .ds-overview__category {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  min-width: 0;
   min-height: 48px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border-default);
@@ -155,7 +160,8 @@
 }
 .ds-overview__category:hover { border-color: var(--color-border-strong); background: var(--color-surface-hover); }
 .ds-overview__category:focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; }
-.ds-overview__category-count { color: var(--color-text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ds-overview__category-count { color: var(--color-text-muted); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+.ds-overview__category > .ds-overview__category-count { flex: none; white-space: nowrap; }
 .ds-overview__principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .ds-overview__principle { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); background: var(--color-surface-raised); font-size: var(--font-size-sm); line-height: var(--line-height-normal); }
 .ds-overview__principle svg { color: var(--color-success); flex: none; margin-top: 2px; }
