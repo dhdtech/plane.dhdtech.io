@@ -25,14 +25,13 @@ import RenderIfVisible from "@/components/core/render-if-visible-HOC";
 import { KanbanColumnLoader } from "@/components/ui/loader/layouts/kanban-layout-loader";
 // hooks
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
-import { useLabel } from "@/hooks/store/use-label";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // types
 // parent components
 import { useWorkFlowFDragNDrop } from "@/components/workflow";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import type { GroupDropLocation } from "../utils";
-import { filterEpicChildrenFromGroupedIssueIds } from "../epic-children";
+import { filterChildrenFromGroupedIssueIds, isStateGroupedLayout } from "../issue-children";
 import { getGroupByColumns, isWorkspaceLevel, getApproximateCardHeight } from "../utils";
 // components
 import { HeaderGroupByCard } from "./headers/group-by-card";
@@ -103,13 +102,13 @@ export const KanBan = observer(function KanBan(props: IKanBan) {
   // store hooks
   const storeType = useIssueStoreType();
   const issueKanBanView = useKanbanView();
-  const { getLabelById } = useLabel();
   // derived values
   const isDragDisabled = !issueKanBanView?.getCanUserDragDrop(group_by, sub_group_by);
 
-  const { groupedIssueIds: visibleGroupedIssueIds, epicChildrenMap } = isEpic
-    ? { groupedIssueIds, epicChildrenMap: {} }
-    : filterEpicChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, getLabelById);
+  const nestByStateOnly = isStateGroupedLayout({ group_by, sub_group_by });
+  const { groupedIssueIds: visibleGroupedIssueIds, childrenMap } = isEpic
+    ? { groupedIssueIds, childrenMap: {} }
+    : filterChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, { group_by, sub_group_by });
 
   const { getIsWorkflowWorkItemCreationDisabled } = useWorkFlowFDragNDrop(group_by, sub_group_by);
 
@@ -217,7 +216,8 @@ export const KanBan = observer(function KanBan(props: IKanBan) {
                     groupId={subList.id}
                     issuesMap={issuesMap}
                     groupedIssueIds={visibleGroupedIssueIds}
-                    epicChildrenMap={epicChildrenMap}
+                    childrenMap={childrenMap}
+                    nestByStateOnly={nestByStateOnly}
                     displayProperties={displayProperties}
                     sub_group_by={sub_group_by}
                     group_by={group_by}

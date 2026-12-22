@@ -32,7 +32,7 @@ import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-red
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { isIssueNew } from "../utils";
 import { IssueColumn } from "./issue-column";
@@ -46,7 +46,8 @@ interface Props {
   portalElement: React.MutableRefObject<HTMLDivElement | null>;
   nestingLevel: number;
   issueId: string;
-  epicChildrenMap?: TEpicChildrenMap;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
   isScrolled: MutableRefObject<boolean>;
   containerRef: MutableRefObject<HTMLTableElement | null>;
   spreadsheetColumnsList: (keyof IIssueDisplayProperties)[];
@@ -60,7 +61,8 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
   const {
     displayProperties,
     issueId,
-    epicChildrenMap,
+    childrenMap,
+    nestByStateOnly = false,
     isEstimateEnabled,
     nestingLevel,
     portalElement,
@@ -84,6 +86,10 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
   // derived values
   const issue = issueMap[issueId];
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const stateMatchedSubIssues = nestByStateOnly
+    ? (subIssues ?? []).filter((subIssueId) => issueMap[subIssueId]?.state_id === issue?.state_id)
+    : (subIssues ?? []);
+  const nestedChildIds = Array.from(new Set([...(childrenMap?.[issueId] ?? []), ...stateMatchedSubIssues]));
   const isIssueSelected = selectionHelpers.getIsEntitySelected(issueId);
   const isIssueActive = selectionHelpers.getIsEntityActive(issueId);
 
@@ -123,7 +129,7 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
           isScrolled={isScrolled}
           isExpanded={isExpanded}
           setExpanded={setExpanded}
-          hasEpicChildren={!!epicChildrenMap?.[issueId]?.length}
+          hasHiddenChildren={!!childrenMap?.[issueId]?.length}
           spreadsheetColumnsList={spreadsheetColumnsList}
           selectionHelpers={selectionHelpers}
           isEpic={isEpic}
@@ -132,11 +138,12 @@ export const SpreadsheetIssueRow = observer(function SpreadsheetIssueRow(props: 
 
       {isExpanded &&
         !isEpic &&
-        subIssues?.map((subIssueId: string) => (
+        nestedChildIds?.map((subIssueId: string) => (
           <SpreadsheetIssueRow
             key={subIssueId}
             issueId={subIssueId}
-            epicChildrenMap={epicChildrenMap}
+            childrenMap={childrenMap}
+            nestByStateOnly={nestByStateOnly}
             displayProperties={displayProperties}
             quickActions={quickActions}
             canEditProperties={canEditProperties}
@@ -168,7 +175,7 @@ interface IssueRowDetailsProps {
   isScrolled: MutableRefObject<boolean>;
   isExpanded: boolean;
   setExpanded: Dispatch<SetStateAction<boolean>>;
-  hasEpicChildren?: boolean;
+  hasHiddenChildren?: boolean;
   spreadsheetColumnsList: (keyof IIssueDisplayProperties)[];
   spacingLeft?: number;
   selectionHelpers: TSelectionHelper;
@@ -188,7 +195,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
     isScrolled,
     isExpanded,
     setExpanded,
-    hasEpicChildren = false,
+    hasHiddenChildren = false,
     spreadsheetColumnsList,
     spacingLeft = 6,
     selectionHelpers,
@@ -346,7 +353,7 @@ const IssueRowDetails = observer(function IssueRowDetails(props: IssueRowDetails
 
               {/* sub-issues chevron */}
               <div className="grid size-4 place-items-center">
-                {(subIssuesCount > 0 || hasEpicChildren) && !isEpic && (
+                {(subIssuesCount > 0 || hasHiddenChildren) && !isEpic && (
                   <button
                     type="button"
                     className="grid size-4 place-items-center rounded-xs text-placeholder hover:text-tertiary"

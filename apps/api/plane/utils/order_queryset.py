@@ -31,6 +31,8 @@ ISSUE_ORDER_BY_ALLOWLIST = frozenset({
     "assignees__first_name",
     "labels__name",
     "issue_module__module__name",
+    "type_id",
+    "type__name",
 })
 
 # IntakeIssue queryset — fields are prefixed with `issue__` for the join.
@@ -95,6 +97,7 @@ ISSUE_GROUP_BY_ALLOWLIST = frozenset({
     "created_by",
     "target_date",
     "start_date",
+    "type_id",
 })
 
 # Cycle list queryset.
@@ -143,6 +146,10 @@ def sanitize_order_by(value, allowed_fields, default="-created_at"):
 
 
 def order_issue_queryset(issue_queryset, order_by_param="-created_at"):
+    if order_by_param in ("issue_type", "issue_type__name"):
+        order_by_param = "type_id"
+    elif order_by_param in ("-issue_type", "-issue_type__name"):
+        order_by_param = "-type_id"
     # Reject any field that is not in the allowlist before building the queryset.
     # An unrecognised value is silently replaced with the safe default so callers
     # receive consistent output rather than an ORM error or data leak.

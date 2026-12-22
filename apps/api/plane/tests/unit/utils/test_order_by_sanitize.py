@@ -110,6 +110,8 @@ class TestIssueOrderBySanitization:
             "state__group",
             "assignees__first_name",
             "labels__name",
+            "type_id",
+            "type__name",
         ],
     )
     def test_legitimate_values_pass_through(self, value):

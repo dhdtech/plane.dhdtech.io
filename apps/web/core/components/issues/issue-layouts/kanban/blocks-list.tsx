@@ -9,7 +9,7 @@ import { observer } from "mobx-react";
 // plane imports
 import type { TIssue, IIssueDisplayProperties, IIssueMap } from "@plane/types";
 // local imports
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { KanbanIssueBlock } from "./block";
 
@@ -17,7 +17,8 @@ interface IssueBlocksListProps {
   sub_group_id: string;
   groupId: string;
   issuesMap: IIssueMap;
-  epicChildrenMap?: TEpicChildrenMap;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
   issueIds: string[];
   displayProperties: IIssueDisplayProperties | undefined;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
@@ -34,7 +35,8 @@ export const KanbanIssueBlocksList = observer(function KanbanIssueBlocksList(pro
     sub_group_id,
     groupId,
     issuesMap,
-    epicChildrenMap,
+    childrenMap,
+    nestByStateOnly = false,
     issueIds,
     displayProperties,
     canDropOverIssue,
@@ -65,8 +67,9 @@ export const KanbanIssueBlocksList = observer(function KanbanIssueBlocksList(pro
                 subGroupId={sub_group_id}
                 shouldRenderByDefault={index <= 10}
                 issuesMap={issuesMap}
-                epicChildrenMap={epicChildrenMap}
-                hasHiddenEpicChildren={!!epicChildrenMap?.[issueId]?.length}
+                childrenMap={childrenMap}
+                nestByStateOnly={nestByStateOnly}
+                hasHiddenChildren={!!childrenMap?.[issueId]?.length}
                 displayProperties={displayProperties}
                 updateIssue={updateIssue}
                 quickActions={quickActions}

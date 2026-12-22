@@ -318,7 +318,7 @@
         "app_name_title": "App Name",
         "app_description_title": {
           "label": "Long Description",
-          "placeholder": "Write a long description for marketplace. Press ‘/’ for commands."
+          "placeholder": "Write a long description for marketplace. Press \u2018/\u2019 for commands."
         },
         "authorization_grant_type": {
           "title": "Connection Type",
@@ -484,6 +484,41 @@
         "heading": "Scripts",
         "new_script": "New Script",
         "description": "Automate your workflows with custom scripts and automation rules."
+      },
+      "ticket_types": {
+        "title": "Ticket types",
+        "heading": "Ticket types",
+        "description": "Define the ticket types available across this workspace and which child types each may contain.",
+        "create": "Create ticket type",
+        "edit": "Edit ticket type",
+        "show_deleted": "Show deleted",
+        "default_badge": "Default",
+        "deleted_badge": "Deleted",
+        "can_have_children": "Can have child tickets",
+        "child_rules": "Children: {types}",
+        "no_child_types": "No child types",
+        "no_children": "Cannot have children",
+        "name": "Name",
+        "description_label": "Description",
+        "color": "Color",
+        "icon": "Icon",
+        "allowed_child_types": "Allowed child types",
+        "allowed_child_types_help": "Select which live ticket types may be children of this type.",
+        "set_default": "Set as default",
+        "set_as_default": "Set as default",
+        "restore": "Restore",
+        "delete": "Delete",
+        "save": "Save",
+        "cancel": "Cancel",
+        "name_required": "Name is required",
+        "create_success": "Ticket type created",
+        "update_success": "Ticket type updated",
+        "delete_success": "Ticket type deleted",
+        "restore_success": "Ticket type restored",
+        "default_success": "Default ticket type updated",
+        "action_failed": "Action failed",
+        "empty_state_title": "No ticket types yet",
+        "empty_state_description": "Create a ticket type to categorize work items across this workspace."
       }
     },
     "empty_state": {

@@ -7,7 +7,7 @@ import json
 
 # Django imports
 from django.utils import timezone
-from django.db.models import OuterRef, Func, F, Q, Value, UUIDField, Subquery, Count, IntegerField
+from django.db.models import OuterRef, F, Value, UUIDField, Subquery, Count, IntegerField
 from django.utils.decorators import method_decorator
 from django.views.decorators.gzip import gzip_page
 from django.contrib.postgres.aggregates import ArrayAgg
@@ -15,6 +15,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.db.models.functions import Coalesce
 
 # Third Party imports
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -22,12 +23,26 @@ from rest_framework import status
 from .. import BaseAPIView
 from plane.app.serializers import IssueSerializer
 from plane.app.permissions import ProjectEntityPermission
-from plane.db.models import Issue, IssueLink, FileAsset, CycleIssue, IssueLabel, IssueAssignee, ModuleIssue
+from plane.db.models import (
+    Issue,
+    IssueLink,
+    IssueType,
+    FileAsset,
+    CycleIssue,
+    IssueLabel,
+    IssueAssignee,
+    ModuleIssue,
+)
+from plane.utils.issue_hierarchy import (
+    validate_children_hierarchy,
+    validate_parent_child_hierarchy,
+)
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.timezone_converter import user_timezone_converter
 from collections import defaultdict
 from plane.utils.host import base_host
 from plane.utils.order_queryset import order_issue_queryset
+from plane.utils.grouper import normalize_issue_group_by
 
 
 class SubIssuesEndpoint(BaseAPIView):
@@ -132,7 +147,7 @@ class SubIssuesEndpoint(BaseAPIView):
 
         # Ordering
         order_by_param = request.GET.get("order_by", "-created_at")
-        group_by = request.GET.get("group_by", False)
+        group_by = normalize_issue_group_by(request.GET.get("group_by", False))
 
         if order_by_param:
             sub_issues, order_by_param = order_issue_queryset(sub_issues, order_by_param)
@@ -151,6 +166,7 @@ class SubIssuesEndpoint(BaseAPIView):
                 "sequence_id",
                 "project_id",
                 "parent_id",
+                "type_id",
                 "cycle_id",
                 "module_ids",
                 "label_ids",
@@ -212,7 +228,23 @@ class SubIssuesEndpoint(BaseAPIView):
             )
 
         # Scope to workspace to prevent cross-tenant IDOR
-        sub_issues = Issue.issue_objects.filter(id__in=sub_issue_ids, workspace__slug=slug)
+        sub_issues = list(Issue.issue_objects.filter(id__in=sub_issue_ids, workspace__slug=slug))
+        for sub_issue in sub_issues:
+            child_type = (
+                IssueType.objects.filter(pk=sub_issue.type_id, workspace_id=parent_issue.workspace_id).first()
+                if sub_issue.type_id
+                else None
+            )
+            if child_type is None:
+                return Response(
+                    {"error": "Child work item must have a live ticket type"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            try:
+                validate_parent_child_hierarchy(parent_issue, child_type, parent_issue.workspace_id)
+                validate_children_hierarchy(sub_issue, child_type, parent_issue.workspace_id)
+            except ValidationError as exc:
+                return Response({"error": exc.detail}, status=status.HTTP_400_BAD_REQUEST)
 
         for sub_issue in sub_issues:
             sub_issue.parent = parent_issue

@@ -10,14 +10,15 @@ import type { TIssue, IIssueDisplayProperties, TIssueMap, TGroupedIssues } from 
 // hooks
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 // types
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import { IssueBlockRoot } from "./block-root";
 import type { TRenderQuickActions } from "./list-view-types";
 
 interface Props {
   issueIds: TGroupedIssues | any;
   issuesMap: TIssueMap;
-  epicChildrenMap?: TEpicChildrenMap;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
   groupId: string;
   canEditProperties: (projectId: string | undefined) => boolean;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
@@ -34,7 +35,8 @@ export function IssueBlocksList(props: Props) {
   const {
     issueIds,
     issuesMap,
-    epicChildrenMap,
+    childrenMap,
+    nestByStateOnly = false,
     groupId,
     updateIssue,
     quickActions,
@@ -56,7 +58,8 @@ export function IssueBlocksList(props: Props) {
             key={issueId}
             issueId={issueId}
             issuesMap={issuesMap}
-            epicChildrenMap={epicChildrenMap}
+            childrenMap={childrenMap}
+            nestByStateOnly={nestByStateOnly}
             updateIssue={updateIssue}
             quickActions={quickActions}
             canEditProperties={canEditProperties}

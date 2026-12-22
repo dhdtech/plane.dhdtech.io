@@ -35,6 +35,7 @@ export enum EIssueGroupByToServerOptions {
   "target_date" = "target_date",
   "project" = "project_id",
   "created_by" = "created_by",
+  "issue_type" = "issue_type",
   // eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values
   "team_project" = "project_id",
 }
@@ -50,6 +51,8 @@ export enum EIssueGroupBYServerToProperty {
   "target_date" = "target_date",
   "project_id" = "project_id",
   "created_by" = "created_by",
+  "issue_type" = "type_id",
+  "type_id" = "type_id",
 }
 
 export enum EIssueCommentAccessSpecifier {
@@ -97,6 +100,7 @@ export const DRAG_ALLOWED_GROUPS: TIssueGroupByOptions[] = [
   "labels",
   "module",
   "cycle",
+  "issue_type",
 ];
 
 export type TCreateModalStoreTypes =
@@ -124,6 +128,7 @@ export const ISSUE_GROUP_BY_OPTIONS: {
   { key: "labels", titleTranslationKey: "common.labels" },
   { key: "assignees", titleTranslationKey: "common.assignees" },
   { key: "created_by", titleTranslationKey: "common.created_by" },
+  { key: "issue_type", titleTranslationKey: "common.ticket_type" },
   { key: null, titleTranslationKey: "common.none" },
 ];
 
@@ -137,6 +142,7 @@ export const ISSUE_ORDER_BY_OPTIONS: {
   { key: "start_date", titleTranslationKey: "common.order_by.start_date" },
   { key: "target_date", titleTranslationKey: "common.order_by.due_date" },
   { key: "-priority", titleTranslationKey: "common.priority" },
+  { key: "type__name", titleTranslationKey: "common.ticket_type" },
 ];
 
 export const ISSUE_DISPLAY_PROPERTIES_KEYS: (keyof IIssueDisplayProperties)[] = [
@@ -160,6 +166,7 @@ export const ISSUE_DISPLAY_PROPERTIES_KEYS: (keyof IIssueDisplayProperties)[] = 
 
 export const SUB_ISSUES_DISPLAY_PROPERTIES_KEYS: (keyof IIssueDisplayProperties)[] = [
   "key",
+  "issue_type",
   "assignee",
   "start_date",
   "due_date",
@@ -174,6 +181,10 @@ export const ISSUE_DISPLAY_PROPERTIES: {
   {
     key: "key",
     titleTranslationKey: "issue.display.properties.id",
+  },
+  {
+    key: "issue_type",
+    titleTranslationKey: "issue.display.properties.issue_type",
   },
   {
     key: "assignee",
@@ -211,6 +222,7 @@ export const ISSUE_DISPLAY_PROPERTIES: {
 ];
 
 export const SPREADSHEET_PROPERTY_LIST: (keyof IIssueDisplayProperties)[] = [
+  "issue_type",
   "state",
   "priority",
   "assignee",
@@ -347,6 +359,14 @@ export const SPREADSHEET_PROPERTY_DETAILS: {
     ascendingOrderTitle: "Most",
     descendingOrderKey: "sub_issues_count",
     descendingOrderTitle: "Least",
+    icon: "LayersIcon",
+  },
+  issue_type: {
+    i18n_title: "issue.display.properties.issue_type",
+    ascendingOrderKey: "type__name",
+    ascendingOrderTitle: "A",
+    descendingOrderKey: "-type__name",
+    descendingOrderTitle: "Z",
     icon: "LayersIcon",
   },
 };

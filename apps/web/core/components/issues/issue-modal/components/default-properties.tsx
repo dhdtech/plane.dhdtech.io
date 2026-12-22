@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { observer } from "mobx-react";
 import type { Control } from "react-hook-form";
-import { Controller } from "react-hook-form";
+import { Controller, useWatch } from "react-hook-form";
 import { ETabIndices, EUserPermissions, EUserPermissionsLevel } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
 import { ParentPropertyIcon } from "@plane/propel/icons";
@@ -27,8 +27,10 @@ import { StateDropdown } from "@/components/dropdowns/state/dropdown";
 import { ParentIssuesListModal } from "@/components/issues/parent-issues-list-modal";
 import { IssueLabelSelect } from "@/components/issues/select";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
+import { TicketTypeSelect } from "@/components/ticket-types";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useUserPermissions } from "@/hooks/store/user";
 import { usePlatformOS } from "@/hooks/use-platform-os";
@@ -44,7 +46,7 @@ type TIssueDefaultPropertiesProps = {
   parentId: string | null;
   isDraft: boolean;
   handleFormChange: () => void;
-  setSelectedParentIssue: (issue: ISearchIssueResponse) => void;
+  setSelectedParentIssue: (issue: ISearchIssueResponse | null) => void;
 };
 
 export const IssueDefaultProperties = observer(function IssueDefaultProperties(props: TIssueDefaultPropertiesProps) {
@@ -67,10 +69,18 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
   const { t } = useTranslation();
   const { areEstimateEnabledByProjectId } = useProjectEstimates();
   const { getProjectById } = useProject();
+  const {
+    issue: { getIssueById },
+  } = useIssueDetail();
   const { isMobile } = usePlatformOS();
   const { allowPermissions } = useUserPermissions();
   // derived values
   const projectDetails = getProjectById(projectId);
+  const parentIssue = parentId ? getIssueById(parentId) : undefined;
+  const parentTypeId = selectedParentIssue?.type_id ?? parentIssue?.type_id ?? null;
+  const currentTypeId = useWatch({ control, name: "type_id" });
+  const currentIssue = id ? getIssueById(id) : undefined;
+  const hasChildren = (currentIssue?.sub_issues_count ?? 0) > 0;
 
   const { getIndex } = getTabIndex(ETabIndices.ISSUE_FORM, isMobile);
 
@@ -117,6 +127,28 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
               }}
               buttonVariant="border-with-text"
               tabIndex={getIndex("priority")}
+            />
+          </div>
+        )}
+      />
+      <Controller
+        control={control}
+        name="type_id"
+        render={({ field: { value, onChange } }) => (
+          <div className="h-7">
+            <TicketTypeSelect
+              value={value}
+              workspaceSlug={workspaceSlug}
+              parentTypeId={parentTypeId}
+              hasChildren={hasChildren}
+              onChange={(ticketTypeId) => {
+                onChange(ticketTypeId);
+                handleFormChange();
+              }}
+              placeholder={t("common.ticket_type")}
+              className="border-[0.5px] border-strong"
+              buttonClassName="h-7 border-[0.5px] border-strong px-2 text-caption-sm-regular"
+              size={14}
             />
           </div>
         )}
@@ -300,6 +332,7 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
                     onClick={() => {
                       onChange(null);
                       handleFormChange();
+                      setSelectedParentIssue(null);
                     }}
                   >
                     {t("remove_parent_issue")}
@@ -333,6 +366,7 @@ export const IssueDefaultProperties = observer(function IssueDefaultProperties(p
             }}
             projectId={projectId ?? undefined}
             issueId={isDraft ? undefined : id}
+            issueTypeId={currentTypeId}
           />
         )}
       />

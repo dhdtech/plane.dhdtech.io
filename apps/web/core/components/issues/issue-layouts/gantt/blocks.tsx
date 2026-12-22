@@ -14,6 +14,7 @@ import { findTotalDaysInRange, generateWorkItemLink } from "@plane/utils";
 // components
 import { SIDEBAR_WIDTH } from "@/components/gantt-chart/constants";
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
+import { TicketTypeBadge, TicketTypeIcon } from "@/components/ticket-types";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
@@ -71,9 +72,10 @@ export const IssueGanttBlock = observer(function IssueGanttBlock(props: Props) {
           >
             <div className="absolute top-0 left-0 h-full w-full bg-surface-1/50" />
             <div
-              className="sticky w-auto flex-1 truncate overflow-hidden px-2.5 py-1 text-13 text-primary"
+              className="sticky flex w-auto flex-1 items-center gap-1.5 truncate overflow-hidden px-2.5 py-1 text-13 text-primary"
               style={{ left: `${SIDEBAR_WIDTH}px` }}
             >
+              {issueDetails?.type_id && <TicketTypeIcon ticketTypeId={issueDetails.type_id} size={12} />}
               {issueDetails?.name}
             </div>
           </div>
@@ -149,6 +151,15 @@ export const IssueGanttSidebarBlock = observer(function IssueGanttSidebarBlock(p
             size="xs"
             variant="tertiary"
             displayProperties={issuesFilter?.issueFilters?.displayProperties}
+          />
+        )}
+        {issuesFilter?.issueFilters?.displayProperties?.issue_type !== false && issueDetails?.type_id && (
+          <TicketTypeBadge
+            ticketTypeId={issueDetails.type_id}
+            size={12}
+            showName
+            className="max-w-24 flex-shrink-0"
+            nameClassName="text-11 text-tertiary"
           />
         )}
         <Tooltip tooltipContent={issueDetails?.name} isMobile={isMobile}>

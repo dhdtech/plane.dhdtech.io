@@ -32,6 +32,7 @@ import {
   Book,
   Bookmark,
   BookOpen,
+  Bug,
   Box,
   Briefcase,
   Calendar,
@@ -160,6 +161,7 @@ import {
   ToggleLeft,
   Search,
   User,
+  Zap,
 } from "lucide-react";
 
 export const LUCIDE_ICONS_LIST = [
@@ -190,6 +192,7 @@ export const LUCIDE_ICONS_LIST = [
   { name: "Book", element: Book },
   { name: "Bookmark", element: Bookmark },
   { name: "BookOpen", element: BookOpen },
+  { name: "Bug", element: Bug },
   { name: "Box", element: Box },
   { name: "Briefcase", element: Briefcase },
   { name: "Calendar", element: Calendar },
@@ -318,4 +321,5 @@ export const LUCIDE_ICONS_LIST = [
   { name: "ToggleLeft", element: ToggleLeft },
   { name: "User", element: User },
   { name: "UsersRound", element: UsersRound },
+  { name: "Zap", element: Zap },
 ];

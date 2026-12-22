@@ -23,7 +23,10 @@ import { IssueSearchModalEmptyState } from "@/components/core/modals/issue-searc
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
 // hooks
 import useDebounce from "@/hooks/use-debounce";
+import { useTicketType } from "@/hooks/store/use-ticket-type";
 import { usePlatformOS } from "@/hooks/use-platform-os";
+// helpers
+import { isValidParentCandidate } from "@/helpers/ticket-type.helper";
 // services
 import { ProjectService } from "@/services/project";
 
@@ -35,6 +38,7 @@ type Props = {
   projectId: string | undefined;
   issueId?: string;
   searchEpic?: boolean;
+  issueTypeId?: string | null;
 };
 
 // services
@@ -48,6 +52,7 @@ export function ParentIssuesListModal({
   projectId,
   issueId,
   searchEpic = false,
+  issueTypeId,
 }: Props) {
   // i18n
   const { t } = useTranslation();
@@ -60,6 +65,7 @@ export function ParentIssuesListModal({
   const debouncedSearchTerm: string = useDebounce(searchTerm, 500);
 
   const { workspaceSlug } = useParams();
+  const { getLiveTicketTypes } = useTicketType();
 
   const { baseTabIndex } = getTabIndex(undefined, isMobile);
 
@@ -82,12 +88,20 @@ export function ParentIssuesListModal({
         workspace_search: false,
         epic: searchEpic ? true : undefined,
       })
-      .then((res) => setIssues(res))
+      .then((res) => {
+        const liveTicketTypes = getLiveTicketTypes(workspaceSlug?.toString());
+        if (liveTicketTypes.length > 0) {
+          setIssues(res.filter((issue) => isValidParentCandidate(issue.type_id, issueTypeId, liveTicketTypes)));
+        } else {
+          setIssues(res);
+        }
+      })
       .finally(() => {
         setIsSearching(false);
         setIsLoading(false);
       });
-  }, [debouncedSearchTerm, isOpen, issueId, projectId, workspaceSlug]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearchTerm, isOpen, issueId, issueTypeId, projectId, workspaceSlug]);
 
   return (
     <ModalCore isOpen={isOpen} handleClose={handleClose} position={EModalPosition.CENTER} width={EModalWidth.XXL}>

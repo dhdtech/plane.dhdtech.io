@@ -25,14 +25,13 @@ import type {
 // components
 import { MultipleSelectGroup } from "@/components/core/multiple-select";
 // hooks
-import { useLabel } from "@/hooks/store/use-label";
 import { useIssueStoreType } from "@/hooks/use-issue-layout-store";
 // plane web components
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // plane web hooks
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // utils
-import { filterEpicChildrenFromGroupedIssueIds } from "../epic-children";
+import { filterChildrenFromGroupedIssueIds, isStateGroupedLayout } from "../issue-children";
 import type { GroupDropLocation } from "../utils";
 import { getGroupByColumns, isWorkspaceLevel, isSubGrouped } from "../utils";
 import { ListGroup } from "./list-group";
@@ -86,15 +85,14 @@ export const List = observer(function List(props: IList) {
   const storeType = useIssueStoreType();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
-  const { getLabelById } = useLabel();
-
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const nestByStateOnly = isStateGroupedLayout({ group_by });
 
-  const { groupedIssueIds: visibleGroupedIssueIds, epicChildrenMap } = isEpic
-    ? { groupedIssueIds, epicChildrenMap: {} }
-    : (filterEpicChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, getLabelById) as {
+  const { groupedIssueIds: visibleGroupedIssueIds, childrenMap } = isEpic
+    ? { groupedIssueIds, childrenMap: {} }
+    : (filterChildrenFromGroupedIssueIds(groupedIssueIds, issuesMap, { group_by }) as {
         groupedIssueIds: TGroupedIssues;
-        epicChildrenMap: Record<string, string[]>;
+        childrenMap: Record<string, string[]>;
       });
 
   const groups = getGroupByColumns({
@@ -157,7 +155,8 @@ export const List = observer(function List(props: IList) {
                     key={group.id}
                     groupIssueIds={visibleGroupedIssueIds?.[group.id]}
                     issuesMap={issuesMap}
-                    epicChildrenMap={epicChildrenMap}
+                    childrenMap={childrenMap}
+                    nestByStateOnly={nestByStateOnly}
                     group_by={group_by}
                     group={group}
                     updateIssue={updateIssue}

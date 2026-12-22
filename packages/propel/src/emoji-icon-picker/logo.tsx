@@ -14,6 +14,8 @@ import type { TLogoProps } from "@plane/types";
 import { getEmojiSize, stringToEmoji } from "./helper";
 import { LUCIDE_ICONS_LIST } from "./lucide-icons";
 
+const normalizeIconName = (name: string) => name.replace(/[-_\s]/g, "").toLowerCase();
+
 type Props = {
   logo?: TLogoProps;
   size?: number;
@@ -64,7 +66,9 @@ export function Logo({ logo, size = 16, type = "material" }: Props) {
 
     // Lucide icon
     if (type === "lucide") {
-      const lucideIcon = LUCIDE_ICONS_LIST.find((item) => item.name === value);
+      const lucideIcon =
+        LUCIDE_ICONS_LIST.find((item) => item.name === value) ??
+        LUCIDE_ICONS_LIST.find((item) => normalizeIconName(item.name) === normalizeIconName(value));
       if (!lucideIcon) return null;
 
       const LucideIconElement = lucideIcon.element;

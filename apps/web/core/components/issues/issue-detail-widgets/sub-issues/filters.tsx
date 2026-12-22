@@ -14,6 +14,7 @@ import { cn } from "@plane/utils";
 import {
   FilterAssignees,
   FilterDueDate,
+  FilterIssueTypes,
   FilterPriority,
   FilterProjects,
   FiltersDropdown,
@@ -106,6 +107,17 @@ export const SubIssueFilters = observer(function SubIssueFilters(props: TSubIssu
                   handleUpdate={(val) => handleFiltersUpdate("state", val)}
                   searchQuery={filtersSearchQuery}
                   states={states}
+                />
+              </div>
+            )}
+
+            {/* Ticket type */}
+            {isFilterEnabled("issue_type") && (
+              <div className="py-2">
+                <FilterIssueTypes
+                  appliedFilters={filters.issue_type ?? null}
+                  handleUpdate={(val) => handleFiltersUpdate("issue_type", val)}
+                  searchQuery={filtersSearchQuery}
                 />
               </div>
             )}

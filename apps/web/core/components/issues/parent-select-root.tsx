@@ -15,6 +15,7 @@ import type { TIssueOperations } from "@/components/issues/issue-detail";
 import { IssueParentSelect } from "@/components/issues/issue-detail/parent-select";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
+import { getApiErrorMessage } from "@/helpers/ticket-type.helper";
 
 type TIssueParentSelect = {
   className?: string;
@@ -35,6 +36,7 @@ export const IssueParentSelectRoot = observer(function IssueParentSelectRoot(pro
   const {
     toggleParentIssueModal,
     removeSubIssue,
+    updateIssue,
     subIssues: { setSubIssueHelpers, fetchSubIssues },
   } = useIssueDetail();
 
@@ -44,12 +46,16 @@ export const IssueParentSelectRoot = observer(function IssueParentSelectRoot(pro
 
   const handleParentIssue = async (_issueId: string | null = null) => {
     try {
-      await issueOperations.update(workspaceSlug, projectId, issueId, { parent_id: _issueId });
+      await updateIssue(workspaceSlug, projectId, issueId, { parent_id: _issueId });
       await issueOperations.fetch(workspaceSlug, projectId, issueId, false);
       if (_issueId) await fetchSubIssues(workspaceSlug, projectId, _issueId);
       toggleParentIssueModal(null);
-    } catch (_error) {
-      console.error("something went wrong while fetching the issue");
+    } catch (error) {
+      setToast({
+        type: TOAST_TYPE.ERROR,
+        title: t("common.error.label"),
+        message: getApiErrorMessage(error, t("common.something_went_wrong")),
+      });
     }
   };
 

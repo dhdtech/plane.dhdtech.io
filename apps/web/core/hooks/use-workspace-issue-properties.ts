@@ -6,16 +6,25 @@
 
 import useSWR from "swr";
 // plane web imports
-import { WORKSPACE_ESTIMATES, WORKSPACE_CYCLES, WORKSPACE_LABELS, WORKSPACE_MODULES } from "@plane/constants";
+import {
+  WORKSPACE_ESTIMATES,
+  WORKSPACE_CYCLES,
+  WORKSPACE_LABELS,
+  WORKSPACE_MODULES,
+  WORKSPACE_TICKET_TYPES,
+} from "@plane/constants";
 import { useWorkspaceIssuePropertiesExtended } from "@/hooks/use-workspace-issue-properties-extended";
 // plane imports
 import { useProjectEstimates } from "./store/estimates";
 import { useCycle } from "./store/use-cycle";
 import { useLabel } from "./store/use-label";
 import { useModule } from "./store/use-module";
+import { useTicketType } from "./store/use-ticket-type";
 
 export const useWorkspaceIssueProperties = (workspaceSlug: string | string[] | undefined) => {
   const { fetchWorkspaceLabels } = useLabel();
+
+  const { fetchTicketTypes } = useTicketType();
 
   const { getWorkspaceEstimates } = useProjectEstimates();
 
@@ -48,6 +57,13 @@ export const useWorkspaceIssueProperties = (workspaceSlug: string | string[] | u
   useSWR(
     workspaceSlug ? WORKSPACE_ESTIMATES(workspaceSlug.toString()) : null,
     workspaceSlug ? () => getWorkspaceEstimates(workspaceSlug.toString()) : null,
+    { revalidateIfStale: false, revalidateOnFocus: false }
+  );
+
+  // fetch workspace ticket types
+  useSWR(
+    workspaceSlug ? WORKSPACE_TICKET_TYPES(workspaceSlug.toString()) : null,
+    workspaceSlug ? () => fetchTicketTypes(workspaceSlug.toString(), true) : null,
     { revalidateIfStale: false, revalidateOnFocus: false }
   );
 

@@ -9,6 +9,7 @@ export * from "./mentions";
 export * from "./created-by";
 export * from "./due-date";
 export * from "./labels";
+export * from "./issue-types";
 export * from "./priority";
 export * from "./project";
 export * from "./start-date";

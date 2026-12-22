@@ -130,6 +130,12 @@ from .issue.base import (
 
 from .issue.activity import IssueActivityEndpoint
 
+from .issue_type import (
+    TicketTypeDetailEndpoint,
+    TicketTypeListCreateEndpoint,
+    TicketTypeRestoreEndpoint,
+)
+
 from .issue.archive import IssueArchiveViewSet, BulkArchiveIssuesEndpoint
 
 from .issue.attachment import (

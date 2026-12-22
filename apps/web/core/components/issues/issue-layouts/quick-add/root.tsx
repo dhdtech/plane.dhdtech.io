@@ -17,6 +17,7 @@ import { setPromiseToast } from "@plane/propel/toast";
 import type { IProject, TIssue, EIssueLayoutTypes } from "@plane/types";
 import { cn, createIssuePayload } from "@plane/utils";
 // local imports
+import { useTicketType } from "@/hooks/store/use-ticket-type";
 import { QuickAddIssueFormRoot } from "./form";
 import { CreateIssueToastActionItems } from "../../create-issue-toast-action-items";
 
@@ -67,6 +68,7 @@ export const QuickAddIssueRoot = observer(function QuickAddIssueRoot(props: TQui
   const { t } = useTranslation();
   // router
   const { workspaceSlug, projectId } = useParams();
+  const { getDefaultTicketType } = useTicketType();
   // states
   const [isOpen, setIsOpen] = useState(isQuickAddOpen ?? false);
   // form info
@@ -102,10 +104,14 @@ export const QuickAddIssueRoot = observer(function QuickAddIssueRoot(props: TQui
 
     reset({ ...defaultValues });
 
+    const defaultTicketTypeId = getDefaultTicketType(workspaceSlug.toString())?.id;
     const payload = createIssuePayload(projectId.toString(), {
       // oxlint-disable-next-line unicorn/no-useless-fallback-in-spread
       ...(prePopulatedData ?? {}),
       ...formData,
+      ...(!prePopulatedData?.type_id && !formData.type_id && defaultTicketTypeId
+        ? { type_id: defaultTicketTypeId }
+        : {}),
     });
 
     if (quickAddCallback) {

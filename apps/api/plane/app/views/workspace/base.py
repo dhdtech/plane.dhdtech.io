@@ -37,12 +37,14 @@ from plane.app.views.base import BaseAPIView, BaseViewSet
 from plane.db.models import (
     Issue,
     IssueActivity,
+    IssueType,
     Workspace,
     WorkspaceMember,
     WorkspaceTheme,
     Profile,
 )
 from plane.app.permissions import ROLE, allow_permission
+from plane.utils.issue_types import ensure_builtin_issue_types
 from plane.utils.constants import RESTRICTED_WORKSPACE_SLUGS
 from plane.license.utils.instance_value import get_configuration_value
 from plane.bgtasks.workspace_seed_task import workspace_seed
@@ -136,6 +138,7 @@ class WorkSpaceViewSet(BaseViewSet):
                 data["total_members"] = total_members
                 data["role"] = 20
 
+                ensure_builtin_issue_types(IssueType, serializer.data["id"])
                 workspace_seed.delay(serializer.data["id"])
 
                 track_event.delay(

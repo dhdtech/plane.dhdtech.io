@@ -37,11 +37,13 @@ import {
   IssueTitleInput,
 } from "@/components/issues/issue-modal/components";
 // helpers
+import { getDefaultTicketTypeForParent } from "@/helpers/ticket-type.helper";
 // hooks
 import { useIssueModal } from "@/hooks/context/use-issue-modal";
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { useTicketType } from "@/hooks/store/use-ticket-type";
 import { useWorkspaceDraftIssues } from "@/hooks/store/workspace-draft";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 import { useProjectIssueProperties } from "@/hooks/use-project-issue-properties";
@@ -130,6 +132,9 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
   } = useIssueDetail();
   const { fetchCycles } = useProjectIssueProperties();
   const { getStateById } = useProjectState();
+  const { getLiveTicketTypes, getDefaultTicketType, getTypeById } = useTicketType();
+  const liveTicketTypes = getLiveTicketTypes(workspaceSlug?.toString());
+  const workspaceDefaultType = getDefaultTicketType(workspaceSlug?.toString());
 
   // form info
   const methods = useForm<TIssue>({
@@ -183,19 +188,40 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...dataResetProperties]);
 
-  // Update the issue type id when the project id changes
+  // Update the issue type id when the project id or parent changes
   useEffect(() => {
+    if (!projectId) return;
     const issueTypeId = watch("type_id");
+    const parentId = watch("parent_id");
+    const parentIssue = parentId ? getIssueById(parentId) : undefined;
+    const parentTypeId = selectedParentIssue?.type_id ?? parentIssue?.type_id ?? null;
+    const parentType = parentTypeId ? getTypeById(parentTypeId) : null;
+    if (parentType) {
+      const currentTypeId = issueTypeId ?? null;
+      const currentTypeAllowed = currentTypeId
+        ? Boolean(parentType.can_have_children) &&
+          (parentType.allowed_child_type_ids?.length
+            ? parentType.allowed_child_type_ids.includes(currentTypeId)
+            : (parentType.allowed_child_types ?? []).some((type) => type.id === currentTypeId))
+        : false;
+      if (!currentTypeAllowed) {
+        const nextDefault = getDefaultTicketTypeForParent({
+          types: liveTicketTypes,
+          parentType,
+          workspaceDefaultType,
+        });
+        if (nextDefault) setValue("type_id", nextDefault.id, { shouldValidate: true });
+      }
+      return;
+    }
 
-    // if issue type id is present or project not available, return
-    if (issueTypeId || !projectId) return;
-
-    // get issue type id on project change
+    if (issueTypeId) return;
     const issueTypeIdOnProjectChange = getIssueTypeIdOnProjectChange(projectId);
-    if (issueTypeIdOnProjectChange) setValue("type_id", issueTypeIdOnProjectChange, { shouldValidate: true });
+    const nextTypeId = issueTypeIdOnProjectChange ?? workspaceDefaultType?.id ?? null;
+    if (nextTypeId) setValue("type_id", nextTypeId, { shouldValidate: true });
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, projectId]);
+  }, [data, projectId, selectedParentIssue, liveTicketTypes, workspaceDefaultType]);
 
   useEffect(() => {
     if (workItemTemplateId && editorRef.current) {
@@ -229,15 +255,22 @@ export const IssueFormRoot = observer(function IssueFormRoot(props: IssueFormPro
     )
       return;
 
-    const submitData = !data?.id
-      ? formData
-      : {
-          ...getChangedIssuefields(formData, dirtyFields as { [key: string]: boolean | undefined }),
-          project_id: getValues<"project_id">("project_id"),
-          id: data.id,
-          description_html: formData.description_html ?? "<p></p>",
-          type_id: getValues<"type_id">("type_id"),
-        };
+    let submitData: Partial<TIssue>;
+    if (!data?.id) {
+      submitData = { ...formData };
+      if (!submitData.type_id) {
+        if (workspaceDefaultType?.id) submitData.type_id = workspaceDefaultType.id;
+        else delete submitData.type_id;
+      }
+    } else {
+      submitData = {
+        ...getChangedIssuefields(formData, dirtyFields as { [key: string]: boolean | undefined }),
+        project_id: getValues<"project_id">("project_id"),
+        id: data.id,
+        description_html: formData.description_html ?? "<p></p>",
+        type_id: getValues<"type_id">("type_id"),
+      };
+    }
 
     // this condition helps to move the issues from draft to project issues
     if (formData.hasOwnProperty("is_draft")) submitData.is_draft = formData.is_draft;

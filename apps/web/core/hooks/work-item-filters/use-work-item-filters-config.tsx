@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useMemo } from "react";
-import { AtSign, Briefcase } from "lucide-react";
+import { AtSign, Briefcase, Ticket } from "lucide-react";
 // plane imports
 import { Logo } from "@plane/propel/emoji-icon-picker";
 import {
@@ -42,6 +42,7 @@ import {
   getFileURL,
   getLabelFilterConfig,
   getMentionFilterConfig,
+  getIssueTypeFilterConfig,
   getModuleFilterConfig,
   getPriorityFilterConfig,
   getProjectFilterConfig,
@@ -56,12 +57,14 @@ import {
 // store hooks
 import { useCycle } from "@/hooks/store/use-cycle";
 import { useLabel } from "@/hooks/store/use-label";
+import { useTicketType } from "@/hooks/store/use-ticket-type";
 import { useMember } from "@/hooks/store/use-member";
 import { useModule } from "@/hooks/store/use-module";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
 // plane web imports
 import { useFiltersOperatorConfigs } from "@/hooks/rich-filters/use-filters-operator-configs";
+import { TicketTypeIcon } from "@/components/ticket-types";
 
 export type TWorkItemFiltersEntityProps = {
   workspaceSlug: string;
@@ -95,6 +98,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
   const { loader: projectLoader, getProjectById } = useProject();
   const { getCycleById } = useCycle();
   const { getLabelById } = useLabel();
+  const { getLiveTicketTypes } = useTicketType();
   const { getModuleById } = useModule();
   const { getStateById } = useProjectState();
   const { getUserDetails } = useMember();
@@ -114,6 +118,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
       stateIds ? (stateIds.map((stateId) => getStateById(stateId)).filter((state) => state) as IState[]) : undefined,
     [stateIds, getStateById]
   );
+  const workItemTicketTypes = getLiveTicketTypes(workspaceSlug);
   const workItemLabels: IIssueLabel[] | undefined = useMemo(
     () =>
       labelIds
@@ -185,6 +190,19 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
         ...operatorConfigs,
       }),
     [isFilterEnabled, workItemLabels, operatorConfigs]
+  );
+
+  // ticket type filter config
+  const issueTypeFilterConfig = useMemo(
+    () =>
+      getIssueTypeFilterConfig<TWorkItemFilterProperty>("issue_type")({
+        isEnabled: isFilterEnabled("issue_type"),
+        filterIcon: Ticket,
+        ticketTypes: workItemTicketTypes,
+        getOptionIcon: (ticketType) => <TicketTypeIcon ticketType={ticketType} size={12} />,
+        ...operatorConfigs,
+      }),
+    [isFilterEnabled, workItemTicketTypes, operatorConfigs]
   );
 
   // cycle filter config
@@ -372,6 +390,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
       projectFilterConfig,
       mentionFilterConfig,
       labelFilterConfig,
+      issueTypeFilterConfig,
       cycleFilterConfig,
       moduleFilterConfig,
       startDateFilterConfig,
@@ -386,6 +405,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
       state_group: stateGroupFilterConfig,
       state_id: stateFilterConfig,
       label_id: labelFilterConfig,
+      issue_type: issueTypeFilterConfig,
       cycle_id: cycleFilterConfig,
       module_id: moduleFilterConfig,
       assignee_id: assigneeFilterConfig,

@@ -19,6 +19,13 @@ class IssueType(BaseModel):
     is_epic = models.BooleanField(default=False)
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    can_have_children = models.BooleanField(default=False)
+    allowed_child_types = models.ManyToManyField(
+        "self",
+        blank=True,
+        symmetrical=False,
+        related_name="allowed_as_child_of",
+    )
     level = models.FloatField(default=0)
     external_source = models.CharField(max_length=255, null=True, blank=True)
     external_id = models.CharField(max_length=255, blank=True, null=True)
@@ -27,6 +34,13 @@ class IssueType(BaseModel):
         verbose_name = "Issue Type"
         verbose_name_plural = "Issue Types"
         db_table = "issue_types"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace"],
+                condition=Q(is_default=True, deleted_at__isnull=True),
+                name="issue_type_unique_default_workspace_when_deleted_at_null",
+            )
+        ]
 
     def __str__(self):
         return self.name

@@ -10,6 +10,7 @@ import type { TIssueIdentifierProps } from "@plane/types";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProject } from "@/hooks/store/use-project";
+import { TicketTypeIcon } from "@/components/ticket-types/ticket-type-icon";
 import { IdentifierText } from "@/components/issues/issue-detail/identifier-text";
 
 export const IssueIdentifier = observer(function IssueIdentifier(props: TIssueIdentifierProps) {
@@ -25,12 +26,16 @@ export const IssueIdentifier = observer(function IssueIdentifier(props: TIssueId
   const issue = isUsingStoreData ? getIssueById(props.issueId) : null;
   const projectIdentifier = isUsingStoreData ? getProjectIdentifierById(projectId) : props.projectIdentifier;
   const issueSequenceId = isUsingStoreData ? issue?.sequence_id : props.issueSequenceId;
+  const ticketTypeId = isUsingStoreData ? issue?.type_id : props.issueTypeId;
   const shouldRenderIssueID = displayProperties ? displayProperties.key : true;
+  const shouldRenderIssueType = displayProperties ? displayProperties.issue_type !== false : true;
+  const typeIconSize = size === "xs" ? 12 : size === "sm" ? 13 : size === "md" ? 14 : 16;
 
   if (!shouldRenderIssueID) return null;
 
   return (
-    <div className="flex shrink-0 items-center space-x-2">
+    <div className="flex shrink-0 items-center space-x-1">
+      {shouldRenderIssueType && ticketTypeId && <TicketTypeIcon ticketTypeId={ticketTypeId} size={typeIconSize} />}
       <IdentifierText
         identifier={`${projectIdentifier}-${issueSequenceId}`}
         enableClickToCopyIdentifier={enableClickToCopyIdentifier}

@@ -34,7 +34,7 @@ import { useIntersectionObserver } from "@/hooks/use-intersection-observer";
 import { useIssuesStore } from "@/hooks/use-issue-layout-store";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 // local imports
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import { GroupDragOverlay } from "../group-drag-overlay";
 import { ListQuickAddIssueButton, QuickAddIssueRoot } from "../quick-add";
 import type { GroupDropLocation } from "../utils";
@@ -71,7 +71,8 @@ interface Props {
   selectionHelpers: TSelectionHelper;
   handleCollapsedGroups: (value: string) => void;
   collapsedGroups: TIssueKanbanFilters;
-  epicChildrenMap?: TEpicChildrenMap;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
   isEpic?: boolean;
 }
 
@@ -99,7 +100,8 @@ export const ListGroup = observer(function ListGroup(props: Props) {
     selectionHelpers,
     handleCollapsedGroups,
     collapsedGroups,
-    epicChildrenMap,
+    childrenMap,
+    nestByStateOnly = false,
     isEpic = false,
   } = props;
 
@@ -305,7 +307,8 @@ export const ListGroup = observer(function ListGroup(props: Props) {
               issueIds={groupIssueIds}
               groupId={group.id}
               issuesMap={issuesMap}
-              epicChildrenMap={epicChildrenMap}
+              childrenMap={childrenMap}
+              nestByStateOnly={nestByStateOnly}
               updateIssue={updateIssue}
               quickActions={quickActions}
               displayProperties={displayProperties}

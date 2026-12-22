@@ -33,8 +33,10 @@ import { MemberDropdown } from "@/components/dropdowns/member/dropdown";
 import { ModuleDropdown } from "@/components/dropdowns/module/dropdown";
 import { PriorityDropdown } from "@/components/dropdowns/priority";
 import { StateDropdown } from "@/components/dropdowns/state/dropdown";
+import { TicketTypeSelect } from "@/components/ticket-types";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useLabel } from "@/hooks/store/use-label";
 import { useProject } from "@/hooks/store/use-project";
@@ -63,6 +65,9 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   // store hooks
   const { getProjectById } = useProject();
   const { labelMap } = useLabel();
+  const {
+    issue: { getIssueById },
+  } = useIssueDetail();
   const storeType = useIssueStoreType();
   const {
     issues: { changeModulesInIssue },
@@ -82,6 +87,7 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   // derived values
   const stateDetails = getStateById(issue.state_id);
   const subIssueCount = issue?.sub_issues_count ?? 0;
+  const parentIssue = issue.parent_id ? getIssueById(issue.parent_id) : undefined;
 
   const issueOperations = useMemo(
     () => ({
@@ -107,6 +113,10 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
 
   const handleState = async (stateId: string) => {
     if (updateIssue) await updateIssue(issue.project_id, issue.id, { state_id: stateId });
+  };
+
+  const handleTicketType = async (ticketTypeId: string) => {
+    if (updateIssue) await updateIssue(issue.project_id, issue.id, { type_id: ticketTypeId });
   };
 
   const handlePriority = async (value: TIssuePriorities) => {
@@ -197,6 +207,23 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   return (
     <div className={className}>
       {/* basic properties */}
+      {/* ticket type */}
+      <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="issue_type">
+        {/* oxlint-disable-next-line jsx_a11y/click-events-have-key-events oxlint-disable-next-line jsx_a11y/no-static-element-interactions */}
+        <div className="h-5" onFocus={handleEventPropagation} onClick={handleEventPropagation}>
+          <TicketTypeSelect
+            value={issue.type_id}
+            workspaceSlug={workspaceSlug?.toString()}
+            parentTypeId={parentIssue?.type_id}
+            onChange={handleTicketType}
+            hasChildren={(issue.sub_issues_count ?? 0) > 0}
+            disabled={isReadOnly}
+            size={14}
+            className="max-w-44"
+          />
+        </div>
+      </WithDisplayPropertiesHOC>
+
       {/* state */}
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="state">
         {/* oxlint-disable-next-line jsx_a11y/click-events-have-key-events oxlint-disable-next-line jsx_a11y/no-static-element-interactions */}

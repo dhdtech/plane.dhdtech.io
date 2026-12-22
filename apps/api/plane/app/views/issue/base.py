@@ -61,10 +61,11 @@ from plane.db.models import (
     ProjectMember,
     UserRecentVisit,
 )
-from plane.utils.epic_state_sync import sync_epic_children_state
+from plane.utils.issue_state_sync import sync_children_state
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
+    normalize_issue_group_by,
     issue_group_values,
     issue_on_results,
     issue_queryset_grouper,
@@ -156,8 +157,8 @@ class IssueListEndpoint(BaseAPIView):
         issue_queryset, _ = order_issue_queryset(issue_queryset=issue_queryset, order_by_param=order_by_param)
 
         # Group by
-        group_by = request.GET.get("group_by", False)
-        sub_group_by = request.GET.get("sub_group_by", False)
+        group_by = normalize_issue_group_by(request.GET.get("group_by", False))
+        sub_group_by = normalize_issue_group_by(request.GET.get("sub_group_by", False))
 
         # issue queryset
         issue_queryset = issue_queryset_grouper(queryset=issue_queryset, group_by=group_by, sub_group_by=sub_group_by)
@@ -186,6 +187,7 @@ class IssueListEndpoint(BaseAPIView):
                 "sequence_id",
                 "project_id",
                 "parent_id",
+                "type_id",
                 "cycle_id",
                 "module_ids",
                 "label_ids",
@@ -219,7 +221,7 @@ class IssueViewSet(BaseViewSet):
     def perform_update(self, serializer):
         previous_state_id = serializer.instance.state_id
         instance = serializer.save()
-        sync_epic_children_state(instance, previous_state_id, self.request.user)
+        sync_children_state(instance, previous_state_id, self.request.user)
 
     def get_queryset(self):
         issues = Issue.issue_objects.filter(
@@ -228,6 +230,21 @@ class IssueViewSet(BaseViewSet):
         ).distinct()
 
         return issues
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        project_id = self.kwargs.get("project_id")
+        if project_id:
+            project = Project.objects.filter(pk=project_id).only("workspace_id", "default_assignee_id").first()
+            if project is not None:
+                context.update(
+                    {
+                        "project_id": project_id,
+                        "workspace_id": project.workspace_id,
+                        "default_assignee_id": project.default_assignee_id,
+                    }
+                )
+        return context
 
     def apply_annotations(self, issues):
         issues = (
@@ -300,8 +317,8 @@ class IssueViewSet(BaseViewSet):
         )
 
         # Group by
-        group_by = request.GET.get("group_by", False)
-        sub_group_by = request.GET.get("sub_group_by", False)
+        group_by = normalize_issue_group_by(request.GET.get("group_by", False))
+        sub_group_by = normalize_issue_group_by(request.GET.get("sub_group_by", False))
 
         # issue queryset
         issue_queryset = issue_queryset_grouper(queryset=issue_queryset, group_by=group_by, sub_group_by=sub_group_by)
@@ -456,6 +473,7 @@ class IssueViewSet(BaseViewSet):
                     "sequence_id",
                     "project_id",
                     "parent_id",
+                    "type_id",
                     "cycle_id",
                     "module_ids",
                     "label_ids",
@@ -684,10 +702,15 @@ class IssueViewSet(BaseViewSet):
 
         requested_data = json.dumps(self.request.data, cls=DjangoJSONEncoder)
         previous_state_id = issue.state_id
-        serializer = IssueCreateSerializer(issue, data=request.data, partial=True, context={"project_id": project_id})
+        serializer = IssueCreateSerializer(
+            issue,
+            data=request.data,
+            partial=True,
+            context={"project_id": project_id, "workspace_id": issue.workspace_id},
+        )
         if serializer.is_valid():
             serializer.save()
-            sync_epic_children_state(issue, previous_state_id, request.user)
+            sync_children_state(issue, previous_state_id, request.user)
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update
             # Log all the updates
@@ -890,6 +913,7 @@ class IssuePaginatedViewSet(BaseViewSet):
             "sequence_id",
             "project_id",
             "parent_id",
+            "type_id",
             "cycle_id",
             "created_at",
             "updated_at",

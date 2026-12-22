@@ -23,6 +23,7 @@ export type TIssueGroupByOptions =
   | "module"
   | "target_date"
   | "team_project"
+  | "issue_type"
   | null;
 
 export type TIssueOrderByOptions =
@@ -54,7 +55,9 @@ export type TIssueOrderByOptions =
   | "attachment_count"
   | "-attachment_count"
   | "sub_issues_count"
-  | "-sub_issues_count";
+  | "-sub_issues_count"
+  | "type__name"
+  | "-type__name";
 
 export type TIssueGroupingFilters = "active" | "backlog";
 
@@ -107,6 +110,7 @@ export const WORK_ITEM_FILTER_PROPERTY_KEYS = [
   "cycle_id",
   "module_id",
   "project_id",
+  "issue_type",
   "created_at",
   "updated_at",
 ] as const;

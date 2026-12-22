@@ -24,6 +24,7 @@ import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-red
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // components
 import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifier";
+import { TicketTypeBadge } from "@/components/ticket-types";
 // local components
 import { WorkItemPreviewCard } from "../../preview-card";
 import type { TRenderQuickActions } from "../list/list-view-types";
@@ -138,6 +139,15 @@ export const CalendarIssueBlock = observer(
                         size="xs"
                         variant="tertiary"
                         displayProperties={issuesFilter?.issueFilters?.displayProperties}
+                      />
+                    )}
+                    {issuesFilter?.issueFilters?.displayProperties?.issue_type !== false && issue.type_id && (
+                      <TicketTypeBadge
+                        ticketTypeId={issue.type_id}
+                        size={12}
+                        showName
+                        className="max-w-24 flex-shrink-0"
+                        nameClassName="text-11 text-tertiary"
                       />
                     )}
                     <div className="truncate text-13 font-medium md:text-11 md:font-regular">{issue.name}</div>

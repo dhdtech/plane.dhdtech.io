@@ -56,7 +56,7 @@
       "properties": {
         "label": "Display Properties",
         "id": "ID",
-        "issue_type": "Work item Type",
+        "issue_type": "Ticket type",
         "sub_issue_count": "Sub-work item count",
         "attachment_count": "Attachment count",
         "created_on": "Created on",
@@ -331,7 +331,7 @@
   "recurring_work_items": {
     "settings": {
       "heading": "Recurring work items",
-      "description": "Set your repeatable work once, and we’ll take care of the repeats. You’ll see everything right here when it’s time.",
+      "description": "Set your repeatable work once, and we\u2019ll take care of the repeats. You\u2019ll see everything right here when it\u2019s time.",
       "new_recurring_work_item": "New recurring work item",
       "update_recurring_work_item": "Update recurring work item",
       "form": {
@@ -361,7 +361,7 @@
     "empty_state": {
       "upgrade": {
         "title": "Your work, on autopilot",
-        "description": "Set it once. We’ll bring it back when it’s due. Upgrade to Business to make recurring work feel effortless."
+        "description": "Set it once. We\u2019ll bring it back when it\u2019s due. Upgrade to Business to make recurring work feel effortless."
       },
       "no_templates": {
         "button": "Create your first recurring work item"

@@ -24,7 +24,7 @@ import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import type { TSelectionHelper } from "@/hooks/use-multiple-select";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // types
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import { HIGHLIGHT_CLASS, getIssueBlockId, isIssueNew } from "../utils";
 import { IssueBlock } from "./block";
 import type { TRenderQuickActions } from "./list-view-types";
@@ -32,7 +32,8 @@ import type { TRenderQuickActions } from "./list-view-types";
 type Props = {
   issueId: string;
   issuesMap: TIssueMap;
-  epicChildrenMap?: TEpicChildrenMap;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
   updateIssue: ((projectId: string | null, issueId: string, data: Partial<TIssue>) => Promise<void>) | undefined;
   quickActions: TRenderQuickActions;
   canEditProperties: (projectId: string | undefined) => boolean;
@@ -54,7 +55,8 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
   const {
     issueId,
     issuesMap,
-    epicChildrenMap,
+    childrenMap,
+    nestByStateOnly = false,
     groupId,
     updateIssue,
     quickActions,
@@ -132,8 +134,13 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
 
   if (!issueId || !issuesMap[issueId]?.created_at) return null;
 
+  const issue = issuesMap[issueId];
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
-  const hasEpicChildren = !!epicChildrenMap?.[issueId]?.length;
+  const hasHiddenChildren = !!childrenMap?.[issueId]?.length;
+  const stateMatchedSubIssues = nestByStateOnly
+    ? (subIssues ?? []).filter((subIssueId) => issuesMap[subIssueId]?.state_id === issue?.state_id)
+    : (subIssues ?? []);
+  const nestedChildIds = Array.from(new Set([...(childrenMap?.[issueId] ?? []), ...stateMatchedSubIssues]));
   return (
     <div className="relative" ref={issueBlockRef} id={getIssueBlockId(issueId, groupId)}>
       <DropIndicator classNames={"absolute top-0 z-[2]"} isVisible={instruction === "DRAG_OVER"} />
@@ -156,7 +163,7 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
           displayProperties={displayProperties}
           isExpanded={isExpanded}
           setExpanded={setExpanded}
-          hasEpicChildren={hasEpicChildren}
+          hasHiddenChildren={hasHiddenChildren}
           nestingLevel={nestingLevel}
           spacingLeft={spacingLeft}
           selectionHelpers={selectionHelpers}
@@ -169,12 +176,13 @@ export const IssueBlockRoot = observer(function IssueBlockRoot(props: Props) {
 
       {isExpanded &&
         !isEpic &&
-        subIssues?.map((subIssueId) => (
+        nestedChildIds?.map((subIssueId) => (
           <IssueBlockRoot
             key={`${subIssueId}`}
             issueId={subIssueId}
             issuesMap={issuesMap}
-            epicChildrenMap={epicChildrenMap}
+            childrenMap={childrenMap}
+            nestByStateOnly={nestByStateOnly}
             updateIssue={updateIssue}
             quickActions={quickActions}
             canEditProperties={canEditProperties}

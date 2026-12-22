@@ -96,10 +96,19 @@ export const IssueDetailRoot = observer(function IssueDetailRoot(props: TIssueDe
           await updateIssue(workspaceSlug, projectId, issueId, data);
         } catch (error) {
           console.log("Error in updating issue:", error);
+          const errorRecord = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : null;
+          const apiMessage =
+            typeof error === "string"
+              ? error
+              : typeof errorRecord?.error === "string"
+                ? errorRecord.error
+                : typeof errorRecord?.detail === "string"
+                  ? errorRecord.detail
+                  : undefined;
           setToast({
             title: t("common.error.label"),
             type: TOAST_TYPE.ERROR,
-            message: t("entity.update.failed", { entity: t("issue.label") }),
+            message: apiMessage ?? t("entity.update.failed", { entity: t("issue.label") }),
           });
         }
       },

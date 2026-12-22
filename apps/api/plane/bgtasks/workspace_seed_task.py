@@ -33,6 +33,7 @@ from plane.db.models import (
     IssueLabel,
     IssueSequence,
     IssueActivity,
+    IssueType,
     Page,
     ProjectPage,
     Cycle,
@@ -43,6 +44,7 @@ from plane.db.models import (
     User,
     BotTypeEnum,
 )
+from plane.utils.issue_types import ensure_builtin_issue_types
 
 logger = logging.getLogger("plane.worker")
 
@@ -518,6 +520,9 @@ def workspace_seed(workspace_id: uuid.UUID) -> None:
         logger.info(f"Task: workspace_seed_task -> Seeding workspace {workspace_id}")
         # Get the workspace
         workspace = Workspace.objects.get(id=workspace_id)
+
+        # Ensure the built-in ticket types exist for the new workspace
+        ensure_builtin_issue_types(IssueType, workspace.id)
 
         # Create a bot user for creating all the workspace data
         bot_user = User.objects.create(

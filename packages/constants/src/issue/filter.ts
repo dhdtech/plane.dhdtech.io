@@ -29,6 +29,7 @@ export enum EServerGroupByToFilterOptions {
   "target_date" = "target_date",
   "project_id" = "project",
   "created_by" = "created_by",
+  "issue_type" = "issue_type",
 }
 
 export enum EIssueFilterType {
@@ -111,13 +112,13 @@ export type TIssueFiltersToDisplayByPageType = {
 
 export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
   profile_issues: {
-    filters: ["priority", "state_group", "label_id", "start_date", "target_date"],
+    filters: ["priority", "state_group", "label_id", "issue_type", "start_date", "target_date"],
     layoutOptions: {
       list: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          group_by: ["state_detail.group", "priority", "project", "labels", null],
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority"],
+          group_by: ["state_detail.group", "priority", "project", "labels", "issue_type", null],
+          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "type__name"],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -128,8 +129,8 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       kanban: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          group_by: ["state_detail.group", "priority", "project", "labels"],
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority"],
+          group_by: ["state_detail.group", "priority", "project", "labels", "issue_type"],
+          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "type__name"],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -149,6 +150,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "assignee_id",
       "created_by_id",
       "label_id",
+      "issue_type",
       "start_date",
       "target_date",
     ],
@@ -156,8 +158,8 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       list: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          group_by: ["state", "cycle", "module", "priority", "labels", "assignees", "created_by", null],
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority"],
+          group_by: ["state", "cycle", "module", "priority", "labels", "assignees", "created_by", "issue_type", null],
+          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "type__name"],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -176,6 +178,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "created_by_id",
       "subscriber_id",
       "project_id",
+      "issue_type",
       "start_date",
       "target_date",
     ],
@@ -214,6 +217,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       "mention_id",
       "created_by_id",
       "label_id",
+      "issue_type",
       "start_date",
       "target_date",
     ],
@@ -221,8 +225,16 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       list: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by", null],
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "target_date"],
+          group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by", "issue_type", null],
+          order_by: [
+            "sort_order",
+            "-created_at",
+            "-updated_at",
+            "start_date",
+            "-priority",
+            "target_date",
+            "type__name",
+          ],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -233,9 +245,27 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       kanban: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by"],
-          sub_group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by", null],
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "target_date"],
+          group_by: ["state", "priority", "cycle", "module", "labels", "assignees", "created_by", "issue_type"],
+          sub_group_by: [
+            "state",
+            "priority",
+            "cycle",
+            "module",
+            "labels",
+            "assignees",
+            "created_by",
+            "issue_type",
+            null,
+          ],
+          order_by: [
+            "sort_order",
+            "-created_at",
+            "-updated_at",
+            "start_date",
+            "-priority",
+            "target_date",
+            "type__name",
+          ],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -256,7 +286,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       spreadsheet: {
         display_properties: ISSUE_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority"],
+          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "type__name"],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -267,7 +297,7 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
       gantt_chart: {
         display_properties: ["key", "issue_type"],
         display_filters: {
-          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority"],
+          order_by: ["sort_order", "-created_at", "-updated_at", "start_date", "-priority", "type__name"],
           type: ["active", "backlog"],
         },
         extra_options: {
@@ -278,13 +308,13 @@ export const ISSUE_DISPLAY_FILTERS_BY_PAGE: TIssueFiltersToDisplayByPageType = {
     },
   },
   sub_work_items: {
-    filters: ["priority", "state_id", "assignee_id", "start_date", "target_date"],
+    filters: ["priority", "state_id", "assignee_id", "issue_type", "start_date", "target_date"],
     layoutOptions: {
       list: {
         display_properties: SUB_ISSUES_DISPLAY_PROPERTIES_KEYS,
         display_filters: {
           order_by: ["-created_at", "-updated_at", "start_date", "-priority"],
-          group_by: ["state", "priority", "assignees", null],
+          group_by: ["state", "priority", "assignees", "issue_type", null],
         },
         extra_options: {
           access: true,

@@ -21,9 +21,11 @@ import {
   EstimatePropertyIcon,
   ParentPropertyIcon,
 } from "@plane/propel/icons";
+import { Ticket as TicketTypeIcon } from "lucide-react";
 import { cn, getDate, renderFormattedPayloadDate, shouldHighlightIssueDueDate } from "@plane/utils";
 // components
 import { DateDropdown } from "@/components/dropdowns/date";
+import { TicketTypeSelect } from "@/components/ticket-types";
 import { EstimateDropdown } from "@/components/dropdowns/estimate";
 import { ButtonAvatars } from "@/components/dropdowns/member/avatar";
 import { MemberDropdown } from "@/components/dropdowns/member/dropdown";
@@ -78,6 +80,23 @@ export const PeekOverviewProperties = observer(function PeekOverviewProperties(p
     <div>
       <h6 className="text-body-xs-medium">{t("common.properties")}</h6>
       <div className={`mt-3 w-full space-y-3 ${disabled ? "opacity-60" : ""}`}>
+        <SidebarPropertyListItem icon={TicketTypeIcon} label={t("common.ticket_type")}>
+          <TicketTypeSelect
+            value={issue.type_id}
+            workspaceSlug={workspaceSlug}
+            parentTypeId={(() => {
+              const parentIssue = issue.parent_id ? getIssueById(issue.parent_id) : undefined;
+              return parentIssue?.type_id ?? null;
+            })()}
+            hasChildren={(issue.sub_issues_count ?? 0) > 0}
+            disabled={disabled}
+            onChange={(ticketTypeId) =>
+              issueOperations.update(workspaceSlug, projectId, issueId, { type_id: ticketTypeId })
+            }
+            className="w-full"
+            buttonClassName="h-7.5 w-full text-left text-body-xs-regular"
+          />
+        </SidebarPropertyListItem>
         <SidebarPropertyListItem icon={StatePropertyIcon} label={t("common.state")}>
           <StateDropdown
             value={issue?.state_id}

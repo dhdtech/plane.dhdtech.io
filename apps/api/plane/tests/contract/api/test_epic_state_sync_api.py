@@ -8,7 +8,7 @@ import pytest
 from rest_framework import status
 
 import plane.api.views.issue as issue_view_module
-from plane.db.models import Issue, IssueLabel, Label, Project, ProjectMember, State
+from plane.db.models import Issue, Project, ProjectMember, State
 
 
 @pytest.fixture
@@ -38,11 +38,6 @@ def no_bgtasks(monkeypatch):
     monkeypatch.setattr(issue_view_module, "model_activity", MagicMock())
 
 
-@pytest.fixture
-def epic_label(db, project):
-    return Label.objects.create(name="epic", project=project)
-
-
 def _make_issue(name, project, state, parent=None):
     return Issue.objects.create(
         name=name,
@@ -58,32 +53,10 @@ def _detail_url(workspace, project, issue):
 
 
 @pytest.mark.contract
-class TestEpicStateSyncAPI:
+class TestIssueStateSyncAPI:
     @pytest.mark.django_db
-    def test_epic_state_change_cascades_to_direct_children(
-        self, api_key_client, create_user, workspace, project, states, epic_label, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
-
-        response = api_key_client.patch(
-            _detail_url(workspace, project, epic),
-            {"state": str(states["done"].id)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_200_OK, response.data
-        epic.refresh_from_db()
-        child.refresh_from_db()
-        assert epic.state_id == states["done"].id
-        assert child.state_id == states["done"].id
-        assert child.completed_at is not None
-        assert child.updated_by_id == create_user.id
-
-    @pytest.mark.django_db
-    def test_non_epic_parent_state_change_does_not_touch_children(
-        self, api_key_client, workspace, project, states, no_bgtasks
+    def test_parent_state_change_cascades_to_direct_children(
+        self, api_key_client, create_user, workspace, project, states, no_bgtasks
     ):
         parent = _make_issue("Parent", project, states["backlog"])
         child = _make_issue("Child", project, states["backlog"], parent=parent)
@@ -95,21 +68,41 @@ class TestEpicStateSyncAPI:
         )
 
         assert response.status_code == status.HTTP_200_OK, response.data
+        parent.refresh_from_db()
         child.refresh_from_db()
-        assert child.state_id == states["backlog"].id
-        assert child.completed_at is None
+        assert parent.state_id == states["done"].id
+        assert child.state_id == states["done"].id
+        assert child.completed_at is not None
+        assert child.updated_by_id == create_user.id
 
     @pytest.mark.django_db
-    def test_non_state_field_update_on_epic_does_not_touch_children(
-        self, api_key_client, workspace, project, states, epic_label, no_bgtasks
+    def test_state_change_without_children_does_not_touch_siblings(
+        self, api_key_client, workspace, project, states, no_bgtasks
     ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
+        parent = _make_issue("Parent", project, states["backlog"])
+        sibling = _make_issue("Sibling", project, states["backlog"])
 
         response = api_key_client.patch(
-            _detail_url(workspace, project, epic),
-            {"name": "Renamed Epic"},
+            _detail_url(workspace, project, parent),
+            {"state": str(states["done"].id)},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response.data
+        sibling.refresh_from_db()
+        assert sibling.state_id == states["backlog"].id
+        assert sibling.completed_at is None
+
+    @pytest.mark.django_db
+    def test_non_state_field_update_does_not_touch_children(
+        self, api_key_client, workspace, project, states, no_bgtasks
+    ):
+        parent = _make_issue("Parent", project, states["backlog"])
+        child = _make_issue("Child", project, states["backlog"], parent=parent)
+
+        response = api_key_client.patch(
+            _detail_url(workspace, project, parent),
+            {"name": "Renamed Parent"},
             format="json",
         )
 

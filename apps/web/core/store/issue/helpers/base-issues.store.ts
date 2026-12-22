@@ -29,8 +29,6 @@ import type {
 import { EIssueServiceType, EIssueLayoutTypes } from "@plane/types";
 // helpers
 import { convertToISODateString } from "@plane/utils";
-// plane web imports
-import { isEpicIssueByLabel } from "@/helpers/epic.helper";
 // services
 import { CycleService } from "@/services/cycle.service";
 import { IssueArchiveService, IssueService } from "@/services/issue";
@@ -125,6 +123,7 @@ export const ISSUE_GROUP_BY_KEY: Record<TIssueDisplayFilterOptions, keyof TIssue
   cycle: "cycle_id",
   module: "module_ids",
   team_project: "project_id",
+  issue_type: "type_id",
 };
 
 export const ISSUE_FILTER_DEFAULT_DATA: Record<TIssueDisplayFilterOptions, keyof TIssue> = {
@@ -139,6 +138,7 @@ export const ISSUE_FILTER_DEFAULT_DATA: Record<TIssueDisplayFilterOptions, keyof
   assignees: "assignee_ids",
   target_date: "target_date",
   team_project: "project_id",
+  issue_type: "type_id",
 };
 
 // This constant maps the order by keys to the respective issue property that the key relies on
@@ -172,6 +172,8 @@ const ISSUE_ORDERBY_KEY: Record<TIssueOrderByOptions, keyof TIssue> = {
   "-attachment_count": "attachment_count",
   sub_issues_count: "sub_issues_count",
   "-sub_issues_count": "sub_issues_count",
+  type__name: "type_id",
+  "-type__name": "type_id",
 };
 
 export abstract class BaseIssuesStore implements IBaseIssuesStore {
@@ -564,12 +566,9 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
     const issueBeforeUpdate = clone(this.rootIssueStore.issues.getIssueById(issueId));
     const currentIssue = issueBeforeUpdate ?? this.rootIssueStore.issues.getIssueById(issueId);
     const previousChildStateIds: Record<string, TIssue["state_id"]> = {};
-    const isEpicStateChange =
-      data.state_id !== undefined &&
-      currentIssue !== undefined &&
-      currentIssue.state_id !== data.state_id &&
-      isEpicIssueByLabel(currentIssue, (labelId) => this.rootIssueStore.labelMap?.[labelId] ?? null);
-    const epicChildIds = isEpicStateChange
+    const shouldCascadeState =
+      data.state_id !== undefined && currentIssue !== undefined && currentIssue.state_id !== data.state_id;
+    const childIssueIds = shouldCascadeState
       ? Object.values(this.rootIssueStore.issues.issuesMap)
           .filter((issue) => issue && issue.id !== issueId && issue.parent_id === issueId)
           .map((issue) => issue.id)
@@ -579,8 +578,8 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       this.rootIssueStore.issues.updateIssue(issueId, data);
       this.updateIssueList({ ...issueBeforeUpdate, ...data } as TIssue, issueBeforeUpdate);
 
-      // Cascade the state change to the epic's loaded direct children
-      epicChildIds.forEach((childId) => {
+      // Cascade the state change to the parent work item's loaded direct children
+      childIssueIds.forEach((childId) => {
         const childBeforeUpdate = this.rootIssueStore.issues.getIssueById(childId);
         if (!childBeforeUpdate || childBeforeUpdate.state_id === data.state_id) return;
         previousChildStateIds[childId] = childBeforeUpdate.state_id;
@@ -602,7 +601,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
       // call fetch Parent Stats
       this.fetchParentStats(workspaceSlug, projectId);
     } catch (error) {
-      // Revert the cascaded state of the epic's children
+      // Revert the cascaded state of the parent work item's children
       Object.entries(previousChildStateIds).forEach(([childId, stateId]) => {
         this.rootIssueStore.issues.updateIssue(childId, { state_id: stateId });
       });
@@ -1706,7 +1705,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
    * @returns string | string[] of sortable fields to be used for sorting
    */
   populateIssueDataForSorting(
-    dataType: "state_id" | "label_ids" | "assignee_ids" | "module_ids" | "cycle_id" | "estimate_point",
+    dataType: "state_id" | "label_ids" | "assignee_ids" | "module_ids" | "cycle_id" | "type_id" | "estimate_point",
     dataIds: string | string[] | null | undefined,
     projectId: string | undefined | null,
     order?: "asc" | "desc"
@@ -1763,6 +1762,13 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
         }
         break;
       }
+      case "type_id": {
+        for (const dataId of dataIdsArray) {
+          const ticketType = this.rootIssueStore.rootStore.ticketType?.getTypeById(dataId);
+          if (ticketType?.name) dataValues.push(ticketType.name.toLocaleLowerCase());
+        }
+        break;
+      }
       case "estimate_point": {
         // return if project Id does not exist
         if (!projectId) break;
@@ -1806,6 +1812,20 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
           orderBy(
             array,
             (issue) => this.populateIssueDataForSorting("state_id", issue?.["state_id"], issue?.["project_id"]),
+            ["desc"]
+          )
+        );
+      case "type__name":
+        return getIssueIds(
+          orderBy(array, (issue) =>
+            this.populateIssueDataForSorting("type_id", issue?.["type_id"], issue?.["project_id"])
+          )
+        );
+      case "-type__name":
+        return getIssueIds(
+          orderBy(
+            array,
+            (issue) => this.populateIssueDataForSorting("type_id", issue?.["type_id"], issue?.["project_id"]),
             ["desc"]
           )
         );

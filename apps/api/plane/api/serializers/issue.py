@@ -22,6 +22,7 @@ from plane.db.models import (
     IssueLink,
     IssueRelation,
     Label,
+    Project,
     ProjectMember,
     State,
     User,
@@ -30,6 +31,12 @@ from plane.db.models import (
 from plane.utils.content_validator import (
     validate_html_content,
     validate_binary_data,
+)
+from plane.utils.issue_hierarchy import (
+    get_default_issue_type,
+    validate_children_hierarchy,
+    validate_issue_type_for_workspace,
+    validate_parent_child_hierarchy,
 )
 
 from .base import BaseSerializer
@@ -146,6 +153,48 @@ class IssueSerializer(BaseSerializer):
         ):
             raise serializers.ValidationError("Estimate point is not valid please pass a valid estimate_point_id")
 
+        instance = self.instance
+        workspace_id = self.context.get("workspace_id")
+        if workspace_id is None and instance is not None:
+            workspace_id = instance.workspace_id
+        if workspace_id is None and self.context.get("project_id"):
+            workspace_id = (
+                Project.objects.filter(pk=self.context.get("project_id")).values_list("workspace_id", flat=True).first()
+            )
+        type_provided = "type" in data
+        parent_provided = "parent" in data
+        effective_parent = data["parent"] if parent_provided else (instance.parent if instance is not None else None)
+
+        if type_provided:
+            incoming_type = data.get("type")
+            if incoming_type is None:
+                if instance is not None:
+                    raise serializers.ValidationError("Ticket type cannot be empty; choose a valid ticket type")
+                incoming_type = get_default_issue_type(workspace_id)
+                if incoming_type is not None:
+                    data["type"] = incoming_type
+                effective_type = incoming_type
+            else:
+                validate_issue_type_for_workspace(incoming_type, workspace_id)
+                effective_type = incoming_type
+        elif instance is not None:
+            effective_type = instance.type
+        else:
+            effective_type = get_default_issue_type(workspace_id)
+            if effective_type is not None:
+                data["type"] = effective_type
+
+        if instance is None:
+            if effective_parent is not None:
+                validate_issue_type_for_workspace(effective_type, workspace_id)
+                validate_parent_child_hierarchy(effective_parent, effective_type, workspace_id)
+        elif type_provided or parent_provided:
+            if effective_type is not None:
+                validate_issue_type_for_workspace(effective_type, workspace_id)
+            if effective_parent is not None:
+                validate_parent_child_hierarchy(effective_parent, effective_type, workspace_id)
+            validate_children_hierarchy(instance, effective_type, workspace_id)
+
         return data
 
     def create(self, validated_data):
@@ -159,9 +208,8 @@ class IssueSerializer(BaseSerializer):
         issue_type = validated_data.pop("type", None)
 
         if not issue_type:
-            # Get default issue type
-            issue_type = IssueType.objects.filter(project_issue_types__project_id=project_id, is_default=True).first()
-            issue_type = issue_type
+            # Get the workspace default issue type
+            issue_type = get_default_issue_type(workspace_id) if workspace_id else None
 
         issue = Issue.objects.create(**validated_data, project_id=project_id, type=issue_type)
 
@@ -592,6 +640,7 @@ class IssueRelationSerializer(BaseSerializer):
     project_id = serializers.UUIDField(source="related_issue.project_id", read_only=True)
     sequence_id = serializers.IntegerField(source="related_issue.sequence_id", read_only=True)
     name = serializers.CharField(source="related_issue.name", read_only=True)
+    type_id = serializers.UUIDField(source="related_issue.type_id", read_only=True)
     relation_type = serializers.CharField(read_only=True)
     state_id = serializers.UUIDField(source="related_issue.state.id", read_only=True)
     priority = serializers.CharField(source="related_issue.priority", read_only=True)
@@ -604,6 +653,7 @@ class IssueRelationSerializer(BaseSerializer):
             "sequence_id",
             "relation_type",
             "name",
+            "type_id",
             "state_id",
             "priority",
             "created_by",

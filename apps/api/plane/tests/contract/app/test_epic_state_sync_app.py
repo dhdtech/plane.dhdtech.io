@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework import status
 
 import plane.app.views.issue.base as issue_view_module
-from plane.db.models import Issue, IssueLabel, Label, Project, ProjectMember, State
+from plane.db.models import Issue, Project, ProjectMember, State
 
 
 @pytest.fixture
@@ -41,11 +41,6 @@ def no_bgtasks(monkeypatch):
     monkeypatch.setattr(issue_view_module, "issue_description_version_task", MagicMock())
 
 
-@pytest.fixture
-def epic_label(db, project):
-    return Label.objects.create(name="epic", project=project)
-
-
 def _make_issue(name, project, state, parent=None, **kwargs):
     return Issue.objects.create(
         name=name,
@@ -62,72 +57,10 @@ def _detail_url(workspace, project, issue):
 
 
 @pytest.mark.contract
-class TestEpicStateSyncApp:
+class TestIssueStateSyncApp:
     @pytest.mark.django_db
-    def test_epic_state_change_cascades_to_direct_children(
-        self, session_client, create_user, workspace, project, states, epic_label, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
-
-        response = session_client.patch(
-            _detail_url(workspace, project, epic),
-            {"state_id": str(states["done"].id)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        epic.refresh_from_db()
-        child.refresh_from_db()
-        assert epic.state_id == states["done"].id
-        assert child.state_id == states["done"].id
-        assert child.completed_at is not None
-        assert child.updated_by_id == create_user.id
-
-    @pytest.mark.django_db
-    def test_epic_state_change_clears_completed_at_when_leaving_completed(
-        self, session_client, workspace, project, states, epic_label, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["done"], parent=epic)
-        child.refresh_from_db()
-        assert child.completed_at is not None
-
-        response = session_client.patch(
-            _detail_url(workspace, project, epic),
-            {"state_id": str(states["started"].id)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        child.refresh_from_db()
-        assert child.state_id == states["started"].id
-        assert child.completed_at is None
-
-    @pytest.mark.django_db
-    def test_epic_label_match_is_trimmed_and_case_insensitive(
-        self, session_client, workspace, project, states, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        label = Label.objects.create(name="  EpIc  ", project=project)
-        IssueLabel.objects.create(issue=epic, label=label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
-
-        response = session_client.patch(
-            _detail_url(workspace, project, epic),
-            {"state_id": str(states["started"].id)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        child.refresh_from_db()
-        assert child.state_id == states["started"].id
-
-    @pytest.mark.django_db
-    def test_non_epic_parent_state_change_does_not_touch_children(
-        self, session_client, workspace, project, states, no_bgtasks
+    def test_parent_state_change_cascades_to_direct_children(
+        self, session_client, create_user, workspace, project, states, no_bgtasks
     ):
         parent = _make_issue("Parent", project, states["backlog"])
         child = _make_issue("Child", project, states["backlog"], parent=parent)
@@ -142,64 +75,96 @@ class TestEpicStateSyncApp:
         parent.refresh_from_db()
         child.refresh_from_db()
         assert parent.state_id == states["done"].id
-        assert child.state_id == states["backlog"].id
-        assert child.completed_at is None
+        assert child.state_id == states["done"].id
+        assert child.completed_at is not None
+        assert child.updated_by_id == create_user.id
 
     @pytest.mark.django_db
-    def test_non_state_field_update_on_epic_does_not_touch_children(
-        self, session_client, workspace, project, states, epic_label, no_bgtasks
+    def test_parent_state_change_clears_completed_at_when_leaving_completed(
+        self, session_client, workspace, project, states, no_bgtasks
     ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
-        Issue.all_objects.filter(pk=child.pk).update(updated_at=timezone.now() - timedelta(days=1))
+        parent = _make_issue("Parent", project, states["backlog"])
+        child = _make_issue("Child", project, states["done"], parent=parent)
         child.refresh_from_db()
-        previous_updated_at = child.updated_at
+        assert child.completed_at is not None
 
         response = session_client.patch(
-            _detail_url(workspace, project, epic),
-            {"name": "Renamed Epic"},
+            _detail_url(workspace, project, parent),
+            {"state_id": str(states["started"].id)},
             format="json",
         )
 
         assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        epic.refresh_from_db()
         child.refresh_from_db()
-        assert epic.name == "Renamed Epic"
-        assert child.state_id == states["backlog"].id
-        assert child.updated_at == previous_updated_at
+        assert child.state_id == states["started"].id
+        assert child.completed_at is None
 
     @pytest.mark.django_db
-    def test_epic_with_no_children_state_change_is_noop(
-        self, session_client, workspace, project, states, epic_label, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
+    def test_leaf_state_change_does_not_touch_parent(self, session_client, workspace, project, states, no_bgtasks):
+        parent = _make_issue("Parent", project, states["backlog"])
+        child = _make_issue("Child", project, states["backlog"], parent=parent)
 
         response = session_client.patch(
-            _detail_url(workspace, project, epic),
+            _detail_url(workspace, project, child),
             {"state_id": str(states["done"].id)},
             format="json",
         )
 
         assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        epic.refresh_from_db()
-        assert epic.state_id == states["done"].id
+        parent.refresh_from_db()
+        assert parent.state_id == states["backlog"].id
+        assert parent.completed_at is None
+
+    @pytest.mark.django_db
+    def test_non_state_field_update_does_not_touch_children(
+        self, session_client, workspace, project, states, no_bgtasks
+    ):
+        parent = _make_issue("Parent", project, states["backlog"])
+        child = _make_issue("Child", project, states["backlog"], parent=parent)
+        Issue.all_objects.filter(pk=child.pk).update(updated_at=timezone.now() - timedelta(days=1))
+        child.refresh_from_db()
+        previous_updated_at = child.updated_at
+
+        response = session_client.patch(
+            _detail_url(workspace, project, parent),
+            {"name": "Renamed Parent"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
+        parent.refresh_from_db()
+        child.refresh_from_db()
+        assert parent.name == "Renamed Parent"
+        assert child.state_id == states["backlog"].id
+        assert child.updated_at == previous_updated_at
+
+    @pytest.mark.django_db
+    def test_parent_with_no_children_state_change_is_noop(self, session_client, workspace, project, states, no_bgtasks):
+        parent = _make_issue("Parent", project, states["backlog"])
+
+        response = session_client.patch(
+            _detail_url(workspace, project, parent),
+            {"state_id": str(states["done"].id)},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
+        parent.refresh_from_db()
+        assert parent.state_id == states["done"].id
 
     @pytest.mark.django_db
     def test_archived_deleted_children_and_grandchildren_are_not_updated(
-        self, session_client, workspace, project, states, epic_label, no_bgtasks
+        self, session_client, workspace, project, states, no_bgtasks
     ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
+        parent = _make_issue("Parent", project, states["backlog"])
+        child = _make_issue("Child", project, states["backlog"], parent=parent)
         grandchild = _make_issue("Grandchild", project, states["backlog"], parent=child)
-        archived = _make_issue("Archived", project, states["backlog"], parent=epic, archived_at=date.today())
-        deleted = _make_issue("Deleted", project, states["backlog"], parent=epic)
+        archived = _make_issue("Archived", project, states["backlog"], parent=parent, archived_at=date.today())
+        deleted = _make_issue("Deleted", project, states["backlog"], parent=parent)
         Issue.all_objects.filter(pk=deleted.pk).update(deleted_at=timezone.now())
 
         response = session_client.patch(
-            _detail_url(workspace, project, epic),
+            _detail_url(workspace, project, parent),
             {"state_id": str(states["done"].id)},
             format="json",
         )
@@ -211,22 +176,3 @@ class TestEpicStateSyncApp:
             untouched.refresh_from_db()
             assert untouched.state_id == states["backlog"].id
             assert untouched.completed_at is None
-
-    @pytest.mark.django_db
-    def test_soft_deleted_epic_label_does_not_trigger_sync(
-        self, session_client, workspace, project, states, epic_label, no_bgtasks
-    ):
-        epic = _make_issue("Epic", project, states["backlog"])
-        IssueLabel.objects.create(issue=epic, label=epic_label, project=project)
-        child = _make_issue("Child", project, states["backlog"], parent=epic)
-        Label.all_objects.filter(pk=epic_label.pk).update(deleted_at=timezone.now())
-
-        response = session_client.patch(
-            _detail_url(workspace, project, epic),
-            {"state_id": str(states["done"].id)},
-            format="json",
-        )
-
-        assert response.status_code == status.HTTP_204_NO_CONTENT, response.data
-        child.refresh_from_db()
-        assert child.state_id == states["backlog"].id

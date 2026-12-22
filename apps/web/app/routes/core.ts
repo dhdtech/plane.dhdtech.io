@@ -282,6 +282,10 @@ export const coreRoutes: RouteConfigEntry[] = [
             ":workspaceSlug/settings/webhooks/:webhookId",
             "./(all)/[workspaceSlug]/(settings)/settings/(workspace)/webhooks/[webhookId]/page.tsx"
           ),
+          route(
+            ":workspaceSlug/settings/ticket-types",
+            "./(all)/[workspaceSlug]/(settings)/settings/(workspace)/ticket-types/page.tsx"
+          ),
         ]),
 
         // --------------------------------------------------------------------

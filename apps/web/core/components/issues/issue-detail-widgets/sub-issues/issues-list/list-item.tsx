@@ -161,6 +161,7 @@ export const SubIssuesListItem = observer(function SubIssuesListItem(props: Prop
                       issueSequenceId={issue.sequence_id}
                       size="xs"
                       variant="secondary"
+                      displayProperties={displayProperties}
                     />
                   )}
                 </div>

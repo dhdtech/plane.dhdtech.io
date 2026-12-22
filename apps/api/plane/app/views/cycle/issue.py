@@ -24,6 +24,7 @@ from plane.app.serializers import CycleIssueSerializer
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import Cycle, CycleIssue, Issue, FileAsset, IssueLink
 from plane.utils.grouper import (
+    normalize_issue_group_by,
     issue_group_values,
     issue_on_results,
     issue_queryset_grouper,
@@ -134,8 +135,8 @@ class CycleIssueViewSet(BaseViewSet):
         )
 
         # Group by
-        group_by = request.GET.get("group_by", False)
-        sub_group_by = request.GET.get("sub_group_by", False)
+        group_by = normalize_issue_group_by(request.GET.get("group_by", False))
+        sub_group_by = normalize_issue_group_by(request.GET.get("sub_group_by", False))
 
         # issue queryset
         issue_queryset = issue_queryset_grouper(queryset=issue_queryset, group_by=group_by, sub_group_by=sub_group_by)

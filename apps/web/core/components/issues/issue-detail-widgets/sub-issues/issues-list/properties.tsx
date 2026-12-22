@@ -18,8 +18,10 @@ import { DateRangeDropdown } from "@/components/dropdowns/date-range";
 import { MemberDropdown } from "@/components/dropdowns/member/dropdown";
 import { PriorityDropdown } from "@/components/dropdowns/priority";
 import { StateDropdown } from "@/components/dropdowns/state/dropdown";
+import { TicketTypeSelect } from "@/components/ticket-types";
 // hooks
 import { WithDisplayPropertiesHOC } from "@/components/issues/issue-layouts/properties/with-display-properties-HOC";
+import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProjectState } from "@/hooks/store/use-project-state";
 
 type Props = {
@@ -43,6 +45,9 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
   const { workspaceSlug, parentIssueId, issueId, canEdit, updateSubIssue, displayProperties, issue } = props;
   const { t } = useTranslation();
   const { getStateById } = useProjectState();
+  const {
+    issue: { getIssueById },
+  } = useIssueDetail();
 
   const handleEventPropagation = (e: SyntheticEvent<HTMLDivElement>) => {
     e.stopPropagation();
@@ -83,6 +88,30 @@ export const SubIssuesListItemProperties = observer(function SubIssuesListItemPr
 
   return (
     <div className="relative flex items-center gap-2">
+      <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="issue_type">
+        <div className="h-5 flex-shrink-0">
+          <TicketTypeSelect
+            value={issue.type_id}
+            workspaceSlug={workspaceSlug}
+            parentTypeId={getIssueById(parentIssueId)?.type_id}
+            hasChildren={(issue.sub_issues_count ?? 0) > 0}
+            disabled={!canEdit}
+            className="max-w-40"
+            onChange={async (ticketTypeId) => {
+              if (!issue.project_id) return;
+              await updateSubIssue(
+                workspaceSlug,
+                issue.project_id,
+                parentIssueId,
+                issueId,
+                { type_id: ticketTypeId },
+                { ...issue }
+              );
+            }}
+          />
+        </div>
+      </WithDisplayPropertiesHOC>
+
       <WithDisplayPropertiesHOC displayProperties={displayProperties} displayPropertyKey="state">
         <div className="h-5 flex-shrink-0">
           <StateDropdown

@@ -21,8 +21,17 @@ from plane.db.models import (
     IssueAssignee,
     ModuleIssue,
     IssueLabel,
+    IssueType,
 )
 from typing import Optional, Dict, Tuple, Any, Union, List
+
+
+def normalize_issue_group_by(field):
+    if field in ("issue_type", "type_id"):
+        return "type_id"
+    if field == "state":
+        return "state_id"
+    return field
 
 
 def issue_queryset_grouper(
@@ -30,6 +39,8 @@ def issue_queryset_grouper(
     group_by: Optional[str],
     sub_group_by: Optional[str],
 ) -> QuerySet[Issue]:
+    group_by = normalize_issue_group_by(group_by)
+    sub_group_by = normalize_issue_group_by(sub_group_by)
     FIELD_MAPPER: Dict[str, str] = {
         "label_ids": "labels__id",
         "assignee_ids": "assignees__id",
@@ -95,6 +106,8 @@ def issue_on_results(
     group_by: Optional[str],
     sub_group_by: Optional[str],
 ) -> List[Dict[str, Any]]:
+    group_by = normalize_issue_group_by(group_by)
+    sub_group_by = normalize_issue_group_by(sub_group_by)
     FIELD_MAPPER: Dict[str, str] = {
         "labels__id": "label_ids",
         "assignees__id": "assignee_ids",
@@ -116,6 +129,7 @@ def issue_on_results(
         "sequence_id",
         "project_id",
         "parent_id",
+        "type_id",
         "cycle_id",
         "sub_issues_count",
         "created_at",
@@ -148,6 +162,7 @@ def issue_group_values(
     filters: Dict[str, Any] = {},
     queryset: Optional[QuerySet] = None,
 ) -> List[Union[str, Any]]:
+    field = normalize_issue_group_by(field)
     if field == "state_id":
         queryset = State.objects.filter(is_triage=False, workspace__slug=slug).values_list("id", flat=True)
         if project_id:
@@ -186,6 +201,10 @@ def issue_group_values(
     if field == "project_id":
         queryset = Project.objects.filter(workspace__slug=slug).values_list("id", flat=True)
         return list(queryset)
+
+    if field == "type_id":
+        queryset = IssueType.objects.filter(workspace__slug=slug, deleted_at__isnull=True).values_list("id", flat=True)
+        return list(queryset) + ["None"]
 
     if field == "priority":
         return ["low", "medium", "high", "urgent", "none"]

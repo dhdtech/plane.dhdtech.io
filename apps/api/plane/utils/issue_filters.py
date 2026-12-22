@@ -305,6 +305,24 @@ def filter_issue_state_type(params, issue_filter, method, prefix=""):
     return issue_filter
 
 
+def filter_issue_type(params, issue_filter, method, prefix=""):
+    if method == "GET":
+        raw = params.get("issue_type", params.get("type_id"))
+        if raw is None:
+            return issue_filter
+        types = [item for item in raw.split(",") if item not in ("", "null")]
+        if "None" in types:
+            issue_filter[f"{prefix}type__isnull"] = True
+        type_ids = filter_valid_uuids(types)
+        if len(type_ids):
+            issue_filter[f"{prefix}type__in"] = type_ids
+    else:
+        raw = params.get("issue_type", params.get("type_id"))
+        if raw is not None and len(raw) and raw != "null":
+            issue_filter[f"{prefix}type__in"] = raw
+    return issue_filter
+
+
 def filter_project(params, issue_filter, method, prefix=""):
     if method == "GET":
         projects = [item for item in params.get("project").split(",") if item != "null"]
@@ -446,6 +464,8 @@ def issue_filters(query_params, method, prefix=""):
         "target_date": filter_target_date,
         "completed_at": filter_completed_at,
         "type": filter_issue_state_type,
+        "issue_type": filter_issue_type,
+        "type_id": filter_issue_type,
         "project": filter_project,
         "cycle": filter_cycle,
         "module": filter_module,

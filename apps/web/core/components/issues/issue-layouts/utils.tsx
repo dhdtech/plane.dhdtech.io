@@ -57,6 +57,7 @@ import { DEFAULT_DISPLAY_PROPERTIES } from "@/store/issue/issue-details/sub_issu
 import { ISSUE_GROUP_BY_OPTIONS } from "@plane/constants";
 // components
 import {
+  SpreadsheetTicketTypeColumn,
   SpreadsheetAssigneeColumn,
   SpreadsheetAttachmentColumn,
   SpreadsheetCreatedOnColumn,
@@ -152,6 +153,7 @@ export const getGroupByColumns = ({
     assignees: getAssigneeColumns,
     created_by: getCreatedByColumns,
     team_project: getTeamProjectColumns,
+    issue_type: getIssueTypeColumns,
   };
 
   // Get and return the columns for the specified group by option
@@ -297,6 +299,28 @@ const getLabelsColumns = ({ isWorkspaceLevel }: TGetColumns): IGroupByColumn[] =
     ),
     payload: label?.id === "None" ? {} : { label_ids: [label.id] },
   }));
+};
+
+const getIssueTypeColumns = (): IGroupByColumn[] | undefined => {
+  const { getLiveTicketTypes } = store.ticketType;
+  const ticketTypes = getLiveTicketTypes();
+  const columns: IGroupByColumn[] = (ticketTypes ?? []).map((ticketType) => ({
+    id: ticketType.id,
+    name: ticketType.name,
+    icon: (
+      <span className="grid size-4 place-items-center">
+        <Logo logo={ticketType.logo_props} size={14} type="lucide" />
+      </span>
+    ),
+    payload: { type_id: ticketType.id },
+  }));
+  columns.push({
+    id: "None",
+    name: "None",
+    icon: undefined,
+    payload: { type_id: null },
+  });
+  return columns;
 };
 
 const getAssigneeColumns = ({ isWorkspaceLevel, projectId }: TGetColumns): IGroupByColumn[] | undefined => {
@@ -847,6 +871,7 @@ export const SpreadSheetPropertyIconMap: Record<string, FC<ISvgIcons>> = {
 };
 
 export const SPREADSHEET_COLUMNS: { [key in keyof IIssueDisplayProperties]: TSpreadsheetColumn } = {
+  issue_type: SpreadsheetTicketTypeColumn,
   assignee: SpreadsheetAssigneeColumn,
   created_on: SpreadsheetCreatedOnColumn,
   due_date: SpreadsheetDueDateColumn,

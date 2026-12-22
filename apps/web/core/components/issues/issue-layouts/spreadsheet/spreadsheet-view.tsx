@@ -16,11 +16,10 @@ import { MultipleSelectGroup } from "@/components/core/multiple-select";
 import { IssueBulkOperationsRoot } from "@/components/issues/bulk-operations";
 // hooks
 import { useIssues } from "@/hooks/store/use-issues";
-import { useLabel } from "@/hooks/store/use-label";
 import { useProject } from "@/hooks/store/use-project";
 import { useBulkOperationStatus } from "@/hooks/use-bulk-operation-status";
 // local imports
-import { filterEpicChildrenFromIssueIds } from "../epic-children";
+import { filterChildrenFromIssueIds } from "../issue-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { QuickAddIssueRoot, SpreadsheetAddIssueButton } from "../quick-add";
 import { SpreadsheetTable } from "./spreadsheet-table";
@@ -66,13 +65,12 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
   // store hooks
   const { currentProjectDetails } = useProject();
   const { issueMap } = useIssues();
-  const { getLabelById } = useLabel();
   // plane web hooks
   const isBulkOperationsEnabled = useBulkOperationStatus();
 
-  const { issueIds: visibleIssueIds, epicChildrenMap } = isEpic
-    ? { issueIds: issueIds ?? [], epicChildrenMap: {} }
-    : filterEpicChildrenFromIssueIds(issueIds, issueMap, getLabelById);
+  const { issueIds: visibleIssueIds, childrenMap } = isEpic
+    ? { issueIds: issueIds ?? [], childrenMap: {} }
+    : filterChildrenFromIssueIds(issueIds, issueMap);
 
   const isEstimateEnabled: boolean = currentProjectDetails?.estimate !== null;
 
@@ -103,7 +101,8 @@ export const SpreadsheetView = observer(function SpreadsheetView(props: Props) {
                 displayFilters={displayFilters}
                 handleDisplayFilterUpdate={handleDisplayFilterUpdate}
                 issueIds={visibleIssueIds}
-                epicChildrenMap={epicChildrenMap}
+                childrenMap={childrenMap}
+                nestByStateOnly={false}
                 isEstimateEnabled={isEstimateEnabled}
                 portalElement={portalRef}
                 quickActions={quickActions}

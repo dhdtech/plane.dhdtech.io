@@ -79,7 +79,7 @@ from plane.db.models import (
     Workspace,
 )
 from plane.settings.storage import S3Storage
-from plane.utils.epic_state_sync import sync_epic_children_state
+from plane.utils.issue_state_sync import sync_children_state
 from plane.utils.path_validator import sanitize_filename
 from plane.utils.order_queryset import (
     ACTIVITY_ORDER_BY_ALLOWLIST,
@@ -351,8 +351,13 @@ class IssueListCreateAPIEndpoint(BaseAPIView):
         # Reject any field not in the allowlist before it reaches .order_by().
         # An unrecognised value is replaced with the safe default, preventing
         # ORM order_by injection via relational traversal (GHSA-p885-6jpg-cr2p).
+        order_by_raw = request.GET.get("order_by", "-created_at")
+        if order_by_raw in ("issue_type", "issue_type__name"):
+            order_by_raw = "type_id"
+        elif order_by_raw in ("-issue_type", "-issue_type__name"):
+            order_by_raw = "-type_id"
         order_by_param = sanitize_order_by(
-            request.GET.get("order_by", "-created_at"),
+            order_by_raw,
             ISSUE_ORDER_BY_ALLOWLIST,
             default="-created_at",
         )
@@ -659,7 +664,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                     # If the serializer is valid, save the issue and dispatch
                     # the update issue activity worker event.
                     serializer.save()
-                    sync_epic_children_state(issue, previous_state_id, request.user)
+                    sync_children_state(issue, previous_state_id, request.user)
                     issue_activity.delay(
                         type="issue.activity.updated",
                         requested_data=requested_data,
@@ -808,7 +813,7 @@ class IssueDetailAPIEndpoint(BaseAPIView):
                 )
 
             serializer.save()
-            sync_epic_children_state(issue, previous_state_id, request.user)
+            sync_children_state(issue, previous_state_id, request.user)
             issue_activity.delay(
                 type="issue.activity.updated",
                 requested_data=requested_data,
@@ -2299,6 +2304,7 @@ class IssueSearchEndpoint(BaseAPIView):
             "project__identifier",
             "project_id",
             "workspace__slug",
+            "type_id",
         )[: int(limit)]
 
         return Response({"issues": issue_results}, status=status.HTTP_200_OK)

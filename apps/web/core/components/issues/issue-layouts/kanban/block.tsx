@@ -29,13 +29,11 @@ import { IssueIdentifier } from "@/components/issues/issue-detail/issue-identifi
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useKanbanView } from "@/hooks/store/use-kanban-view";
-import { useLabel } from "@/hooks/store/use-label";
 import { useProject } from "@/hooks/store/use-project";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
-import { isEpicIssueByLabel } from "../epic-children";
-import type { TEpicChildrenMap } from "../epic-children";
+import type { TIssueChildrenMap } from "../issue-children";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { IssueProperties } from "../properties/all-properties";
 
@@ -44,8 +42,9 @@ interface IssueBlockProps {
   groupId: string;
   subGroupId: string;
   issuesMap: IIssueMap;
-  epicChildrenMap?: TEpicChildrenMap;
-  hasHiddenEpicChildren?: boolean;
+  childrenMap?: TIssueChildrenMap;
+  nestByStateOnly?: boolean;
+  hasHiddenChildren?: boolean;
   nestingLevel?: number;
   displayProperties: IIssueDisplayProperties | undefined;
   draggableId: string;
@@ -182,8 +181,9 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
     groupId,
     subGroupId,
     issuesMap,
-    epicChildrenMap,
-    hasHiddenEpicChildren = false,
+    childrenMap,
+    nestByStateOnly = false,
+    hasHiddenChildren = false,
     nestingLevel = 0,
     displayProperties,
     canDropOverIssue,
@@ -203,7 +203,6 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
   const projectId = routerProjectId?.toString();
   // hooks
   const { getProjectIdentifierById } = useProject();
-  const { getLabelById } = useLabel();
   const { getIsIssuePeeked, subIssues: subIssuesStore } = useIssueDetail(
     isEpic ? EIssueServiceType.EPICS : EIssueServiceType.ISSUES
   );
@@ -223,10 +222,14 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
 
   const canEditIssueProperties = canEditProperties(issue?.project_id ?? undefined);
   const isNestedChild = nestingLevel > 0;
-  const isEpicLabelIssue = isEpicIssueByLabel(issue, getLabelById);
   const subIssuesCount = issue?.sub_issues_count ?? 0;
-  const showExpandToggle = isEpicLabelIssue && !isEpic && (subIssuesCount > 0 || hasHiddenEpicChildren);
+  const childrenMapChildIds = childrenMap?.[issueId] ?? [];
+  const showExpandToggle = !isEpic && (subIssuesCount > 0 || hasHiddenChildren || childrenMapChildIds.length > 0);
   const subIssues = subIssuesStore.subIssuesByIssueId(issueId);
+  const stateMatchedSubIssues = nestByStateOnly
+    ? (subIssues ?? []).filter((subIssueId) => issuesMap[subIssueId]?.state_id === issue?.state_id)
+    : (subIssues ?? []);
+  const nestedChildIds = Array.from(new Set([...childrenMapChildIds, ...stateMatchedSubIssues]));
 
   const handleToggleExpand = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
@@ -370,15 +373,16 @@ export const KanbanIssueBlock = observer(function KanbanIssueBlock(props: IssueB
       </div>
       {isExpanded && showExpandToggle && (
         <div className="mb-2 ml-3 border-l border-subtle pl-2">
-          {subIssues?.map((subIssueId) => (
+          {nestedChildIds?.map((subIssueId) => (
             <KanbanIssueBlock
               key={`${subIssueId}__nested`}
               issueId={subIssueId}
               groupId={groupId}
               subGroupId={subGroupId}
               issuesMap={issuesMap}
-              epicChildrenMap={epicChildrenMap}
-              hasHiddenEpicChildren={!!epicChildrenMap?.[subIssueId]?.length}
+              childrenMap={childrenMap}
+              nestByStateOnly={nestByStateOnly}
+              hasHiddenChildren={!!childrenMap?.[subIssueId]?.length}
               nestingLevel={nestingLevel + 1}
               displayProperties={displayProperties}
               draggableId={`${subIssueId}__nested`}

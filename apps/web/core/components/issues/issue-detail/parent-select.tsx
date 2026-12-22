@@ -71,6 +71,7 @@ export const IssueParentSelect = observer(function IssueParentSelect(props: TIss
       <ParentIssuesListModal
         projectId={projectId}
         issueId={issueId}
+        issueTypeId={issue?.type_id}
         isOpen={isParentIssueModalOpen === issueId}
         handleClose={() => toggleParentIssueModal(null)}
         onChange={(issue: any) => handleParentIssue(issue?.id)}
