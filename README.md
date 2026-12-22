@@ -5,6 +5,8 @@
 > prefixed compose service names, the DHDTech design tokens and typefaces (Space Grotesk, Martian
 > Mono), the DHDTech logo and favicon set, DHDTech metadata and SEO files, and rebranded
 > transactional emails. The upstream documentation below applies unless noted otherwise.
+>
+> Development of this product is tracked in Plane: https://plane.dhdtech.io/dhdtech/projects/b9e9184d-b09f-4f6a-9c0e-c6503d47edc6/. Plane is reachable via its REST API at https://plane.dhdtech.io/api/v1/ (base URL override: `DHDTECH_PLANE_URL`), authenticating with the `DHDTECH_PLANE_API_TOKEN` environment variable; never commit the token.
 
 <br /><br />
 
@@ -50,7 +52,7 @@ Getting started with Plane is simple. Choose the setup that works best for you:
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Docker               | [![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://developers.plane.so/self-hosting/methods/docker-compose)         |
 | Kubernetes           | [![Kubernetes](https://img.shields.io/badge/kubernetes-%23326ce5.svg?style=for-the-badge&logo=kubernetes&logoColor=white)](https://developers.plane.so/self-hosting/methods/kubernetes) |
-| Managed hosting      | [<img alt="Deploy with Zenith" src="https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg" height="40">](https://zenith.hosting/host/plane) |
+| Managed hosting      | [<img alt="Deploy with Zenith" src="https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg" height="40">](https://zenith.hosting/host/plane)                                         |
 
 `Instance admins` can configure instance settings with [God mode](https://developers.plane.so/self-hosting/govern/instance-admin).
 
