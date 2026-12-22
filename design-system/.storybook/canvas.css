@@ -1,0 +1,25 @@
+/* The story canvas is a DOCUMENT, not a transparent hole: it paints the themed surface, carries the reader's
+   ink and family, and uses the same box model the library's components do. Left transparent, a screenshot
+   composites the canvas onto white, so every dark-theme pixel contrast is measured against a surface the
+   reader never sees -- near-white ink on a white canvas reads 1.1:1. Left on the UA default it is Times in
+   rgb(0,0,0), and an `Icon.module.css` `color: currentColor` inherits that over the dark surface: 1.19:1
+   where the contract declares 16.12:1. The theme is `[data-theme]` on <html> and a portal is inside that
+   wrapper by construction, so one declaration covers the frame and every layer over it. */
+html, body, #storybook-root {
+  background: var(--color-surface-default);
+  color: var(--color-text-body);
+  font-family: var(--font-family-sans);
+  box-sizing: border-box;
+}
+
+/* The document box, ONLY where the canvas is NOT shrink-to-fit. `centered` sizes the root to its content so
+   Storybook can centre it in the viewport, and a `min-height` here would fight that -- and would re-create
+   the collapse for a percentage root. Never write `min-height: 100%` on these selectors. Under
+   `padded`/`fullscreen` the root IS the page: full width, growing with its content, layers over it visible. */
+body.sb-main-padded #storybook-root,
+body.sb-main-fullscreen #storybook-root {
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+  width: 100%;
+}

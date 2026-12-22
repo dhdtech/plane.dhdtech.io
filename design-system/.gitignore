@@ -1,0 +1,31 @@
+# The direct versions are already exact in package.json and are the lock's, so the generated
+# tree lockfile earns nothing -- and it is the one thing a local `npm install` writes that the
+# skill's PIN guard reads back (it walks the tree, not git). Left here deliberately.
+package-lock.json
+node_modules/
+dist/
+storybook-static/
+test-results/
+playwright-report/
+blob-report/
+.vitest/
+*.tsbuildinfo
+# Generator output, not template content: the sweep's geometry ledger and the token contrast report
+# are rewritten by the run that needs them, so a copy of this tree carries neither -- but the AUTHOR
+# spec is contract content (it is read off `contract.json`, which every run copies verbatim), so it IS
+# template content and travels with the tree. A run inherits it instead of re-authoring it.
+.sweep/*
+!.sweep/generated/
+.sweep/generated/*
+!.sweep/generated/*.author.spec.ts
+.tokens/
+# The contract suite is GENERATED into the target the run is building: `contract-suite.mjs` writes
+# `.contract/cases.json`, one `<id>.contract.test.ts` per component, the `runtime`/`mount` pair, and it
+# generates a `steps/<id>.ts` stub that FAILS until a check replaces each `unfilled` entry. The STEPS
+# are contract content -- the same assertion in every project -- so they are template content and are
+# tracked: a run fills only the entries still `unfilled`, and inherits every one the pack already
+# carries. The generated remainder stays out.
+.contract/*
+!.contract/steps/
+.contract/steps/*
+!.contract/steps/*.ts

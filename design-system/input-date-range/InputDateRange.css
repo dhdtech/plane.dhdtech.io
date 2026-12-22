@@ -1,0 +1,22 @@
+/* Motion is scoped here via data-ui; the shared renderer owns the picker markup. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-ui='input-date-range'][data-part='root'] {
+    animation: ds-field-enter var(--duration-slow) var(--easing-standard) both;
+  }
+  [data-ui='input-date-range'][data-part='root']:hover,
+  [data-ui='input-date-range'][data-part='root']:active,
+  [data-ui='input-date-range'][data-part='root']:focus-within,
+  [data-ui='input-date-range'][data-part='root'][data-state~='open'] {
+    animation-play-state: paused;
+  }
+  /* The calendar chevron holds still: a form control's parts do not travel at rest. */
+  /* The trigger kicks on press. */
+  [data-ui='input-date-range'] [data-part='trigger']:active {
+    scale: var(--motion-press-scale);
+    transition: scale var(--duration-fast) var(--easing-standard);
+  }
+  /* A picked day lands with an overshoot: the range is what this shows. */
+  [data-ui='input-date-range'] [data-day][aria-selected='true'] {
+    animation: ds-check-pop var(--duration-aggressive) var(--easing-standard) both;
+  }
+}

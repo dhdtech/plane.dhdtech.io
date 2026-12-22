@@ -1,0 +1,4 @@
+/* Restore the token font family MapLibre overrides on its container. */
+[data-ui="map-view"] .maplibregl-map {
+  font-family: var(--font-family-sans);
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128.0" height="128.0" viewBox="0 0 128.0 128.0" role="img" aria-label="Plane Orbit Mark">
+<title>Plane Orbit Mark</title>
+
+<g transform="translate(-16.00 -16.00)">
+<g transform="translate(0 0) scale(1.0)"><circle cx="80" cy="80" r="52" fill="none" stroke="#818cf8" stroke-width="12"/><path fill-rule="evenodd" d="M80 18 L94 66 L142 80 L94 94 L80 142 L66 94 L18 80 L66 66 Z M72 72 H88 V88 H72 Z" fill="#6366f1"/><circle cx="80" cy="80" r="4.5" fill="#ffffff"/></g>
+</g>
+</svg>

@@ -1,0 +1,354 @@
+/* Tailwind v4 entry: utilities resolve to the library's design tokens. */
+@import 'tailwindcss';
+@import './tokens.css';
+@import './tailwind.theme.css';
+
+/* Reader-supplied brand typefaces (Plane brand kit, OFL 1.1): self-hosted variable fonts. */
+@font-face {
+  font-family: 'Space Grotesk Variable';
+  src: url('./assets/fonts/SpaceGrotesk-VF.woff2') format('woff2-variations');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Martian Mono Variable';
+  src: url('./assets/fonts/MartianMono-VF.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Component-owned CSS lives here so consumer utilities can override the library. */
+@layer components {
+  /* ds-motion: shared motion vocabulary; every class suspends under reduced motion. */
+
+  @keyframes ds-alert-enter { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes ds-reveal { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes ds-field-enter { from { transform: translateY(16px); } to { transform: translateY(0); } }
+  @keyframes ds-card-enter { from { transform: translateY(16px); } to { transform: translateY(0); } }
+  @keyframes ds-node-enter { from { transform: translateY(18px); } to { transform: translateY(0); } }
+  /* The entrance never displaces the box; a pin sliding from 14px measures 14px off. */
+  @keyframes ds-marker-drop { from { transform: scale(.86); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+  @keyframes ds-row-enter { from { transform: translateX(-12px); } to { transform: translateX(0); } }
+  @keyframes ds-list-enter { from { transform: translateY(-8px); } to { transform: translateY(0); } }
+  @keyframes ds-link-enter { from { transform: translateY(8px); } to { transform: translateY(0); } }
+  @keyframes ds-logo-enter { from { transform: translateY(12px); } to { transform: translateY(0); } }
+  @keyframes ds-menu-drop { from { transform: translateY(-10px); } to { transform: translateY(0); } }
+  @keyframes ds-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes ds-icon-travel-in { from { transform: translateX(-6px); } to { transform: translateX(0); } }
+  @keyframes ds-flag-pop { from { transform: translateY(6px); } to { transform: translateY(0); } }
+  @keyframes ds-bucket-in { from { transform: translateY(8px); } to { transform: translateY(0); } }
+  @keyframes ds-total-roll { from { transform: translateY(8px); } to { transform: translateY(0); } }
+  @keyframes ds-card-dismiss { from { transform: scale(1) translateY(0); opacity: 1; } to { transform: scale(.94) translateY(6px); opacity: 0; } }
+  @keyframes ds-badge-flip { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes ds-badge-flip-out { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+  @keyframes ds-digit-roll { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes ds-digit-roll-out { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+  @keyframes ds-code-roll { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+  @keyframes ds-sso-enter { from { transform: translateY(16px); } to { transform: translateY(0); } }
+  @keyframes ds-sp-in { from { transform: translateY(6px); } to { transform: translateY(0); } }
+  @keyframes ds-affix-flip { from { transform: translateY(0) rotateX(0); } to { transform: translateY(-100%) rotateX(-90deg); } }
+  @keyframes ds-check-pop { from { transform: translateY(6px); } to { transform: translateY(0); } }
+  @keyframes ds-save-pop { from { transform: translateY(3px); } to { transform: translateY(0); } }
+  @keyframes ds-row-confirm { from { transform: translateY(2px); } to { transform: translateY(0); } }
+  @keyframes ds-field-shake { 0%,100% { transform: translateX(0); } 12% { transform: translateX(-6px); } 25% { transform: translateX(6px); } 37% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 62% { transform: translateX(-6px); } 75% { transform: translateX(6px); } 87% { transform: translateX(-3px); } }
+  @keyframes ds-error-shake { 0%,100% { transform: translateX(0); } 16% { transform: translateX(-3px); } 33% { transform: translateX(3px); } 50% { transform: translateX(-3px); } 66% { transform: translateX(3px); } 83% { transform: translateX(-3px); } }
+  @keyframes ds-shiver { 0%,100% { transform: translateX(0); } 16% { transform: translateX(1.5px); } 33% { transform: translateX(-1.5px); } 50% { transform: translateX(1.5px); } 66% { transform: translateX(-1.5px); } 83% { transform: translateX(1.5px); } }
+  @keyframes ds-lens-hunt { 0%,100% { transform: rotate(0) translateY(0); } 30% { transform: rotate(-12deg) translateY(-1px); } 65% { transform: rotate(12deg) translateY(1px); } }
+  @keyframes ds-ring-draw { from { transform: translateY(4px); } to { transform: translateY(0); } }
+  @keyframes ds-cluster-burst { from { transform: scale(1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+  @keyframes ds-ring-out { from { transform: scale(1); opacity: .9; } to { transform: scale(1.3); opacity: 0; } }
+  @keyframes ds-track-ripple { from { transform: scaleX(.2); opacity: .9; } to { transform: scaleX(1); opacity: 0; } }
+  @keyframes ds-active-wash { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes ds-unsaved-wobble { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  @keyframes ds-caret { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+  @keyframes ds-cta-sheen { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+  @keyframes ds-sheen { from { background-position: -120% 0; } to { background-position: 220% 0; } }
+  @keyframes ds-band-sheen { from { background-position: -120% 0; } to { background-position: 220% 0; } }
+  @keyframes ds-border-sheen { from { background-position: 0 0; } to { background-position: 200% 0; } }
+  @keyframes ds-header-sheen { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
+  @keyframes ds-logo-sheen { from { background-position: -120% 0; } to { background-position: 220% 0; } }
+  @keyframes ds-dialog-rail { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+  @keyframes ds-swatch-sheen { from { background-position: -120% 0; } to { background-position: 220% 0; } }
+  @keyframes ds-accordion-sheen { from { background-position-x: -100%; } to { background-position-x: 200%; } }
+  @keyframes ds-skeleton-shimmer { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+  @keyframes ds-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-row-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-ts-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-saving-sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+  @keyframes ds-track-sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-sweep { from { transform: translateX(-100%); } to { transform: translateX(150%); } }
+  @keyframes ds-mp-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-sso-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-sp-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+  @keyframes ds-scan { from { transform: translateY(-10%); opacity: .06; } to { transform: translateY(110%); opacity: .06; } }
+  @keyframes ds-badge-dot-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: .5; } }
+  @keyframes ds-approver-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.4); opacity: .5; } }
+  @keyframes ds-inbox-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.35); opacity: .45; } }
+  @keyframes ds-marker-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.6); opacity: .4; } }
+  @keyframes ds-avatar-status-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.18); opacity: .7; } }
+  @keyframes ds-ring-breath { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .8; } }
+  @keyframes ds-dot-breath { 0%,100% { transform: scale(1); } 50% { transform: scale(1.3); } }
+  @keyframes ds-trace-breathe { 0%,100% { box-shadow: 0 0 0 0 currentColor; } 50% { box-shadow: 0 0 0 3px currentColor; } }
+  @keyframes ds-save-breathe { 0%,100% { box-shadow: 0 0 0 0 currentColor; } 50% { box-shadow: 0 0 0 3px currentColor; } }
+  @keyframes ds-ts-scope { 0%,100% { box-shadow: 0 0 0 0 var(--color-warning); } 50% { box-shadow: 0 0 0 3px var(--color-warning); } }
+  @keyframes ds-tt-pin { 0%,100% { box-shadow: 0 0 0 0 var(--color-surface-brand); } 50% { box-shadow: 0 0 0 3px var(--color-surface-brand); } }
+  @keyframes ds-st-current { 0%,100% { box-shadow: 0 0 0 0 var(--color-surface-brand); } 50% { box-shadow: 0 0 0 3px var(--color-surface-brand); } }
+  @keyframes ds-sso-group-breathe { 0%,100% { box-shadow: 0 0 0 0 var(--color-surface-brand); } 50% { box-shadow: 0 0 0 3px var(--color-surface-brand); } }
+  @keyframes ds-run-ring { 0%,100% { box-shadow: 0 0 0 0 currentColor; } 50% { box-shadow: 0 0 0 3px currentColor; } }
+  @keyframes ds-badge-breathe { 0%,100% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 8%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 8%, transparent); } }
+  @keyframes ds-marker-breathe { 0%,100% { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, currentColor 25%, transparent); } }
+  @keyframes ds-at-risk-pulse { 0%,100% { box-shadow: 0 0 0 0 var(--color-state-at-risk); } 50% { box-shadow: 0 0 0 3px var(--color-state-at-risk); } }
+  @keyframes ds-deadline-pulse { 0%,100% { transform: scale(1); box-shadow: 0 0 0 0 var(--color-state-overdue); } 50% { transform: scale(1.2); box-shadow: 0 0 0 4px transparent; } }
+  @keyframes ds-panel-breath { 0%,100% { box-shadow: var(--shadow-md); } 50% { box-shadow: var(--shadow-lg); } }
+  @keyframes ds-action-breathe { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.08); } }
+  @keyframes ds-cursor-line-breathe { 0%,100% { opacity: .45; } 50% { opacity: 1; } }
+  @keyframes ds-field-breathe { 0%,100% { opacity: .35; } 50% { opacity: .6; } }
+  @keyframes ds-money-breathe { 0%,100% { opacity: .4; } 50% { opacity: .65; } }
+  @keyframes ds-pct-breathe { 0%,100% { opacity: .4; } 50% { opacity: .65; } }
+  @keyframes ds-flag-breathe { 0%,100% { opacity: .85; } 50% { opacity: 1; } }
+  @keyframes ds-rule-breathe { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+  @keyframes ds-sep-breathe { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+  @keyframes ds-preview-breathe { 0%,100% { opacity: .62; } 50% { opacity: 1; } }
+  @keyframes ds-breath { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
+  /* No ambient transform loops; opacity-only pulses stay. */
+  @keyframes ds-ellipsis-dots { 0%,100% { opacity: .4; } 50% { opacity: 1; } }
+  @keyframes ds-unread-beacon { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.15); } }
+  @keyframes ds-edge-flow { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -16; } }
+  @keyframes ds-dash-march { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -24; } }
+  @keyframes ds-border-run { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -48; } }
+  @keyframes ds-sp-arc { 0%,100% { stroke-dasharray: 44 18.83; } 50% { stroke-dasharray: 16 46.83; } }
+  @keyframes ds-sp-halo { 0%,100% { box-shadow: 0 0 0 0 currentColor; opacity: .5; } 50% { box-shadow: 0 0 0 4px currentColor; opacity: 0; } }
+  @keyframes ds-spin-search { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes ds-avatar-shimmer { from { background-position: -150% 0; } to { background-position: 250% 0; } }
+  @keyframes ds-mixed-pulse { 0%,100% { opacity: .6; } 50% { opacity: 1; } }
+  @keyframes ds-latest-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .7; } }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ds-alert-enter { animation: ds-alert-enter var(--duration-base) var(--easing-standard) both; }
+    .ds-reveal { animation: ds-reveal 900ms cubic-bezier(.25, .46, .45, .94) backwards; }
+    .ds-field-enter { animation: ds-field-enter var(--duration-slow) var(--easing-standard) both; }
+    .ds-card-enter { animation: ds-card-enter var(--duration-entrance) var(--easing-standard) both; }
+    .ds-node-enter { animation: ds-node-enter var(--duration-entrance) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-marker-drop { animation: ds-marker-drop var(--duration-entrance) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-row-enter { animation: ds-row-enter var(--duration-base) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-list-enter { animation: ds-list-enter var(--duration-slow) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-link-enter { animation: ds-link-enter var(--duration-entrance) var(--easing-standard) both; }
+    .ds-logo-enter { animation: ds-logo-enter var(--duration-entrance) var(--easing-standard) both; }
+    .ds-menu-drop { animation: ds-menu-drop var(--duration-base) var(--easing-standard) both; }
+    .ds-sheet-up { animation: ds-sheet-up var(--duration-entrance) var(--easing-standard) both; }
+    .ds-icon-travel-in { animation: ds-icon-travel-in var(--duration-base) var(--easing-standard) both; }
+    .ds-flag-pop { animation: ds-flag-pop var(--duration-base) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-bucket-in { animation: ds-bucket-in var(--duration-base) var(--easing-standard) both; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-total-roll { animation: ds-total-roll var(--duration-base) var(--easing-standard) both; }
+    .ds-card-dismiss { animation: ds-card-dismiss var(--duration-base) var(--easing-standard) both; }
+    .ds-badge-flip { animation: ds-badge-flip var(--duration-base) var(--easing-standard) both; }
+    .ds-badge-flip-out { animation: ds-badge-flip-out var(--duration-base) var(--easing-standard) both; }
+    .ds-digit-roll { animation: ds-digit-roll var(--duration-base) var(--easing-standard) both; }
+    .ds-digit-roll-out { animation: ds-digit-roll-out var(--duration-base) var(--easing-standard) both; }
+    .ds-code-roll { animation: ds-code-roll var(--duration-base) var(--easing-standard) both; }
+    .ds-sso-enter { animation: ds-sso-enter var(--duration-aggressive) var(--easing-standard) both; }
+    .ds-sp-in { animation: ds-sp-in var(--duration-aggressive) var(--easing-standard) both; }
+    .ds-affix-flip { animation: ds-affix-flip var(--duration-base) var(--easing-standard) both; }
+    .ds-check-pop { animation: ds-check-pop var(--duration-base) var(--easing-standard) both; }
+    .ds-save-pop { animation: ds-save-pop var(--duration-slow) var(--easing-standard) both; }
+    .ds-row-confirm { animation: ds-row-confirm var(--duration-base) var(--easing-standard) both; }
+    .ds-field-shake { animation: ds-field-shake var(--duration-aggressive) var(--easing-standard) both; }
+    .ds-error-shake { animation: ds-error-shake var(--duration-slow) var(--easing-standard) both; }
+    .ds-shiver { animation: ds-shiver var(--duration-base) var(--easing-standard) both; }
+    .ds-lens-hunt { animation: ds-lens-hunt var(--duration-aggressive) var(--easing-standard) both; }
+    .ds-ring-draw { animation: ds-ring-draw var(--duration-aggressive) var(--easing-standard) both; }
+    .ds-cluster-burst { animation: ds-cluster-burst var(--duration-base) var(--easing-standard) both; }
+    .ds-ring-out { animation: ds-ring-out var(--duration-slow) var(--easing-standard) both; }
+    .ds-track-ripple { animation: ds-track-ripple var(--duration-slow) var(--easing-standard) both; }
+    .ds-active-wash { animation: ds-active-wash var(--duration-base) var(--easing-standard) both; transform-origin: var(--origin-inline-start); }
+    .ds-unsaved-wobble { animation: ds-unsaved-wobble var(--duration-ambient) ease-in-out infinite; }
+    .ds-caret { animation: ds-caret var(--duration-cinematic) steps(1) infinite; }
+
+    .ds-cta-sheen { animation: ds-cta-sheen var(--duration-slow) linear infinite; background-size: 200% 100%; }
+    .ds-sheen { animation: ds-sheen var(--duration-cinematic) linear infinite; background-size: 200% 100%; }
+    .ds-band-sheen { animation: ds-band-sheen var(--duration-ambient) var(--easing-ambient) infinite; background-size: 200% 100%; }
+    .ds-border-sheen { animation: ds-border-sheen var(--duration-ambient) linear infinite; background-size: 200% 100%; }
+    .ds-header-sheen { animation: ds-header-sheen var(--duration-aggressive) linear infinite; }
+    .ds-logo-sheen { animation: ds-logo-sheen var(--duration-cinematic) linear var(--duration-ambient); background-size: 200% 100%; animation-iteration-count: infinite; }
+    .ds-dialog-rail { animation: ds-dialog-rail var(--duration-ambient) linear infinite; background-size: 200% 100%;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-swatch-sheen { animation: ds-swatch-sheen var(--duration-cinematic) linear infinite; background-size: 200% 100%; }
+    .ds-accordion-sheen { animation: ds-accordion-sheen var(--duration-page) linear infinite; background-size: 200% 100%;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-skeleton-shimmer { animation: ds-skeleton-shimmer var(--duration-cinematic) linear infinite; background-size: 200% 100%; }
+    .ds-avatar-shimmer { animation: ds-avatar-shimmer var(--duration-page) linear infinite; background-size: 200% 100%; }
+    .ds-shimmer { animation: ds-shimmer var(--duration-slow) linear infinite; }
+    .ds-row-shimmer { animation: ds-row-shimmer var(--duration-slow) linear infinite; animation-delay: calc(var(--i, 0) * var(--stagger-step)); }
+    .ds-ts-shimmer { animation: ds-ts-shimmer var(--duration-cinematic) ease-in-out infinite; }
+    .ds-saving-sheen { animation: ds-saving-sheen var(--duration-cinematic) linear infinite; }
+    .ds-track-sheen { animation: ds-track-sheen var(--duration-aggressive) linear infinite; }
+    .ds-sweep { animation: ds-sweep var(--duration-slow) linear infinite; }
+    .ds-mp-sweep { animation: ds-mp-sweep var(--duration-ambient) linear infinite; }
+    .ds-sso-sweep { animation: ds-sso-sweep var(--duration-entrance) var(--easing-standard) infinite; }
+    .ds-sp-sweep { animation: ds-sp-sweep var(--duration-slow) var(--easing-standard) infinite; }
+    .ds-scan { animation: ds-scan var(--duration-aggressive) linear infinite; }
+
+    .ds-badge-dot-pulse { animation: ds-badge-dot-pulse var(--duration-page) var(--easing-standard) infinite; }
+    .ds-approver-pulse { animation: ds-approver-pulse var(--duration-page) var(--easing-standard) infinite; }
+    .ds-inbox-pulse { animation: ds-inbox-pulse var(--duration-page) var(--easing-standard) infinite; }
+    .ds-marker-pulse { animation: ds-marker-pulse var(--duration-cinematic) var(--easing-standard) infinite; }
+    .ds-avatar-status-pulse { animation: ds-avatar-status-pulse var(--duration-page) var(--easing-standard) infinite; }
+    .ds-ring-breath { animation: ds-ring-breath var(--duration-ambient) var(--easing-standard) infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-dot-breath { animation: ds-dot-breath var(--duration-ambient) var(--easing-standard) infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-trace-breathe { animation: ds-trace-breathe var(--duration-page) var(--easing-standard) infinite; }
+    .ds-save-breathe { animation: ds-save-breathe var(--duration-page) var(--easing-standard) infinite; }
+    .ds-ts-scope { animation: ds-ts-scope var(--duration-ambient) ease-in-out infinite; }
+    .ds-tt-pin { animation: ds-tt-pin var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-st-current { animation: ds-st-current var(--duration-ambient) ease-in-out infinite; }
+    .ds-sso-group-breathe { animation: ds-sso-group-breathe var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-run-ring { animation: ds-run-ring var(--duration-slow) var(--easing-standard) infinite; }
+    .ds-badge-breathe { animation: ds-badge-breathe var(--duration-cinematic) var(--easing-ambient) infinite; }
+    .ds-marker-breathe { animation: ds-marker-breathe var(--duration-cinematic) var(--easing-ambient) infinite; }
+    .ds-at-risk-pulse { animation: ds-at-risk-pulse var(--duration-slow) var(--easing-standard) infinite; }
+    .ds-deadline-pulse { animation: ds-deadline-pulse var(--duration-slow) var(--easing-standard) infinite; }
+    .ds-panel-breath { animation: ds-panel-breath var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-action-breathe { animation: ds-action-breathe var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-cursor-line-breathe { animation: ds-cursor-line-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-field-breathe { animation: ds-field-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-money-breathe { animation: ds-money-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-pct-breathe { animation: ds-pct-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-flag-breathe { animation: ds-flag-breathe var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-rule-breathe { animation: ds-rule-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-sep-breathe { animation: ds-sep-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-preview-breathe { animation: ds-preview-breathe var(--duration-ambient) ease-in-out infinite; }
+    .ds-breath { animation: ds-breath var(--duration-ambient) ease-in-out infinite; }
+    .ds-mixed-pulse { animation: ds-mixed-pulse var(--duration-ambient) ease-in-out infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-latest-pulse { animation: ds-latest-pulse var(--duration-cinematic) var(--easing-standard) infinite; }
+    .ds-ellipsis-dots { animation: ds-ellipsis-dots var(--duration-cinematic) var(--easing-ambient) infinite;  animation-iteration-count: var(--motion-ambient-iterations);}
+    .ds-unread-beacon { animation: ds-unread-beacon var(--duration-cinematic) var(--easing-ambient) infinite; }
+    .ds-edge-flow { animation: ds-edge-flow var(--duration-cinematic) linear infinite; }
+    .ds-dash-march { animation: ds-dash-march var(--duration-slow) linear infinite; }
+    .ds-border-run { animation: ds-border-run var(--duration-slow) linear infinite; }
+    .ds-sp-arc { animation: ds-sp-arc var(--duration-cinematic) ease-in-out infinite; }
+    .ds-sp-halo { animation: ds-sp-halo var(--duration-cinematic) ease-out infinite; }
+    .ds-spin-search { animation: ds-spin-search var(--duration-ambient) linear infinite; }
+
+    /* The suspension half of never-loop: a loop pauses while the user is inside it. */
+    .ds-suspends:hover,
+    .ds-suspends:active { animation-play-state: paused; }
+    .ds-suspends:focus-visible,
+    .ds-suspends:focus-within { animation-play-state: paused; }
+    .ds-suspends[data-state="open"],
+    .ds-suspends[aria-expanded="true"] { animation-play-state: paused; }
+  }
+}
+
+/* One scrollbar for the whole library: no track, a floating pill thumb on hover. */
+/* Contracted live-state loops: skeleton pulse and spinner under reduced motion. */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes ds-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .ds-spin { animation: spin var(--motion-loop-duration) linear infinite; }
+    .ds-pulse { animation: ds-pulse var(--motion-pulse-duration) ease-in-out infinite; }
+  }
+}
+
+@layer base {
+  :root {
+    --origin-inline-start: left;
+    --origin-inline-end: right;
+  }
+  /* :dir() is a second rule so engines without it keep the [dir] RTL mirror. */
+  [dir="rtl"] {
+    --origin-inline-start: right;
+    --origin-inline-end: left;
+  }
+  :dir(rtl) {
+    --origin-inline-start: right;
+    --origin-inline-end: left;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  *:hover {
+    scrollbar-color: color-mix(in srgb, var(--color-border-strong) 55%, transparent) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  /* border + background-clip insets the bar so it reads as a floating pill. */
+  *::-webkit-scrollbar-thumb {
+    background-color: transparent;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+  *:hover::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--color-border-strong) 55%, transparent);
+  }
+  *::-webkit-scrollbar-thumb:active {
+    background-color: color-mix(in srgb, var(--color-border-strong) 80%, transparent);
+  }
+}
+
+
+/* Compact controls inside data tables: table-row actions use the row's text scale. */
+[data-ui="paginated-table"] [data-part="table"] [data-ui="button"],
+[data-ui="paginated-table"] [data-part="card"] [data-ui="button"] {
+  height: 28px;
+  min-height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+}
+[data-ui="paginated-table"] [data-part="table"] [data-part="column-header"] [data-ui="button"] {
+  height: 26px;
+  min-height: 26px;
+  min-width: 26px;
+  padding: 0 5px;
+}
+[data-ui="paginated-table"] [data-part="table"] [data-ui="icon-button"],
+[data-ui="paginated-table"] [data-part="card"] [data-ui="icon-button"] {
+  height: 28px;
+  min-height: 28px;
+  min-width: 28px;
+  width: 28px;
+  padding: 4px;
+}
+[data-ui="paginated-table"] [data-part="table"] [data-ui="badge"],
+[data-ui="paginated-table"] [data-part="card"] [data-ui="badge"] {
+  height: 22px;
+  min-height: 22px;
+  min-width: 0;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 1;
+  border-radius: var(--radius-sm);
+}
+[data-ui="paginated-table"] [data-part="table"] [data-ui="badge"] [data-part="icon"],
+[data-ui="paginated-table"] [data-part="card"] [data-ui="badge"] [data-part="icon"] {
+  width: 11px;
+  height: 11px;
+}
+[data-ui="paginated-table"] [data-part="table"] [data-ui="badge"] [data-part="close"],
+[data-ui="paginated-table"] [data-part="card"] [data-ui="badge"] [data-part="close"] {
+  height: 22px;
+  min-height: 22px;
+  min-width: 22px;
+  width: 22px;
+  padding: 0;
+  margin-inline-end: 0;
+}
+[data-ui="paginated-table"] [data-part="table"] [data-ui="input-checkbox"] > div {
+  min-height: 24px;
+  min-width: 24px;
+  gap: 2px;
+}
+
+[data-part="tooltip"][data-tooltip]::after { content: attr(data-tooltip); }

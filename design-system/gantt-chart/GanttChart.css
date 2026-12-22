@@ -1,0 +1,66 @@
+/* Imported by path: the package exports only its entry, never this stylesheet. */
+@import '../node_modules/frappe-gantt/dist/frappe-gantt.css';
+
+/* Re-point frappe-gantt's --g-* tokens at this library's tokens on the root. */
+[data-ui='gantt-chart'] {
+  --g-arrow-color: var(--color-border-strong);
+  --g-bar-color: var(--color-surface-brand);
+  --g-bar-border: var(--color-surface-brand);
+  --g-tick-color: var(--color-border-default);
+  --g-tick-color-thick: var(--color-border-default);
+  --g-border-color: var(--color-border-default);
+  --g-row-color: var(--color-surface-lane);
+  --g-row-border-color: var(--color-border-default);
+  --g-header-background: var(--color-surface-raised);
+  --g-text-dark: var(--color-text-body);
+  --g-text-muted: var(--color-text-muted);
+  --g-text-light: var(--color-text-on-brand);
+  --g-today-highlight: var(--color-border-current);
+  --g-handle-color: var(--color-focus-ring);
+  --g-actions-background: var(--color-surface-hover);
+  --g-popup-actions: var(--color-surface-hover);
+  --g-progress-color: var(--color-surface-mask);
+  --g-expected-progress: var(--color-surface-mask);
+  --g-weekend-label-color: var(--color-surface-lane);
+  /* Weekend/hover wash must differ from the row band or hover is invisible. */
+  --g-weekend-highlight-color: var(--color-surface-hover);
+}
+
+/* System sans and caption size replace the package's Helvetica 13px type. */
+[data-ui='gantt-chart'] .gantt-container {
+  font-family: var(--font-family-sans);
+  border-radius: var(--radius-sm);
+}
+[data-ui='gantt-chart'] .gantt .bar-label {
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-xs);
+  fill: var(--color-text-on-brand);
+}
+[data-ui='gantt-chart'] .gantt .bar-label.big {
+  fill: var(--color-text-body);
+}
+
+/* Overdue bars use the overdue token; a hatch overlay keeps the state legible. */
+[data-ui='gantt-chart'] .gantt .bar-wrapper.gantt-bar-overdue .bar,
+[data-ui='gantt-chart'] .gantt .bar-wrapper.gantt-bar-overdue .bar-progress {
+  fill: var(--color-state-overdue);
+  stroke: var(--color-state-overdue);
+}
+
+/* todayMarker=false hides the package's today line parts by data-today="off". */
+[data-ui='gantt-chart'][data-today='off'] .current-highlight,
+[data-ui='gantt-chart'][data-today='off'] .current-ball-highlight,
+[data-ui='gantt-chart'][data-today='off'] .current-date-highlight {
+  display: none;
+}
+
+/* A popup wrapper with nothing to show draws no empty box. */
+[data-ui='gantt-chart'] .popup-wrapper:empty {
+  display: none;
+}
+
+/* Keyboard focus on a bar shows the library focus ring. */
+[data-ui='gantt-chart'] .gantt .bar-wrapper:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}

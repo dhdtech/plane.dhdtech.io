@@ -1,0 +1,11 @@
+/* Library tokens on Docs chrome; themes follow [data-theme]. */
+.sbdocs, .sbdocs-wrapper, .sbdocs-content { background: var(--color-surface-default); color: var(--color-text-body); font-family: var(--font-family-sans); }
+.sbdocs h1, .sbdocs h2, .sbdocs h3 { color: var(--color-text-heading); font-family: var(--font-family-display); }
+.sbdocs a { color: var(--color-text-link); }
+.docs-story { background: var(--color-surface-default); border-color: var(--color-border-default); }
+.docblock-argstable, .docblock-argstable th, .docblock-argstable td { background: var(--color-surface-raised); color: var(--color-text-body); border-color: var(--color-border-default); }
+.docblock-argstable th, .docblock-argstable th span { color: var(--color-text-muted); }
+/* Body cells use body colour: muted 13px text can measure below 4.5:1 contrast. */
+.docblock-argstable td, .docblock-argstable td span { color: var(--color-text-body); }
+.docblock-argstable input, .docblock-argstable textarea, .docblock-argstable select { background: var(--color-surface-default); color: var(--color-text-body); border-color: var(--color-border-strong); }
+.sbdocs pre, .sbdocs code, .docblock-source { background: var(--color-surface-sunken); color: var(--color-text-body); font-family: var(--font-family-mono); }
