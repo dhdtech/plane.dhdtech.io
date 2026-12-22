@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="description" content="Plane — plan work in orbit. A new React + Vite workspace built on the Plane brand kit and design system." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Plane — Plan work in orbit</title>
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('ui:theme:mode') || 'dark';
+          var resolved = raw === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : raw;
+          document.documentElement.setAttribute('data-theme', resolved === 'light' ? 'light' : 'dark');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-label="Plane orbital grid pattern">
+  <rect width="1440" height="900" fill="#0a0a0a"/>
+  <g stroke="#818cf8" stroke-opacity=".12" fill="none">
+    <circle cx="1080" cy="450" r="180"/><circle cx="1080" cy="450" r="280"/><circle cx="1080" cy="450" r="390"/><circle cx="1080" cy="450" r="520"/>
+  </g>
+  <g stroke="#ffffff" stroke-opacity=".045">
+    <path d="M0 60H1440M0 120H1440M0 180H1440M0 240H1440M0 300H1440M0 360H1440M0 420H1440M0 480H1440M0 540H1440M0 600H1440M0 660H1440M0 720H1440M0 780H1440M0 840H1440"/>
+    <path d="M60 0V900M120 0V900M180 0V900M240 0V900M300 0V900M360 0V900M420 0V900M480 0V900M540 0V900M600 0V900M660 0V900M720 0V900M780 0V900M840 0V900M900 0V900M960 0V900M1020 0V900M1080 0V900M1140 0V900M1200 0V900M1260 0V900M1320 0V900M1380 0V900"/>
+  </g>
+  <g stroke="#818cf8" stroke-opacity=".55" stroke-width="2">
+    <path d="M1080 48v24M1080 828v24M678 450h-24M1482 450h-24"/>
+  </g>
+  <g fill="#0a0a0a" stroke="#818cf8" stroke-opacity=".5"><circle cx="1080" cy="450" r="14"/><circle cx="1080" cy="450" r="4" fill="#818cf8" stroke="none"/></g>
+</svg>
