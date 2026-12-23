@@ -3,6 +3,7 @@ import type {
   PlaneActivityItem,
   PlaneComment,
   PlaneCycle,
+  PlaneInstanceConfig,
   PlaneInvitation,
   PlaneIssue,
   PlaneIssueDetail,
@@ -198,4 +199,10 @@ export function stateGroupLabel(group: string | undefined): string {
     default:
       return 'Backlog';
   }
+}
+
+
+export async function getInstanceConfig(): Promise<PlaneInstanceConfig> {
+  const payload = await apiGet<{ config?: PlaneInstanceConfig }>('/api/instances/');
+  return payload?.config ?? {};
 }

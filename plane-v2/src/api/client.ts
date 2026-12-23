@@ -140,3 +140,63 @@ export async function signOut(): Promise<void> {
   }
   resetCsrfToken();
 }
+
+
+export async function requestMagicCode(email: string): Promise<{ key?: string }> {
+  return apiRequest<{ key?: string }>('/auth/magic-generate/', { method: 'POST', body: { email } });
+}
+
+export async function completeMagicSignIn(email: string, code: string, nextPath?: string): Promise<void> {
+  const token = await getCsrfToken(true);
+  const params = new URLSearchParams({ csrfmiddlewaretoken: token, email, code });
+  if (nextPath) params.set('next_path', nextPath);
+  try {
+    await fetch('/auth/magic-sign-in/', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params.toString(),
+      redirect: 'manual',
+    });
+  } catch {
+    /* opaque redirect still carries the session cookie */
+  }
+  resetCsrfToken();
+  const me = await fetch('/api/users/me/', { credentials: 'include', headers: { Accept: 'application/json' } });
+  if (me.status === 401) throw new ApiError(401, 'The code is invalid or has expired.');
+  if (!me.ok) throw new ApiError(me.status, 'Could not sign in with that code.');
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  await apiRequest<unknown>('/auth/forgot-password/', { method: 'POST', body: { email } });
+}
+
+export async function completePasswordReset(uidb64: string, token: string, password: string): Promise<void> {
+  const csrf = await getCsrfToken(true);
+  const body = new URLSearchParams({ csrfmiddlewaretoken: csrf, password });
+  const res = await fetch(`/auth/reset-password/${encodeURIComponent(uidb64)}/${encodeURIComponent(token)}/`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+    redirect: 'follow',
+  });
+  resetCsrfToken();
+  let finalUrl: URL | null = null;
+  try {
+    finalUrl = new URL(res.url);
+  } catch {
+    finalUrl = null;
+  }
+  const errorCode = finalUrl?.searchParams.get('error_code');
+  if (errorCode) {
+    const messages: Record<string, string> = {
+      PASSWORD_TOO_WEAK: 'Choose a stronger password with at least 8 characters, mixing letters and numbers.',
+      INVALID_PASSWORD_TOKEN: 'This reset link is invalid. Request a new password reset link.',
+      EXPIRED_PASSWORD_TOKEN: 'This reset link has expired. Request a new password reset link.',
+      INVALID_PASSWORD: 'Enter a new password.',
+    };
+    throw new ApiError(400, messages[errorCode] ?? 'Could not reset your password. Please try again.');
+  }
+  if (!res.ok) throw new ApiError(res.status, 'Could not reset your password. Please try again.');
+}
