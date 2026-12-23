@@ -22,6 +22,7 @@ import type { BoardCard, BoardColumn } from '@ds/core/kanban-board/core';
 import { CalendarLayout } from '@ds/calendar-layout/CalendarLayout';
 import { GanttChart } from '@ds/gantt-chart/GanttChart';
 import { useApp } from '../app/context';
+import { rememberWorkItemsPath } from '../app/router';
 import { IssueDetailPage } from './IssueDetailPage';
 import { formatRelative, groupBySameStateParent, isOverdue, issueKey, parseProjectRoute, priorityLabel } from '../app/util';
 import { usePlane } from '../app/workspace';
@@ -214,6 +215,7 @@ export function WorkItemsPage() {
     params.set('display', displayFlags.join(','));
     const queryString = params.toString();
     const nextHash = `#/app/projects/${project.id}/work-items${queryString ? `?${queryString}` : ''}`;
+    rememberWorkItemsPath(project.id, nextHash.slice(1));
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
@@ -374,9 +376,15 @@ export function WorkItemsPage() {
 
   const openIssue = (issue: PlaneIssue) => {
     if (!project) return;
+    const currentPath = window.location.hash.replace(/^#/, '') || `/app/projects/${project.id}/work-items`;
+    const issuePath = `/app/projects/${project.id}/issues/${issueKey(project, issue)}`;
     const canPeek = typeof window !== 'undefined' && window.matchMedia('(pointer: fine) and (min-width: 768px)').matches && !isMobile;
-    if (canPeek) setPeekKey(issueKey(project, issue));
-    else navigate(`/app/projects/${project.id}/issues/${issueKey(project, issue)}`);
+    if (canPeek) {
+      window.history.replaceState({ ...(window.history.state || {}), planeReturnTo: currentPath }, '');
+      setPeekKey(issueKey(project, issue));
+    } else {
+      navigate(issuePath, { state: { planeReturnTo: currentPath } });
+    }
   };
 
   const toggleParent = (issueId: string) => {
@@ -392,16 +400,30 @@ export function WorkItemsPage() {
     if (!workspace || !project) return;
     const issue = issues.find((i) => i.id === moved.cardId);
     if (!issue || issue.state_id === moved.toColumnId) return;
-    const previousStateId = issue.state_id;
     const targetState = stateMap.get(moved.toColumnId);
-    setIssues((prev) => prev.map((i) => (i.id === issue.id ? { ...i, state_id: moved.toColumnId, state__group: targetState?.group } : i)));
+    const affectedIds = new Set([issue.id, ...issues.filter((i) => i.parent_id === issue.id).map((i) => i.id)]);
+    const previousStates = new Map(
+      issues
+        .filter((i) => affectedIds.has(i.id))
+        .map((i) => [i.id, { state_id: i.state_id, state__group: i.state__group }] as const),
+    );
+    setIssues((prev) =>
+      prev.map((i) =>
+        affectedIds.has(i.id) ? { ...i, state_id: moved.toColumnId, state__group: targetState?.group } : i,
+      ),
+    );
     setSavingMessage(`Updating ${issueKey(project, issue)}…`);
     try {
       await patchIssue(workspace.slug, project.id, issue.id, { state_id: moved.toColumnId });
       invalidateProjectCache(project.id);
       setNotice(`${issueKey(project, issue)} moved to ${targetState?.name ?? 'new state'}`);
     } catch (err) {
-      setIssues((prev) => prev.map((i) => (i.id === issue.id ? { ...i, state_id: previousStateId, state__group: stateMap.get(previousStateId)?.group } : i)));
+      setIssues((prev) =>
+        prev.map((i) => {
+          const previous = previousStates.get(i.id);
+          return previous ? { ...i, ...previous } : i;
+        }),
+      );
       setNotice(`Could not move ${issueKey(project, issue)}: ${err instanceof Error ? err.message : 'request failed'}`);
     } finally {
       setSavingMessage(null);
@@ -546,15 +568,31 @@ export function WorkItemsPage() {
     setBulkBusy(true);
     let succeeded = 0;
     let failed = 0;
+    const succeededIds = new Set<string>();
     for (const id of ids) {
       try {
         await patchIssue(workspace.slug, project.id, id, patch);
         succeeded += 1;
+        succeededIds.add(id);
       } catch {
         failed += 1;
       }
     }
-    setIssues((prev) => prev.map((issue) => (selection.has(issue.id) ? { ...issue, ...patch } : issue)));
+    const nextState = patch.state_id ? stateMap.get(patch.state_id) : null;
+    setIssues((prev) => {
+      const cascadedParents = new Set(prev.filter((issue) => succeededIds.has(issue.id)).map((issue) => issue.id));
+      return prev.map((issue) => {
+        if (succeededIds.has(issue.id)) {
+          return patch.state_id
+            ? { ...issue, ...patch, state__group: nextState?.group }
+            : { ...issue, ...patch };
+        }
+        if (patch.state_id && issue.parent_id && cascadedParents.has(issue.parent_id)) {
+          return { ...issue, state_id: patch.state_id, state__group: nextState?.group };
+        }
+        return issue;
+      });
+    });
     invalidateProjectCache(project.id);
     setSelection(new Set());
     setBulkBusy(false);
@@ -1201,7 +1239,20 @@ export function WorkItemsPage() {
         <>
           <div className="detail-peek-backdrop" onClick={() => setPeekKey(null)} aria-hidden="true" />
           <aside className="detail-peek" aria-label="Work item detail">
-            <IssueDetailPage issueKeyOverride={peekKey} peek onClose={() => setPeekKey(null)} />
+            <IssueDetailPage
+              issueKeyOverride={peekKey}
+              peek
+              onClose={() => setPeekKey(null)}
+              onStateChanged={(issueId, stateId, group) =>
+                setIssues((prev) =>
+                  prev.map((i) =>
+                    i.id === issueId || i.parent_id === issueId
+                      ? { ...i, state_id: stateId, state__group: group }
+                      : i,
+                  ),
+                )
+              }
+            />
           </aside>
         </>
       ) : null}

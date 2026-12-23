@@ -23,10 +23,51 @@ export function readPath(): string {
   return raw.startsWith('/') ? raw : `/${raw}`;
 }
 
-export function navigate(path: string): void {
+export interface NavigateOptions {
+  replace?: boolean;
+  state?: Record<string, unknown> | null;
+}
+
+export function navigate(path: string, options: NavigateOptions = {}): void {
   const next = `#${path.startsWith('/') ? path : `/${path}`}`;
-  if (window.location.hash !== next) window.location.hash = next;
-  else window.dispatchEvent(new HashChangeEvent('hashchange'));
+  const same = window.location.hash === next;
+  if (same) {
+    if (options.state !== undefined) window.history.replaceState(options.state, '');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
+  if (options.replace) {
+    window.history.replaceState(options.state ?? null, '', next);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    return;
+  }
+  window.location.hash = next;
+  if (options.state !== undefined) {
+    try {
+      window.history.replaceState(options.state, '', next);
+    } catch {
+      /* history state unavailable */
+    }
+  }
+}
+
+const WORK_ITEMS_PATH_KEY = 'plane:work-items:last-path:';
+
+export function rememberWorkItemsPath(projectId: string, path: string): void {
+  try {
+    window.sessionStorage.setItem(`${WORK_ITEMS_PATH_KEY}${projectId}`, path);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function readWorkItemsPath(projectId: string): string | null {
+  try {
+    const value = window.sessionStorage.getItem(`${WORK_ITEMS_PATH_KEY}${projectId}`);
+    return value && value.startsWith(`/app/projects/${projectId}/work-items`) ? value : null;
+  } catch {
+    return null;
+  }
 }
 
 export function useHashPath(): string {

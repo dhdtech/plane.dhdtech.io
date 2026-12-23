@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../app/context';
+import { readWorkItemsPath } from '../app/router';
 import { formatDate, formatRelative, issueKey, parseProjectRoute, priorityLabel, stripScripts } from '../app/util';
 import { usePlane } from '../app/workspace';
 import {
@@ -54,7 +55,7 @@ import {
 
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'];
 
-export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { issueKeyOverride?: string; peek?: boolean; onClose?: () => void } = {}) {
+export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onStateChanged }: { issueKeyOverride?: string; peek?: boolean; onClose?: () => void; onStateChanged?: (issueId: string, stateId: string, group?: string) => void } = {}) {
   const { path, navigate, previewState, setPreviewState } = useApp();
   const { workspace, projects, membersById } = usePlane();
   const route = parseProjectRoute(path);
@@ -100,6 +101,21 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
   const descriptionEditorRef = useRef<HTMLDivElement | null>(null);
 
   const project = projects.find((p) => p.id === (issue?.project_id ?? projectId)) ?? projectFromRoute;
+  const workItemsFallback = project ? `/app/projects/${project.id}/work-items` : '/app/projects';
+  const workItemsPath = project ? readWorkItemsPath(project.id) ?? workItemsFallback : '/app/projects';
+  const backToWorkItems = () => {
+    const historyState = window.history.state as { planeReturnTo?: string } | null;
+    if (historyState?.planeReturnTo && historyState.planeReturnTo.includes('/work-items')) {
+      window.history.back();
+      return;
+    }
+    navigate(workItemsPath, { replace: true });
+  };
+  const openRelatedWorkItem = (target: string) => {
+    const historyState = window.history.state as { planeReturnTo?: string } | null;
+    navigate(target, historyState?.planeReturnTo ? { state: { planeReturnTo: historyState.planeReturnTo } } : undefined);
+  };
+
 
   useEffect(() => {
     if (!notice) return;
@@ -419,7 +435,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
   if (previewState === 'loading' || loading) {
     return (
       <div className="page">
-        <button type="button" className="link-btn" onClick={() => navigate(project ? `/app/projects/${project.id}/work-items` : '/app/projects')}>
+        <button type="button" className="link-btn" onClick={backToWorkItems}>
           <ArrowLeft size={13} aria-hidden="true" /> Work items
         </button>
         <LoadingBlock label="Loading work item…" rows={8} />
@@ -430,10 +446,10 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
   if (notFound || previewState === 'empty') {
     return (
       <div className="page">
-        <button type="button" className="link-btn" onClick={() => navigate(project ? `/app/projects/${project.id}/work-items` : '/app/projects')}>
+        <button type="button" className="link-btn" onClick={backToWorkItems}>
           <ArrowLeft size={13} aria-hidden="true" /> Work items
         </button>
-        <EmptyBlock title="Work item not found" description={`The work item ${keyValue} does not exist or you do not have access to it.`} actionLabel="Back to work items" onAction={() => navigate(project ? `/app/projects/${project.id}/work-items` : '/app/projects')} />
+        <EmptyBlock title="Work item not found" description={`The work item ${keyValue} does not exist or you do not have access to it.`} actionLabel="Back to work items" onAction={backToWorkItems} />
       </div>
     );
   }
@@ -441,7 +457,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
   if (previewState === 'error' || failure || !issue) {
     return (
       <div className="page">
-        <button type="button" className="link-btn" onClick={() => navigate(project ? `/app/projects/${project.id}/work-items` : '/app/projects')}>
+        <button type="button" className="link-btn" onClick={backToWorkItems}>
           <ArrowLeft size={13} aria-hidden="true" /> Work items
         </button>
         <ErrorBlock message={failure ?? 'Could not load this work item.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
@@ -462,13 +478,13 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
     <div className="page issue-page">
       <div className="breadcrumbs">
         {!peek ? (
-          <button type="button" className="link-btn" onClick={() => navigate(displayProject ? `/app/projects/${displayProject.id}/work-items` : '/app/projects')}>
+          <button type="button" className="link-btn" onClick={backToWorkItems}>
             <ArrowLeft size={13} aria-hidden="true" /> Back
           </button>
         ) : null}
         <button type="button" className="link-btn" onClick={() => navigate('/app/projects')}>{displayProject?.name ?? 'Projects'}</button>
         <span aria-hidden="true">/</span>
-        <button type="button" className="link-btn" onClick={() => navigate(displayProject ? `/app/projects/${displayProject.id}/work-items` : '/app/projects')}>Work items</button>
+        <button type="button" className="link-btn" onClick={backToWorkItems}>Work items</button>
         <span aria-hidden="true">/</span>
         <span className="mono" style={{ fontSize: 12 }}>{keyValue}</span>
         {peek && onClose ? (
@@ -593,7 +609,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
           <section className="card">
             <div className="section-row">
               <h2 className="card-title">Sub-issues <span className="muted">{subIssues.length}</span></h2>
-              {displayProject ? <button type="button" className="link-btn" onClick={() => navigate(`/app/projects/${displayProject.id}/work-items`)}>Open project board</button> : null}
+              {displayProject ? <button type="button" className="link-btn" onClick={backToWorkItems}>Open project board</button> : null}
             </div>
             {subIssues.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>No sub-issues. Break this item down when the scope grows.</p>
@@ -602,7 +618,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
                 {subIssues.map((sub) => {
                   const target = subIssueTarget(sub);
                   return (
-                    <button key={sub.id} type="button" className="list-row" onClick={() => target && navigate(target)}>
+                    <button key={sub.id} type="button" className="list-row" onClick={() => target && openRelatedWorkItem(target)}>
                       <span className="mono muted" style={{ fontSize: 11, width: 78, flex: 'none' }}>{displayProject?.identifier}-{sub.sequence_id}</span>
                       <span className="row-main"><span className="row-title">{sub.name}</span></span>
                       <StatusBadge status={states.find((s) => s.id === sub.state_id)?.name ?? 'Backlog'} />
@@ -736,8 +752,25 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
                 disabled={savingField === 'state'}
                 onChange={(e) => {
                   const nextState = states.find((s) => s.id === e.target.value);
-                  if (!nextState) return;
-                  void updateIssue('state', { state_id: nextState.id }, { state_id: nextState.id, state__group: nextState.group }, `State changed to ${nextState.name}.`);
+                  if (!nextState || !issue) return;
+                  void (async () => {
+                    const saved = await updateIssue(
+                      'state',
+                      { state_id: nextState.id },
+                      { state_id: nextState.id, state__group: nextState.group },
+                      `State changed to ${nextState.name}.`,
+                    );
+                    if (saved) {
+                      setSubIssues((prev) =>
+                        prev.map((sub) =>
+                          sub.parent_id === issue.id
+                            ? { ...sub, state_id: nextState.id, state__group: nextState.group }
+                            : sub,
+                        ),
+                      );
+                      onStateChanged?.(issue.id, nextState.id, nextState.group);
+                    }
+                  })();
                 }}
               >
                 {states.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -865,7 +898,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { i
                         type="button"
                         className="relation-row"
                         style={{ flex: 1, minWidth: 0 }}
-                        onClick={() => target && navigate(target)}
+                        onClick={() => target && openRelatedWorkItem(target)}
                         disabled={!target}
                       >
                         <span className="relation-type">
