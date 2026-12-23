@@ -3,9 +3,11 @@ import type {
   PlaneActivityItem,
   PlaneComment,
   PlaneCycle,
+  PlaneEstimate,
   PlaneInstanceConfig,
   PlaneInvitation,
   PlaneIssue,
+  PlaneIssueAttachment,
   PlaneIssueDetail,
   PlaneLabel,
   PlaneModule,
@@ -15,6 +17,7 @@ import type {
   PlaneProjectMember,
   PlaneRelations,
   PlaneState,
+  PlaneStatusHistoryEntry,
   PlaneSticky,
   PlaneTicketType,
   PlaneUserStats,
@@ -205,4 +208,90 @@ export function stateGroupLabel(group: string | undefined): string {
 export async function getInstanceConfig(): Promise<PlaneInstanceConfig> {
   const payload = await apiGet<{ config?: PlaneInstanceConfig }>('/api/instances/');
   return payload?.config ?? {};
+}
+
+export function getProjectEstimates(slug: string, projectId: string): Promise<PlaneEstimate[]> {
+  return apiGet<PlaneEstimate[] | { results?: PlaneEstimate[] }>(`/api/workspaces/${slug}/projects/${projectId}/estimates/`)
+    .then((payload) => (Array.isArray(payload) ? payload : payload?.results ?? []))
+    .catch(() => [] as PlaneEstimate[]);
+}
+
+export function createIssueRelation(
+  slug: string,
+  projectId: string,
+  issueId: string,
+  relationType: string,
+  relatedIssueId: string,
+): Promise<unknown> {
+  return apiPost<unknown>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/issue-relation/`, {
+    relation_type: relationType,
+    issues: [relatedIssueId],
+  });
+}
+
+export function removeIssueRelation(
+  slug: string,
+  projectId: string,
+  issueId: string,
+  relationType: string,
+  relatedIssueId: string,
+): Promise<unknown> {
+  return apiPost<unknown>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/remove-relation/`, {
+    relation_type: relationType,
+    related_issue: relatedIssueId,
+  });
+}
+
+export function getIssueAttachments(slug: string, projectId: string, issueId: string): Promise<PlaneIssueAttachment[]> {
+  return apiGet<PlaneIssueAttachment[]>(
+    `/api/assets/v2/workspaces/${slug}/projects/${projectId}/issues/${issueId}/attachments/`,
+  ).catch(() => [] as PlaneIssueAttachment[]);
+}
+
+export async function uploadIssueAttachment(
+  slug: string,
+  projectId: string,
+  issueId: string,
+  file: File,
+): Promise<PlaneIssueAttachment> {
+  const signed = await apiPost<{
+    upload_data?: { url?: string; fields?: Record<string, string> };
+    asset_id?: string;
+    attachment?: PlaneIssueAttachment;
+  }>(`/api/assets/v2/workspaces/${slug}/projects/${projectId}/issues/${issueId}/attachments/`, {
+    name: file.name,
+    type: file.type || 'application/octet-stream',
+    size: file.size,
+  });
+  if (signed.upload_data?.url) {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(signed.upload_data.fields ?? {})) form.append(key, value);
+    form.append('file', file);
+    const upload = await fetch(signed.upload_data.url, { method: 'POST', body: form });
+    if (!upload.ok) throw new Error('Attachment upload failed.');
+  }
+  if (signed.asset_id) {
+    await apiPatch<unknown>(
+      `/api/assets/v2/workspaces/${slug}/projects/${projectId}/issues/${issueId}/attachments/${signed.asset_id}/`,
+    );
+  }
+  return signed.attachment ?? ({
+    id: signed.asset_id ?? file.name,
+    asset: '',
+    attributes: { name: file.name, type: file.type, size: file.size },
+  });
+}
+
+export function updateProjectState(slug: string, projectId: string, stateId: string, data: Partial<PlaneState>): Promise<PlaneState> {
+  return apiPatch<PlaneState>(`/api/workspaces/${slug}/projects/${projectId}/states/${stateId}/`, data);
+}
+
+export async function getWorkspaceStatusHistory(slug: string, projectIds?: string[]): Promise<PlaneStatusHistoryEntry[]> {
+  const query = projectIds && projectIds.length ? `?project_ids=${encodeURIComponent(projectIds.join(','))}` : '';
+  const payload = await apiGet<{ results?: PlaneStatusHistoryEntry[] } | PlaneStatusHistoryEntry[]>(
+    `/api/workspaces/${slug}/status-history/${query}`,
+  );
+  const rows = Array.isArray(payload) ? payload : payload?.results;
+  if (!Array.isArray(rows)) throw new Error('Status history response was incomplete.');
+  return rows;
 }

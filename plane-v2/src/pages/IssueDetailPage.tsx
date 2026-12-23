@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Flag,
@@ -11,27 +13,36 @@ import {
   MessageSquare,
   MoreHorizontal,
   Paperclip,
+  Plus,
   Send,
   Share2,
   Tag,
+  Trash2,
   User,
+  X,
 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { formatDate, formatRelative, issueKey, parseProjectRoute, priorityLabel, stripScripts } from '../app/util';
 import { usePlane } from '../app/workspace';
 import {
+  createIssue,
   createIssueComment,
+  createIssueRelation,
+  getIssueAttachments,
   getIssueByKey,
   getIssueComments,
   getIssueRelations,
   getProjectCore,
+  getProjectEstimates,
   getProjectMembers,
   htmlToText,
   invalidateProjectCache,
   patchIssue,
+  removeIssueRelation,
   textToHtml,
+  uploadIssueAttachment,
 } from '../api/data';
-import type { PlaneComment, PlaneIssue, PlaneIssueDetail, PlaneProjectMember, PlaneRelations, PlaneState } from '../api/types';
+import type { PlaneComment, PlaneEstimate, PlaneEstimatePoint, PlaneIssue, PlaneIssueAttachment, PlaneIssueDetail, PlaneLabel, PlaneProjectMember, PlaneRelations, PlaneState } from '../api/types';
 import {
   AvatarChip,
   EmptyBlock,
@@ -43,17 +54,21 @@ import {
 
 const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'];
 
-export function IssueDetailPage() {
+export function IssueDetailPage({ issueKeyOverride, peek = false, onClose }: { issueKeyOverride?: string; peek?: boolean; onClose?: () => void } = {}) {
   const { path, navigate, previewState, setPreviewState } = useApp();
   const { workspace, projects, membersById } = usePlane();
   const route = parseProjectRoute(path);
-  const keyValue = route.issueKeyValue ?? '';
+  const keyValue = issueKeyOverride ?? route.issueKeyValue ?? '';
   const projectFromRoute = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
 
   const [projectId, setProjectId] = useState<string | null>(route.projectId);
   const [issue, setIssue] = useState<PlaneIssueDetail | null>(null);
   const [states, setStates] = useState<PlaneState[]>([]);
+  const [labels, setLabels] = useState<PlaneLabel[]>([]);
   const [subIssues, setSubIssues] = useState<PlaneIssue[]>([]);
+  const [projectIssues, setProjectIssues] = useState<PlaneIssue[]>([]);
+  const [estimates, setEstimates] = useState<PlaneEstimate[]>([]);
+  const [attachments, setAttachments] = useState<PlaneIssueAttachment[]>([]);
   const [comments, setComments] = useState<PlaneComment[]>([]);
   const [relations, setRelations] = useState<PlaneRelations>({});
   const [projectMembers, setProjectMembers] = useState<PlaneProjectMember[]>([]);
@@ -66,9 +81,23 @@ export function IssueDetailPage() {
   const [postingComment, setPostingComment] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const [descriptionDraft, setDescriptionDraft] = useState('');
+  const [descriptionHtmlDraft, setDescriptionHtmlDraft] = useState('');
+  const [descriptionInitialHtml, setDescriptionInitialHtml] = useState('');
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [descriptionDirty, setDescriptionDirty] = useState(false);
+  const [descriptionDraftAvailable, setDescriptionDraftAvailable] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const [savingField, setSavingField] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [relationOpen, setRelationOpen] = useState(false);
+  const [relationType, setRelationType] = useState('blocking');
+  const [relationTargetId, setRelationTargetId] = useState('');
+  const [relationBusy, setRelationBusy] = useState(false);
+  const [subIssueTitle, setSubIssueTitle] = useState('');
+  const [subIssueBusy, setSubIssueBusy] = useState(false);
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [estimateUndo, setEstimateUndo] = useState<string | number | null | undefined>(undefined);
+  const descriptionEditorRef = useRef<HTMLDivElement | null>(null);
 
   const project = projects.find((p) => p.id === (issue?.project_id ?? projectId)) ?? projectFromRoute;
 
@@ -77,6 +106,71 @@ export function IssueDetailPage() {
     const timer = window.setTimeout(() => setNotice(null), 3600);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  useEffect(() => {
+    if (!peek || !onClose) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !editingDescription) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [peek, onClose, editingDescription]);
+
+  useEffect(() => {
+    if (!editingDescription && !descriptionDirty && !commentDraft.trim()) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [editingDescription, descriptionDirty, commentDraft]);
+
+  const storedDescriptionDraft = useCallback(() => {
+    if (!issue) return '';
+    try {
+      return localStorage.getItem(`plane:desc-draft:${issue.id}`) ?? '';
+    } catch {
+      return '';
+    }
+  }, [issue]);
+
+  const saveDescriptionLocalDraft = (html: string) => {
+    if (!issue) return;
+    try {
+      localStorage.setItem(`plane:desc-draft:${issue.id}`, html);
+    } catch {
+      /* storage unavailable */
+    }
+  };
+
+  const clearDescriptionLocalDraft = () => {
+    if (!issue) return;
+    try {
+      localStorage.removeItem(`plane:desc-draft:${issue.id}`);
+    } catch {
+      /* storage unavailable */
+    }
+    setDescriptionDraftAvailable(false);
+  };
+
+  const beginDescriptionEdit = (html?: string) => {
+    const next = stripScripts(html ?? (issue?.description_html || ''));
+    setDescriptionHtmlDraft(next);
+    setDescriptionInitialHtml(next);
+    setDescriptionDirty(false);
+    setEditingDescription(true);
+    window.setTimeout(() => {
+      if (descriptionEditorRef.current) descriptionEditorRef.current.innerHTML = next;
+    }, 0);
+  };
+
+  const cancelDescriptionEdit = () => {
+    if (descriptionDirty && !window.confirm('Discard unsaved description changes?')) return;
+    setEditingDescription(false);
+    setDescriptionDirty(false);
+    if (issue) setDescriptionHtmlDraft(stripScripts(issue.description_html || ''));
+  };
 
   const load = useCallback(async () => {
     if (!workspace || !keyValue) {
@@ -91,19 +185,41 @@ export function IssueDetailPage() {
       const detail = await getIssueByKey(workspace.slug, keyValue);
       setIssue(detail);
       setTitleDraft(detail.name);
+      setDescriptionExpanded(false);
       setDescriptionDraft(htmlToText(detail.description_html || '').replace(/\n\n+/g, '\n\n'));
+      const safeDescription = stripScripts(detail.description_html || '');
+      setDescriptionHtmlDraft(safeDescription);
+      setDescriptionInitialHtml(safeDescription);
+      try {
+        const savedComment = localStorage.getItem(`plane:comment-draft:${detail.id}`);
+        if (savedComment) setCommentDraft(savedComment);
+      } catch {
+        /* storage unavailable */
+      }
+      try {
+        const savedDraft = localStorage.getItem(`plane:desc-draft:${detail.id}`);
+        setDescriptionDraftAvailable(Boolean(savedDraft && savedDraft !== stripScripts(detail.description_html || '')));
+      } catch {
+        setDescriptionDraftAvailable(false);
+      }
       setProjectId(detail.project_id);
-      const [commentsList, relationMap] = await Promise.all([
+      const [commentsList, relationMap, attachmentList, projectEstimates] = await Promise.all([
         getIssueComments(workspace.slug, detail.project_id, detail.id).catch(() => [] as PlaneComment[]),
         getIssueRelations(workspace.slug, detail.project_id, detail.id),
+        getIssueAttachments(workspace.slug, detail.project_id, detail.id),
+        getProjectEstimates(workspace.slug, detail.project_id),
       ]);
       setComments(commentsList);
       setRelations(relationMap);
+      setAttachments(attachmentList);
+      setEstimates(projectEstimates);
       const [core, members] = await Promise.all([
         getProjectCore(workspace.slug, detail.project_id),
         getProjectMembers(workspace.slug, detail.project_id).catch(() => [] as PlaneProjectMember[]),
       ]);
       setStates(core.states);
+      setLabels(core.labels ?? []);
+      setProjectIssues(core.issues);
       setSubIssues(core.issues.filter((i) => i.parent_id === detail.id));
       setProjectMembers(members);
     } catch (err) {
@@ -125,18 +241,20 @@ export function IssueDetailPage() {
     return () => window.clearTimeout(t);
   }, [copied]);
 
-  const updateIssue = async (field: string, patch: Partial<PlaneIssue>, optimistic: Partial<PlaneIssueDetail>, successText: string) => {
-    if (!workspace || !issue) return;
+  const updateIssue = async (field: string, patch: Partial<PlaneIssue>, optimistic: Partial<PlaneIssueDetail>, successText: string): Promise<boolean> => {
+    if (!workspace || !issue) return false;
     setSavingField(field);
     setIssue((prev) => (prev ? { ...prev, ...optimistic } : prev));
     try {
       await patchIssue(workspace.slug, issue.project_id, issue.id, patch);
       invalidateProjectCache(issue.project_id);
       setNotice({ tone: 'ok', text: successText });
+      return true;
     } catch (err) {
-      setIssue((prev) => (prev ? { ...prev, ...( { name: issue.name, state_id: issue.state_id, state__group: issue.state__group, priority: issue.priority, assignee_ids: issue.assignee_ids, target_date: issue.target_date, description_html: issue.description_html } as Partial<PlaneIssueDetail>) } : prev));
+      setIssue((prev) => (prev ? { ...prev, ...( { name: issue.name, state_id: issue.state_id, state__group: issue.state__group, priority: issue.priority, assignee_ids: issue.assignee_ids, target_date: issue.target_date, description_html: issue.description_html, estimate_point: issue.estimate_point } as Partial<PlaneIssueDetail>) } : prev));
       setTitleDraft(issue.name);
       setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Update failed.' });
+      return false;
     } finally {
       setSavingField(null);
     }
@@ -151,19 +269,27 @@ export function IssueDetailPage() {
     const list = Object.values(membersById).filter((m) => ids.has(m.member.id));
     return list.length ? list : Object.values(membersById);
   }, [projectMembers, membersById]);
+  const labelMap = useMemo(() => new Map(labels.map((label) => [label.id, label.name])), [labels]);
+  const estimatePoints = useMemo<PlaneEstimatePoint[]>(() => estimates.flatMap((estimate) => estimate.points ?? []), [estimates]);
+  const estimatePointById = useMemo(() => new Map(estimatePoints.map((point) => [point.id, point])), [estimatePoints]);
+  const estimateLabel = (value: string | number | null | undefined) => {
+    if (value === null || value === undefined || value === '') return 'Not estimated';
+    const point = typeof value === 'string' ? estimatePointById.get(value) : undefined;
+    return `${point?.value ?? String(value)} pts`;
+  };
 
   const relationsList = useMemo(() => {
-    const labels: Array<[keyof PlaneRelations, string]> = [
+    const labels: Array<[string, string]> = [
       ['blocking', 'blocks'],
       ['blocked_by', 'blocked by'],
       ['relates_to', 'relates to'],
       ['duplicate', 'duplicates'],
       ['duplicated_by', 'duplicated by'],
     ];
-    const rows: Array<{ type: string; issue: PlaneIssue }> = [];
+    const rows: Array<{ typeKey: string; type: string; issue: PlaneIssue }> = [];
     for (const [key, label] of labels) {
-      for (const item of (relations[key] ?? []) as PlaneIssue[]) {
-        if (item && item.id) rows.push({ type: label, issue: item });
+      for (const item of ((relations as Record<string, PlaneIssue[] | undefined>)[key] ?? [])) {
+        if (item && item.id) rows.push({ typeKey: key, type: label, issue: item });
       }
     }
     return rows;
@@ -187,12 +313,96 @@ export function IssueDetailPage() {
       const fresh = await getIssueComments(workspace.slug, issue.project_id, issue.id);
       setComments(fresh);
       setCommentDraft('');
+      try {
+        localStorage.removeItem(`plane:comment-draft:${issue.id}`);
+      } catch {
+        /* storage unavailable */
+      }
       setNotice({ tone: 'ok', text: 'Comment posted.' });
     } catch (err) {
       setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not post comment.' });
     } finally {
       setPostingComment(false);
     }
+  };
+
+  const addRelation = async () => {
+    if (!workspace || !issue || !relationTargetId) return;
+    setRelationBusy(true);
+    try {
+      await createIssueRelation(workspace.slug, issue.project_id, issue.id, relationType, relationTargetId);
+      const fresh = await getIssueRelations(workspace.slug, issue.project_id, issue.id);
+      setRelations(fresh);
+      setRelationOpen(false);
+      setRelationTargetId('');
+      setNotice({ tone: 'ok', text: 'Relation added.' });
+    } catch (err) {
+      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not add relation.' });
+    } finally {
+      setRelationBusy(false);
+    }
+  };
+
+  const removeRelation = async (typeKey: string, relatedIssueId: string) => {
+    if (!workspace || !issue) return;
+    setRelationBusy(true);
+    try {
+      await removeIssueRelation(workspace.slug, issue.project_id, issue.id, typeKey, relatedIssueId);
+      const fresh = await getIssueRelations(workspace.slug, issue.project_id, issue.id);
+      setRelations(fresh);
+      setNotice({ tone: 'ok', text: 'Relation removed.' });
+    } catch (err) {
+      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not remove relation.' });
+    } finally {
+      setRelationBusy(false);
+    }
+  };
+
+  const addSubIssue = async () => {
+    if (!workspace || !issue || !subIssueTitle.trim()) return;
+    setSubIssueBusy(true);
+    try {
+      const created = await createIssue(workspace.slug, issue.project_id, {
+        name: subIssueTitle.trim(),
+        parent_id: issue.id,
+        state_id: issue.state_id,
+      });
+      setSubIssues((prev) => [...prev, created]);
+      setSubIssueTitle('');
+      invalidateProjectCache(issue.project_id);
+      setNotice({ tone: 'ok', text: 'Sub-issue created.' });
+    } catch (err) {
+      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not create sub-issue.' });
+    } finally {
+      setSubIssueBusy(false);
+    }
+  };
+
+  const uploadAttachment = async (file: File | null | undefined) => {
+    if (!workspace || !issue || !file) return;
+    setAttachmentBusy(true);
+    try {
+      const uploaded = await uploadIssueAttachment(workspace.slug, issue.project_id, issue.id, file);
+      const fresh = await getIssueAttachments(workspace.slug, issue.project_id, issue.id);
+      setAttachments(fresh.length ? fresh : [...attachments, uploaded]);
+      setNotice({ tone: 'ok', text: 'Attachment uploaded.' });
+    } catch (err) {
+      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not upload attachment.' });
+    } finally {
+      setAttachmentBusy(false);
+    }
+  };
+
+  const changeEstimate = async (nextEstimate: string | number, trackUndo = true) => {
+    if (!workspace || !issue) return;
+    const previous = issue.estimate_point ?? null;
+    await updateIssue(
+      'estimate',
+      { estimate_point: nextEstimate || null },
+      { estimate_point: nextEstimate || null },
+      nextEstimate ? `Estimate set to ${estimateLabel(nextEstimate)}.` : 'Estimate cleared.',
+    );
+    if (trackUndo) setEstimateUndo(previous);
   };
 
   const relationTarget = (rel: PlaneIssue): string | null => {
@@ -241,17 +451,31 @@ export function IssueDetailPage() {
 
   const displayProject = project;
   const descriptionHtml = stripScripts(issue.description_html || '');
+  const descriptionText = htmlToText(descriptionHtml);
+  const descriptionLong = descriptionText.length > 500;
+  const relationsTargets = projectIssues.filter((candidate) => {
+    if (!issue || candidate.id === issue.id) return false;
+    return !relationsList.some((row) => row.issue.id === candidate.id);
+  });
 
   return (
     <div className="page issue-page">
       <div className="breadcrumbs">
-        <button type="button" className="link-btn" onClick={() => navigate(displayProject ? `/app/projects/${displayProject.id}/work-items` : '/app/projects')}>
-          <ArrowLeft size={13} aria-hidden="true" /> Work items
-        </button>
-        <span aria-hidden="true">/</span>
+        {!peek ? (
+          <button type="button" className="link-btn" onClick={() => navigate(displayProject ? `/app/projects/${displayProject.id}/work-items` : '/app/projects')}>
+            <ArrowLeft size={13} aria-hidden="true" /> Back
+          </button>
+        ) : null}
         <button type="button" className="link-btn" onClick={() => navigate('/app/projects')}>{displayProject?.name ?? 'Projects'}</button>
         <span aria-hidden="true">/</span>
+        <button type="button" className="link-btn" onClick={() => navigate(displayProject ? `/app/projects/${displayProject.id}/work-items` : '/app/projects')}>Work items</button>
+        <span aria-hidden="true">/</span>
         <span className="mono" style={{ fontSize: 12 }}>{keyValue}</span>
+        {peek && onClose ? (
+          <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close work item detail" onClick={onClose}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
 
       {notice ? (
@@ -296,30 +520,71 @@ export function IssueDetailPage() {
           <section className="card">
             <div className="section-row">
               <h2 className="card-title">Description</h2>
-              <button type="button" className="link-btn" onClick={() => setEditingDescription((v) => !v)}>
+              <button type="button" className="link-btn" onClick={() => (editingDescription ? cancelDescriptionEdit() : beginDescriptionEdit())}>
                 {editingDescription ? 'Cancel' : 'Edit'}
               </button>
             </div>
+            {descriptionDraftAvailable && !editingDescription ? (
+              <div className="notice-bar" role="status" style={{ marginBottom: 10 }}>
+                <span>Saved draft found for this description.</span>
+                <span className="row" style={{ gap: 6 }}>
+                  <button type="button" className="link-btn" onClick={() => { const saved = storedDescriptionDraft(); beginDescriptionEdit(saved); setDescriptionDraftAvailable(false); }}>Restore draft</button>
+                  <button type="button" className="link-btn" onClick={clearDescriptionLocalDraft}>Discard draft</button>
+                </span>
+              </div>
+            ) : null}
             {editingDescription ? (
               <div className="stack" style={{ gap: 8 }}>
-                <textarea id="issue-description" className="field-input" rows={8} value={descriptionDraft} onChange={(e) => setDescriptionDraft(e.target.value)} placeholder="Add a description…" />
+                <div
+                  id="issue-description"
+                  ref={descriptionEditorRef}
+                  className="description-editor doc-content"
+                  contentEditable
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="Description"
+                  dangerouslySetInnerHTML={{ __html: descriptionInitialHtml }}
+                  onInput={(e) => {
+                    const html = (e.currentTarget as HTMLDivElement).innerHTML;
+                    setDescriptionHtmlDraft(html);
+                    setDescriptionDirty(true);
+                    saveDescriptionLocalDraft(html);
+                  }}
+                />
                 <div className="row">
                   <button
                     type="button"
                     className="btn-primary"
                     disabled={savingField === 'description'}
                     onClick={async () => {
-                      await updateIssue('description', { description_html: textToHtml(descriptionDraft.trim()) || '<p></p>' }, { description_html: textToHtml(descriptionDraft.trim()) || '<p></p>' }, 'Description updated.');
+                      const html = stripScripts(descriptionEditorRef.current?.innerHTML ?? descriptionHtmlDraft) || '<p></p>';
+                      const saved = await updateIssue('description', { description_html: html }, { description_html: html }, 'Description updated.');
+                      if (!saved) return;
+                      setDescriptionHtmlDraft(html);
+                      setDescriptionInitialHtml(html);
+                      setDescriptionDirty(false);
                       setEditingDescription(false);
+                      clearDescriptionLocalDraft();
                     }}
                   >
                     {savingField === 'description' ? 'Saving…' : 'Save description'}
                   </button>
-                  <button type="button" className="btn-secondary" onClick={() => { setDescriptionDraft(htmlToText(issue.description_html || '').replace(/\n\n+/g, '\n\n')); setEditingDescription(false); }}>Cancel</button>
+                  <button type="button" className="btn-secondary" onClick={cancelDescriptionEdit}>Cancel</button>
                 </div>
               </div>
-            ) : htmlToText(descriptionHtml) ? (
-              <div className="doc-content" dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
+            ) : descriptionText ? (
+              <>
+                <div className="description-clamp" data-collapsed={descriptionLong && !descriptionExpanded ? 'true' : 'false'} style={{ maxHeight: descriptionLong && !descriptionExpanded ? '80dvh' : undefined }}>
+                  <div className="doc-content" dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
+                </div>
+                {descriptionLong ? (
+                  <button type="button" className="link-btn description-toggle" aria-expanded={descriptionExpanded} onClick={() => setDescriptionExpanded((v) => !v)}>
+                    {descriptionExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                    {descriptionExpanded ? 'Show less' : 'Read more'}
+                  </button>
+                ) : null}
+              </>
             ) : (
               <p className="muted" style={{ margin: 0 }}>No description yet. Click Edit to add context and acceptance criteria.</p>
             )}
@@ -346,15 +611,39 @@ export function IssueDetailPage() {
                 })}
               </div>
             )}
+            <div className="row" style={{ gap: 8, marginTop: 10 }}>
+              <input className="field-input" aria-label="New sub-issue title" placeholder="Add a sub-issue…" value={subIssueTitle} onChange={(e) => setSubIssueTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addSubIssue(); } }} />
+              <button type="button" className="btn-secondary" disabled={subIssueBusy || !subIssueTitle.trim()} onClick={() => { void addSubIssue(); }}>
+                <Plus size={14} aria-hidden="true" /> {subIssueBusy ? 'Adding…' : 'Add sub-issue'}
+              </button>
+            </div>
           </section>
 
           <section className="card">
             <div className="section-row">
-              <h2 className="card-title"><Paperclip size={14} aria-hidden="true" /> Attachments <span className="muted">{issue.attachment_count ?? 0}</span></h2>
+              <h2 className="card-title"><Paperclip size={14} aria-hidden="true" /> Attachments <span className="muted">{attachments.length}</span></h2>
+              <label className="btn-secondary" style={{ cursor: attachmentBusy ? 'wait' : 'pointer' }}>
+                <Paperclip size={14} aria-hidden="true" /> {attachmentBusy ? 'Uploading…' : 'Attach file'}
+                <input type="file" hidden disabled={attachmentBusy} onChange={(e) => { const file = e.target.files?.[0]; void uploadAttachment(file); e.currentTarget.value = ''; }} />
+              </label>
             </div>
-            <p className="muted" style={{ margin: 0 }}>
-              {issue.attachment_count ? `${issue.attachment_count} attachment${issue.attachment_count === 1 ? '' : 's'} linked to this work item.` : 'No attachments on this work item yet.'}
-            </p>
+            {attachments.length === 0 ? (
+              <p className="muted" style={{ margin: 0 }}>No attachments on this work item yet.</p>
+            ) : (
+              <div className="stack" style={{ gap: 6 }}>
+                {attachments.map((attachment) => {
+                  const name = attachment.attributes?.name || attachment.asset || attachment.id;
+                  return (
+                    <div key={attachment.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                      <span className="row" style={{ gap: 6, minWidth: 0 }}>
+                        <Paperclip size={13} aria-hidden="true" />
+                        {attachment.asset_url ? <a href={attachment.asset_url} target="_blank" rel="noreferrer" className="link-btn">{name}</a> : <span>{name}</span>}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <section className="card">
@@ -371,7 +660,18 @@ export function IssueDetailPage() {
                   rows={3}
                   value={commentDraft}
                   aria-invalid={commentError}
-                  onChange={(e) => { setCommentDraft(e.target.value); setCommentError(false); }}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setCommentDraft(value);
+                    setCommentError(false);
+                    if (!issue) return;
+                    try {
+                      if (value.trim()) localStorage.setItem(`plane:comment-draft:${issue.id}`, value);
+                      else localStorage.removeItem(`plane:comment-draft:${issue.id}`);
+                    } catch {
+                      /* storage unavailable */
+                    }
+                  }}
                   placeholder="Leave a comment or update the team…"
                 />
                 {commentError ? <span className="field-error">Write a comment before posting.</span> : null}
@@ -492,15 +792,45 @@ export function IssueDetailPage() {
                 }}
               />
             </div>
-            <div className="prop-row">
+            <div className="prop-row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <span className="prop-label"><Clock size={14} aria-hidden="true" /><span>Estimate</span></span>
-              <span className="mono" style={{ fontSize: 12 }}>{issue.estimate_point ? String(issue.estimate_point) : 'Not estimated'}</span>
+              <span className="row" style={{ gap: 6 }}>
+                {estimateUndo !== undefined ? (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      const restore = estimateUndo;
+                      setEstimateUndo(undefined);
+                      void changeEstimate(restore ?? '', false);
+                    }}
+                  >
+                    Undo
+                  </button>
+                ) : null}
+                <select
+                  className="prop-select"
+                  aria-label="Estimate points"
+                  value={issue.estimate_point ?? ''}
+                  disabled={savingField === 'estimate' || estimatePoints.length === 0}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    if (!next && issue.estimate_point !== null && issue.estimate_point !== undefined && issue.estimate_point !== '') {
+                      if (!window.confirm('Clear estimate points from this work item?')) return;
+                    }
+                    void changeEstimate(next);
+                  }}
+                >
+                  <option value="">Not estimated</option>
+                  {estimatePoints.map((point) => <option key={point.id} value={point.id}>{point.value} pts</option>)}
+                </select>
+              </span>
             </div>
             <div className="prop-row">
               <span className="prop-label"><Tag size={14} aria-hidden="true" /><span>Labels</span></span>
               <span className="row" style={{ gap: 4 }}>
                 {(issue.label_ids ?? []).length ? (
-                  (issue.label_ids ?? []).map((labelId) => <span key={labelId} className="label-chip">{labelId.slice(0, 8)}</span>)
+                  (issue.label_ids ?? []).map((labelId) => <span key={labelId} className="label-chip">{labelMap.get(labelId) ?? 'Unavailable label'}</span>)
                 ) : (
                   <span className="muted">None</span>
                 )}
@@ -517,32 +847,63 @@ export function IssueDetailPage() {
           </section>
 
           <section className="card">
-            <h2 className="card-title" style={{ marginBottom: 10 }}><Link2 size={14} aria-hidden="true" /> Relations</h2>
+            <div className="section-row">
+              <h2 className="card-title"><Link2 size={14} aria-hidden="true" /> Relations</h2>
+              <button type="button" className="link-btn" onClick={() => setRelationOpen((v) => !v)}>
+                <Plus size={13} aria-hidden="true" /> Add relation
+              </button>
+            </div>
             {relationsList.length === 0 ? (
               <p className="muted" style={{ margin: 0 }}>No linked work items yet.</p>
             ) : (
               <div className="stack" style={{ gap: 8 }}>
-                {relationsList.map(({ type, issue: rel }) => {
+                {relationsList.map(({ typeKey, type, issue: rel }) => {
                   const target = relationTarget(rel);
                   return (
-                    <button
-                      key={`${type}-${rel.id}`}
-                      type="button"
-                      className="relation-row"
-                      onClick={() => target && navigate(target)}
-                      disabled={!target}
-                    >
-                      <span className="relation-type">
-                        {type === 'blocks' ? <ArrowRight size={12} aria-hidden="true" /> : type === 'blocked by' ? <ArrowLeft size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
-                        {type}
-                      </span>
-                      <span className="mono muted" style={{ fontSize: 11 }}>{issueKey(projects.find((p) => p.id === rel.project_id), rel)}</span>
-                      <span className="relation-title">{rel.name}</span>
-                    </button>
+                    <div key={`${typeKey}-${rel.id}`} className="row" style={{ gap: 6 }}>
+                      <button
+                        type="button"
+                        className="relation-row"
+                        style={{ flex: 1, minWidth: 0 }}
+                        onClick={() => target && navigate(target)}
+                        disabled={!target}
+                      >
+                        <span className="relation-type">
+                          {type === 'blocks' ? <ArrowRight size={12} aria-hidden="true" /> : type === 'blocked by' ? <ArrowLeft size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
+                          {type}
+                        </span>
+                        <span className="mono muted" style={{ fontSize: 11 }}>{issueKey(projects.find((p) => p.id === rel.project_id), rel)}</span>
+                        <span className="relation-title">{rel.name}</span>
+                      </button>
+                      <button type="button" className="icon-btn" aria-label={`Remove relation to ${rel.name}`} disabled={relationBusy} onClick={() => { void removeRelation(typeKey, rel.id); }}>
+                        <Trash2 size={13} aria-hidden="true" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
             )}
+            {relationOpen ? (
+              <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+                <select className="state-select" aria-label="Relation type" value={relationType} onChange={(e) => setRelationType(e.target.value)}>
+                  <option value="blocking">blocks</option>
+                  <option value="blocked_by">blocked by</option>
+                  <option value="relates_to">relates to</option>
+                  <option value="duplicate">duplicates</option>
+                  <option value="duplicated_by">duplicated by</option>
+                </select>
+                <select className="state-select" aria-label="Related work item" value={relationTargetId} onChange={(e) => setRelationTargetId(e.target.value)}>
+                  <option value="">Select work item…</option>
+                  {relationsTargets.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>{displayProject?.identifier}-{candidate.sequence_id} {candidate.name}</option>
+                  ))}
+                </select>
+                <div className="row" style={{ gap: 6 }}>
+                  <button type="button" className="btn-primary" disabled={relationBusy || !relationTargetId} onClick={() => { void addRelation(); }}>{relationBusy ? 'Adding…' : 'Add relation'}</button>
+                  <button type="button" className="btn-secondary" onClick={() => setRelationOpen(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : null}
           </section>
         </aside>
       </div>

@@ -262,3 +262,55 @@ export interface PlaneInstanceConfig {
   enable_signup?: boolean;
   is_smtp_configured?: boolean;
 }
+
+export interface PlaneEstimatePoint {
+  id: string;
+  key?: number;
+  value: string;
+  description?: string | null;
+  estimate?: string;
+  project_id?: string;
+  workspace_id?: string;
+}
+
+export interface PlaneEstimate {
+  id: string;
+  name?: string;
+  description?: string;
+  points?: PlaneEstimatePoint[];
+  project_id?: string;
+  workspace_id?: string;
+}
+
+export interface PlaneIssueAttachment {
+  id: string;
+  asset: string;
+  attributes?: { name?: string; type?: string; size?: number };
+  asset_url?: string;
+  issue_id?: string;
+  project_id?: string;
+}
+
+export interface PlaneView {
+  id: string;
+  name: string;
+  description?: string;
+  filters?: Record<string, unknown>;
+  display_filters?: Record<string, unknown>;
+  display_properties?: Record<string, unknown>;
+  view_type?: string;
+  project_id?: string;
+  workspace_id?: string;
+  is_favorite?: boolean;
+}
+
+export interface PlaneStatusHistoryEntry {
+  id: string;
+  issue_id: string;
+  project_id: string;
+  from_state_id: string | null;
+  to_state_id: string;
+  source: 'create' | 'individual' | 'bulk' | 'move' | string;
+  actor_id: string | null;
+  transitioned_at: string;
+}

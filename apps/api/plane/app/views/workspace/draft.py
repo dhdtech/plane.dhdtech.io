@@ -6,6 +6,7 @@
 import json
 
 # Django imports
+from django.db import transaction
 from django.utils import timezone
 from django.core import serializers
 from django.core.serializers.json import DjangoJSONEncoder
@@ -40,6 +41,7 @@ from plane.db.models import (
 from .. import BaseViewSet
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_status_history import get_create_transition_key, record_status_transition
 from plane.utils.host import base_host
 
 
@@ -222,7 +224,17 @@ class WorkspaceDraftIssueViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            serializer.save()
+            with transaction.atomic():
+                created_issue = serializer.save()
+                record_status_transition(
+                    issue=created_issue,
+                    from_state_id=None,
+                    to_state_id=created_issue.state_id,
+                    actor=request.user,
+                    source="create",
+                    transitioned_at=created_issue.created_at,
+                    idempotency_key=get_create_transition_key(created_issue, request),
+                )
 
             issue_activity.delay(
                 type="issue.activity.created",

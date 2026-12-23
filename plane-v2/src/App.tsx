@@ -3,6 +3,7 @@ import { AppContext, type PreviewState } from './app/context';
 import { legacyAuthPathFor, navigate, useHashPath } from './app/router';
 import { PlaneWorkspaceProvider, usePlane } from './app/workspace';
 import { parseProjectRoute } from './app/util';
+import { mapLegacyAnalyticsAddress } from './app/reporting';
 import { AppShell } from './components/AppShell';
 import { AdminPage } from './pages/AdminPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
@@ -18,6 +19,7 @@ import { OnboardingPage } from './pages/OnboardingPage';
 import { PagesPage } from './pages/PagesPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProjectsPage } from './pages/ProjectsPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SpacePage } from './pages/SpacePage';
 import { StickiesPage } from './pages/StickiesPage';
@@ -81,7 +83,8 @@ function pageFor(path: string) {
   if (path === '/app/modules') return <ModulesPage />;
   if (path === '/app/pages') return <PagesPage />;
   if (path === '/app/stickies') return <StickiesPage />;
-  if (path === '/app/analytics') return <AnalyticsPage />;
+  if (path.startsWith('/app/reports')) return <ReportsPage />;
+  if (path === '/app/analytics' || path.startsWith('/app/analytics/')) return <ReportsPage />;
   if (path === '/app/inbox') return <InboxPage />;
   if (path === '/app/notifications') return <NotificationsPage />;
   if (path === '/app/settings/workspace') return <SettingsPage />;
@@ -95,8 +98,10 @@ function AppSplash() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface-default)' }}>
       <div className="stack" style={{ alignItems: 'center', gap: 14 }}>
-        <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" style={{ height: 32 }} />
-        <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" style={{ height: 32 }} />
+        <div className="plane-lockup" style={{ padding: 0, minHeight: 0 }}>
+          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" style={{ height: 32 }} />
+          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" style={{ height: 32 }} />
+        </div>
         <span className="muted" role="status">Loading your workspace…</span>
       </div>
     </div>
@@ -115,6 +120,11 @@ function AuthenticatedApp() {
       window.location.hash = '#/app/home';
     }
   }, []);
+
+  useEffect(() => {
+    const mapping = mapLegacyAnalyticsAddress(path);
+    if (mapping && mapping.targetPath !== path) navigate(mapping.targetPath);
+  }, [path]);
 
   useEffect(() => {
     if (sessionLoading) return;

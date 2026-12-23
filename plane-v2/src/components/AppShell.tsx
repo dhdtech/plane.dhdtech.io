@@ -15,6 +15,7 @@ import {
   ListTodo,
   Menu,
   Moon,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -26,10 +27,10 @@ import {
   X,
 } from 'lucide-react';
 import { CommandPaletteScreen } from '@ds/command-palette-screen/CommandPaletteScreen';
-import { useApp, type PreviewState } from '../app/context';
+import { useApp } from '../app/context';
 import { parseProjectRoute, userInitials, userName } from '../app/util';
 import { usePlane } from '../app/workspace';
-import { ChevronSelect, Dropdown, LogoLockup } from './ui';
+import { Dropdown, LogoLockup } from './ui';
 
 interface NavItem {
   href: string;
@@ -48,7 +49,10 @@ const TITLES: Array<[string, string]> = [
   ['/app/modules', 'Modules'],
   ['/app/pages', 'Pages'],
   ['/app/stickies', 'Stickies'],
-  ['/app/analytics', 'Analytics'],
+  ['/app/reports/developed', 'Developed report'],
+  ['/app/reports/velocity', 'Velocity report'],
+  ['/app/reports/distribution', 'Distribution report'],
+  ['/app/reports', 'Reports'],
   ['/app/settings/workspace', 'Workspace settings'],
   ['/app/settings/project', 'Project settings'],
   ['/app/profile', 'Profile'],
@@ -71,9 +75,10 @@ function readTheme(): 'light' | 'dark' {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { path, navigate, previewState, setPreviewState, requestCreate, paletteOpen, setPaletteOpen } = useApp();
+  const { path, navigate, requestCreate, paletteOpen, setPaletteOpen } = useApp();
   const { workspace, workspaces, projects, user, signOut, switchWorkspace } = usePlane();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(readTheme);
   const [paletteQuery, setPaletteQuery] = useState('');
 
@@ -84,6 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setSidebarOpen(false);
+    setMoreOpen(false);
   }, [path]);
 
   useEffect(() => {
@@ -133,7 +139,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     { href: '/app/modules', label: 'Modules', icon: <Boxes size={16} aria-hidden="true" /> },
     { href: '/app/pages', label: 'Pages', icon: <FileText size={16} aria-hidden="true" /> },
     { href: '/app/stickies', label: 'Stickies', icon: <StickyNote size={16} aria-hidden="true" /> },
-    { href: '/app/analytics', label: 'Analytics', icon: <BarChart3 size={16} aria-hidden="true" /> },
+  ];
+
+  const reportsNav: NavItem[] = [
+    { href: '/app/reports/developed', label: 'Developed', icon: <BarChart3 size={16} aria-hidden="true" /> },
+    { href: '/app/reports/velocity', label: 'Velocity', icon: <RefreshCw size={16} aria-hidden="true" /> },
+    { href: '/app/reports/distribution', label: 'Distribution', icon: <LayoutGrid size={16} aria-hidden="true" /> },
   ];
 
   const manageNav: NavItem[] = [
@@ -179,7 +190,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     { id: '/app/modules', label: 'Go to Modules', group: 'Navigate' },
     { id: '/app/pages', label: 'Go to Pages', group: 'Navigate', keywords: ['docs', 'wiki'] },
     { id: '/app/stickies', label: 'Go to Stickies', group: 'Navigate', keywords: ['notes'] },
-    { id: '/app/analytics', label: 'Go to Analytics', group: 'Navigate', keywords: ['charts', 'reports'] },
+    { id: '/app/reports/developed', label: 'Go to Developed report', group: 'Reports', keywords: ['reports', 'developed'] },
+    { id: '/app/reports/velocity', label: 'Go to Velocity report', group: 'Reports', keywords: ['reports', 'velocity'] },
+    { id: '/app/reports/distribution', label: 'Go to Distribution report', group: 'Reports', keywords: ['reports', 'distribution'] },
     { id: '/app/settings/workspace', label: 'Open workspace settings', group: 'Workspace', keywords: ['members', 'webhooks'] },
     { id: '/app/settings/project', label: 'Open project settings', group: 'Workspace', keywords: ['labels', 'states'] },
     { id: '/app/profile', label: 'Open profile', group: 'Account' },
@@ -287,11 +300,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="nav-section">
             <span className="nav-label">Project · {currentProject.name}</span>
             {navList([
-              { href: workItemsHref, label: 'Issues', icon: <ListTodo size={16} aria-hidden="true" /> },
+              { href: workItemsHref, label: 'Work items', icon: <ListTodo size={16} aria-hidden="true" /> },
               { href: '/app/settings/project', label: 'Project settings', icon: <Settings size={16} aria-hidden="true" /> },
             ])}
           </div>
         ) : null}
+
+        <div className="nav-section nav-reports">
+          <span className="nav-label">Reports</span>
+          <div className="nav-nested">{navList(reportsNav)}</div>
+        </div>
 
         <div className="nav-section">
           <span className="nav-label">Manage</span>
@@ -345,6 +363,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="topbar-context">
             <span>{workspaceName}</span>
+            {currentProject && (route.isWorkItems || route.isIssue) ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <span>{currentProject.name}</span>
+                <span aria-hidden="true">/</span>
+                {route.isIssue ? <span>Work items</span> : null}
+              </>
+            ) : null}
             <span aria-hidden="true">/</span>
             <strong>{routeTitle(path)}</strong>
           </div>
@@ -356,17 +382,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             </kbd>
           </button>
           <div className="topbar-actions">
-            <ChevronSelect
-              label="Preview state"
-              value={previewState}
-              onChange={(v) => setPreviewState(v as PreviewState)}
-              options={[
-                { value: 'ready', label: 'State: Ready' },
-                { value: 'loading', label: 'State: Loading' },
-                { value: 'empty', label: 'State: Empty' },
-                { value: 'error', label: 'State: Error' },
-              ]}
-            />
             <button type="button" className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}>
               {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
             </button>
@@ -385,6 +400,58 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <main className="app-content">{children}</main>
       </div>
+
+      <button
+        type="button"
+        className="mobile-fab"
+        aria-label="New work item"
+        onClick={() => {
+          navigate(workItemsHref);
+          requestCreate();
+        }}
+      >
+        <Plus size={20} aria-hidden="true" />
+      </button>
+
+      <nav className="bottom-nav" aria-label="Mobile navigation">
+        <button type="button" className="bottom-nav-item" data-active={path === '/app/home' ? 'true' : undefined} onClick={() => go('/app/home')}>
+          <Home size={18} aria-hidden="true" /><span>Home</span>
+        </button>
+        <button type="button" className="bottom-nav-item" data-active={route.isWorkItems || route.isIssue ? 'true' : undefined} onClick={() => go(workItemsHref)}>
+          <ListTodo size={18} aria-hidden="true" /><span>Work items</span>
+        </button>
+        <button type="button" className="bottom-nav-item" data-active={path === '/app/projects' ? 'true' : undefined} onClick={() => go('/app/projects')}>
+          <FolderKanban size={18} aria-hidden="true" /><span>Projects</span>
+        </button>
+        <button type="button" className="bottom-nav-item" data-active={path === '/app/inbox' ? 'true' : undefined} onClick={() => go('/app/inbox')}>
+          <Inbox size={18} aria-hidden="true" /><span>Inbox</span>
+        </button>
+        <button type="button" className="bottom-nav-item" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>
+          <MoreHorizontal size={18} aria-hidden="true" /><span>More</span>
+        </button>
+      </nav>
+
+      {moreOpen ? (
+        <div className="more-sheet-wrap">
+          <div className="more-sheet-scrim" onClick={() => setMoreOpen(false)} aria-hidden="true" />
+          <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More destinations">
+            <div className="section-row">
+              <h2 className="card-title">More</h2>
+              <button type="button" className="icon-btn" aria-label="Close More" onClick={() => setMoreOpen(false)}><X size={16} aria-hidden="true" /></button>
+            </div>
+            <button type="button" className="more-sheet-item" onClick={() => go('/app/settings/workspace')}><Settings size={16} aria-hidden="true" /> Workspace settings</button>
+            <button type="button" className="more-sheet-item" onClick={() => go('/app/settings/project')}><Settings size={16} aria-hidden="true" /> Project settings</button>
+            <button type="button" className="more-sheet-item" onClick={() => go('/app/reports/developed')}><BarChart3 size={16} aria-hidden="true" /> Reports</button>
+            <div className="more-sheet-nested">
+              <button type="button" className="more-sheet-item" onClick={() => go('/app/reports/developed')}>Developed</button>
+              <button type="button" className="more-sheet-item" onClick={() => go('/app/reports/velocity')}>Velocity</button>
+              <button type="button" className="more-sheet-item" onClick={() => go('/app/reports/distribution')}>Distribution</button>
+            </div>
+            <button type="button" className="more-sheet-item" onClick={() => go('/app/profile')}><User size={16} aria-hidden="true" /> Profile</button>
+            <button type="button" className="more-sheet-item" onClick={() => { toggleTheme(); }}>{theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />} Toggle theme</button>
+          </div>
+        </div>
+      ) : null}
 
       {paletteOpen ? (
         <div className="cmdk-wrap">

@@ -150,10 +150,15 @@ export const STATUS_TONE: Record<string, Tone> = {
   draft: 'neutral',
 };
 
-export function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status, color }: { status: string; color?: string }) {
   const key = status.toLowerCase();
   const tone = STATUS_TONE[key] ?? 'neutral';
-  return <Badge tone={tone} variant="subtle" size="sm" label={status} />;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+      {color ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: color, display: 'inline-block' }} /> : null}
+      <Badge tone={tone} variant="subtle" size="sm" label={status} />
+    </span>
+  );
 }
 
 export const PRIORITY_TONE: Record<string, Tone> = {

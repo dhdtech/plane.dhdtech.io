@@ -85,6 +85,8 @@ from .issue import (
     IssueListDetailSerializer,
 )
 
+from .issue_status_transition import IssueStatusTransitionSerializer
+
 from .module import (
     ModuleDetailSerializer,
     ModuleWriteSerializer,
