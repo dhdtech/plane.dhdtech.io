@@ -1,10 +1,11 @@
 import { createContext, useContext } from 'react';
+import type { NavigateOptions } from './router';
 
 export type PreviewState = 'ready' | 'loading' | 'empty' | 'error';
 
 export interface AppContextValue {
   path: string;
-  navigate: (path: string) => void;
+  navigate: (path: string, options?: NavigateOptions) => void;
   previewState: PreviewState;
   setPreviewState: (state: PreviewState) => void;
   createSignal: number;
