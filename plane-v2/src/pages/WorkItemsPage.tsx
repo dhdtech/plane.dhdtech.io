@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   ChevronRight,
@@ -17,7 +17,7 @@ import type { BoardCard, BoardColumn } from '@ds/core/kanban-board/core';
 import { CalendarLayout } from '@ds/calendar-layout/CalendarLayout';
 import { GanttChart } from '@ds/gantt-chart/GanttChart';
 import { useApp } from '../app/context';
-import { formatRelative, isOverdue, issueKey, parseProjectRoute, priorityLabel } from '../app/util';
+import { formatRelative, groupBySameStateParent, isOverdue, issueKey, parseProjectRoute, priorityLabel } from '../app/util';
 import { usePlane } from '../app/workspace';
 import { createIssue, getProjectBundle, invalidateProjectCache, patchIssue, textToHtml } from '../api/data';
 import type { PlaneCycle, PlaneIssue, PlaneModule, PlanePage, PlaneProjectMember, PlaneState } from '../api/types';
@@ -70,6 +70,7 @@ export function WorkItemsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [savingMessage, setSavingMessage] = useState<string | null>(null);
   const [selectedRow, setSelectedRow] = useState<string | null>(null);
+  const [expandedParents, setExpandedParents] = useState<Set<string>>(() => new Set());
   const [calendarView, setCalendarView] = useState<'month' | 'week'>('month');
   const [calendarDate, setCalendarDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [ganttZoom, setGanttZoom] = useState<'day' | 'week' | 'month'>('week');
@@ -138,10 +139,20 @@ export function WorkItemsPage() {
       }),
     [issues, query, priorityFilter, statusFilter, assigneeFilter, project],
   );
+  const boardGroups = useMemo(() => groupBySameStateParent(filtered), [filtered]);
 
   const openIssue = (issue: PlaneIssue) => {
     if (!project) return;
     navigate(`/app/projects/${project.id}/issues/${issueKey(project, issue)}`);
+  };
+
+  const toggleParent = (issueId: string) => {
+    setExpandedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(issueId)) next.delete(issueId);
+      else next.add(issueId);
+      return next;
+    });
   };
 
   const moveCard = async (moved: { cardId: string; fromColumnId: string; toColumnId: string }) => {
@@ -289,7 +300,7 @@ export function WorkItemsPage() {
     count: filtered.filter((i) => i.state_id === state.id).length,
   }));
 
-  const cards: BoardCard[] = filtered.map((issue) => {
+  const cards: BoardCard[] = boardGroups.visible.map((issue) => {
     const assigneeId = (issue.assignee_ids ?? [])[0];
     const member = assigneeId ? membersById[assigneeId] : undefined;
     const name = member ? (member.member.display_name || `${member.member.first_name ?? ''} ${member.member.last_name ?? ''}`.trim() || member.member.email) : null;
@@ -304,6 +315,14 @@ export function WorkItemsPage() {
       blocked: false,
     };
   });
+  const boardSubIssues = boardGroups.visible.flatMap((parent) =>
+    (boardGroups.childrenByParent.get(parent.id) ?? []).map((child) => ({
+      id: child.id,
+      parentId: parent.id,
+      label: `${project.identifier}-${child.sequence_id} ${child.name}`,
+      done: stateMap.get(child.state_id)?.group === 'completed',
+    })),
+  );
 
   const calendarIssues = filtered
     .map((issue) => {
@@ -422,6 +441,7 @@ export function WorkItemsPage() {
               id={`project-board-${project.id}`}
               columns={columns}
               cards={cards}
+              subIssues={boardSubIssues}
               quickAdd
               onMove={(moved) => { void moveCard(moved); }}
               onCardOpen={(card) => {
@@ -437,29 +457,58 @@ export function WorkItemsPage() {
       {view === 'list' ? (
         <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
           {states.map((state) => {
-            const group = filtered.filter((i) => i.state_id === state.id);
+            const group = boardGroups.visible.filter((i) => i.state_id === state.id);
+            const groupCount = filtered.filter((i) => i.state_id === state.id).length;
             return (
               <div key={state.id} className="list-group">
                 <div className="list-group-head">
                   <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 99, background: state.color || 'var(--color-brand-500)', display: 'inline-block' }} />
                   <strong>{state.name}</strong>
-                  <span className="muted">{group.length}</span>
+                  <span className="muted">{groupCount}</span>
                 </div>
                 {group.length === 0 ? (
                   <div className="muted" style={{ padding: '10px 16px' }}>No work items in this state.</div>
                 ) : (
                   group.map((issue) => {
-                    const assignee = (issue.assignee_ids ?? [])[0] ? membersById[(issue.assignee_ids ?? [])[0]] : undefined;
-                    const name = assignee ? (assignee.member.display_name || `${assignee.member.first_name ?? ''} ${assignee.member.last_name ?? ''}`.trim() || assignee.member.email || '') : '';
+                    const children = boardGroups.childrenByParent.get(issue.id) ?? [];
+                    const expanded = expandedParents.has(issue.id);
+                    const row = (item: PlaneIssue, className: string, onOpen: () => void) => {
+                      const itemAssignee = (item.assignee_ids ?? [])[0] ? membersById[(item.assignee_ids ?? [])[0]] : undefined;
+                      const itemName = itemAssignee ? (itemAssignee.member.display_name || `${itemAssignee.member.first_name ?? ''} ${itemAssignee.member.last_name ?? ''}`.trim() || itemAssignee.member.email || '') : '';
+                      return (
+                        <button type="button" className={className} onClick={onOpen}>
+                          <span className="mono muted" style={{ width: 78, flex: 'none', fontSize: 11 }}>{project.identifier}-{item.sequence_id}</span>
+                          <span className="row-title" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
+                          <PriorityBadge priority={priorityLabel(item.priority)} />
+                          <span className="muted" style={{ width: 74, flex: 'none', fontSize: 11 }}>{item.target_date ? item.target_date.slice(5) : '—'}</span>
+                          {itemName ? <AvatarChip name={itemName} /> : null}
+                        </button>
+                      );
+                    };
                     return (
-                      <button key={issue.id} type="button" className="wi-row" onClick={() => openIssue(issue)}>
-                        <ChevronRight size={14} aria-hidden="true" className="wi-chevron" />
-                        <span className="mono muted" style={{ width: 78, flex: 'none', fontSize: 11 }}>{project.identifier}-{issue.sequence_id}</span>
-                        <span className="row-title" style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{issue.name}</span>
-                        <PriorityBadge priority={priorityLabel(issue.priority)} />
-                        <span className="muted" style={{ width: 74, flex: 'none', fontSize: 11 }}>{issue.target_date ? issue.target_date.slice(5) : '—'}</span>
-                        {name ? <AvatarChip name={name} /> : null}
-                      </button>
+                      <div key={issue.id}>
+                        <div className="wi-row-wrap">
+                          {children.length ? (
+                            <button
+                              type="button"
+                              className="wi-expand-btn"
+                              aria-expanded={expanded}
+                              aria-label={`${expanded ? 'Collapse' : 'Expand'} sub-issues for ${issue.name}`}
+                              onClick={() => toggleParent(issue.id)}
+                            >
+                              <ChevronRight size={14} aria-hidden="true" className={`wi-chevron ${expanded ? 'wi-chevron-open' : ''}`} />
+                            </button>
+                          ) : (
+                            <span className="wi-chevron-spacer" aria-hidden="true" />
+                          )}
+                          {row(issue, 'wi-row wi-row-main', () => openIssue(issue))}
+                        </div>
+                        {expanded
+                          ? children.map((child) => (
+                              <Fragment key={child.id}>{row(child, 'wi-row wi-row-child', () => openIssue(child))}</Fragment>
+                            ))
+                          : null}
+                      </div>
                     );
                   })
                 )}

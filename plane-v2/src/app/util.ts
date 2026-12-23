@@ -90,6 +90,44 @@ export function statusLabel(state: PlaneState | undefined): string {
   return state?.name ?? 'Backlog';
 }
 
+export interface SameStateParentGroups {
+  visible: PlaneIssue[];
+  childrenByParent: Map<string, PlaneIssue[]>;
+}
+
+/**
+ * Group child work items under their top-most visible ancestor when both share a status.
+ * Children whose parent is filtered out or in another status stay standalone.
+ */
+export function groupBySameStateParent(issues: readonly PlaneIssue[]): SameStateParentGroups {
+  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+  const hidden = new Set<string>();
+  const childrenByParent = new Map<string, PlaneIssue[]>();
+
+  for (const issue of issues) {
+    let ancestor = issue;
+    let parentId = issue.parent_id;
+    const seen = new Set<string>([issue.id]);
+    while (parentId && !seen.has(parentId)) {
+      const parent = byId.get(parentId);
+      if (!parent || parent.state_id !== issue.state_id) break;
+      seen.add(parentId);
+      ancestor = parent;
+      parentId = parent.parent_id;
+    }
+    if (ancestor.id === issue.id) continue;
+    hidden.add(issue.id);
+    const siblings = childrenByParent.get(ancestor.id);
+    if (siblings) siblings.push(issue);
+    else childrenByParent.set(ancestor.id, [issue]);
+  }
+
+  return {
+    visible: issues.filter((issue) => !hidden.has(issue.id)),
+    childrenByParent,
+  };
+}
+
 export function isOverdue(issue: PlaneIssue): boolean {
   if (!issue.target_date) return false;
   if (issue.state__group === 'completed' || issue.state__group === 'cancelled') return false;
