@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AppContext, type PreviewState } from './app/context';
-import { navigate, useHashPath } from './app/router';
+import { legacyAuthPathFor, navigate, useHashPath } from './app/router';
 import { PlaneWorkspaceProvider, usePlane } from './app/workspace';
 import { parseProjectRoute } from './app/util';
 import { AppShell } from './components/AppShell';
@@ -56,7 +56,7 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
 }
 
-const AUTH_ROUTES = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/onboarding'];
+const AUTH_ROUTES = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/accounts/forgot-password', '/accounts/reset-password', '/accounts/set-password', '/onboarding'];
 
 function isAuthRoute(path: string): boolean {
   return AUTH_ROUTES.includes(path);
@@ -111,7 +111,9 @@ function AuthenticatedApp() {
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
-    if (!window.location.hash) window.location.hash = '#/app/home';
+    if (!window.location.hash && !legacyAuthPathFor(window.location.pathname)) {
+      window.location.hash = '#/app/home';
+    }
   }, []);
 
   useEffect(() => {
