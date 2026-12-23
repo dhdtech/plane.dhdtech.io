@@ -5,7 +5,7 @@
 from django.db import transaction
 from django.utils import timezone
 
-from plane.db.models import Issue, State, StateGroup
+from plane.db.models import Issue, IssueStatusTransition, State, StateGroup
 
 
 def sync_children_state(issue, previous_state_id, user=None) -> int:
@@ -25,15 +25,35 @@ def sync_children_state(issue, previous_state_id, user=None) -> int:
     now = timezone.now()
     completed_at = now if target_state.group == StateGroup.COMPLETED.value else None
     updated_by_id = user.id if user is not None and getattr(user, "is_authenticated", False) else None
+    children = Issue.issue_objects.filter(
+        parent_id=issue.id,
+        workspace_id=issue.workspace_id,
+        project_id=issue.project_id,
+    )
+    changed_children = list(children.exclude(state_id=issue.state_id).values_list("pk", "state_id"))
 
     with transaction.atomic():
-        return Issue.issue_objects.filter(
-            parent_id=issue.id,
-            workspace_id=issue.workspace_id,
-            project_id=issue.project_id,
-        ).update(
+        updated = children.update(
             state_id=issue.state_id,
             completed_at=completed_at,
             updated_by_id=updated_by_id,
             updated_at=now,
         )
+        if changed_children:
+            IssueStatusTransition.objects.bulk_create(
+                [
+                    IssueStatusTransition(
+                        workspace_id=issue.workspace_id,
+                        project_id=issue.project_id,
+                        issue_id=child_id,
+                        actor_id=updated_by_id,
+                        from_state_id=previous_child_state_id,
+                        to_state_id=issue.state_id,
+                        source="bulk",
+                        transitioned_at=now,
+                    )
+                    for child_id, previous_child_state_id in changed_children
+                ],
+                batch_size=500,
+            )
+        return updated

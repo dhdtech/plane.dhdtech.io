@@ -147,10 +147,52 @@ export function parseProjectRoute(path: string): { projectId: string | null; iss
   return { projectId: null, issueKeyValue: null, isWorkItems: false, isIssue: false };
 }
 
+const SAFE_HTML_TAGS = new Set([
+  'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'strike', 'del', 'ins', 'mark', 'small', 'sub', 'sup',
+  'ul', 'ol', 'li', 'a', 'code', 'pre', 'blockquote', 'hr', 'span', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'img', 'figure', 'figcaption',
+]);
+const SAFE_HTML_ATTRS = new Set(['href', 'src', 'alt', 'title', 'target', 'rel', 'colspan', 'rowspan']);
+
 export function stripScripts(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son\w+="[^"]*"/gi, '')
-    .replace(/\son\w+='[^']*'/gi, '');
+  if (!html) return '';
+  if (typeof DOMParser === 'undefined') {
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+      .replace(/\son\w+="[^"]*"/gi, '')
+      .replace(/\son\w+='[^']*'/gi, '');
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc
+    .querySelectorAll('script,iframe,object,embed,style,link,meta,base,form,input,button,textarea,select,svg,math,template')
+    .forEach((node) => node.remove());
+  doc.body.querySelectorAll('*').forEach((element) => {
+    const tag = element.tagName.toLowerCase();
+    if (!SAFE_HTML_TAGS.has(tag)) {
+      element.replaceWith(...Array.from(element.childNodes));
+      return;
+    }
+    for (const attr of Array.from(element.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (!SAFE_HTML_ATTRS.has(name)) {
+        element.removeAttribute(attr.name);
+        continue;
+      }
+      if (name === 'href' || name === 'src') {
+        const value = attr.value.trim().toLowerCase().replace(/[\u0000-\u0020]+/g, '');
+        if (value.startsWith('javascript:') || value.startsWith('vbscript:') || value.startsWith('data:text/html')) {
+          element.removeAttribute(attr.name);
+        }
+      }
+    }
+    if (tag === 'a') {
+      element.setAttribute('rel', 'noopener noreferrer');
+      if (element.getAttribute('target') === '_blank') element.setAttribute('rel', 'noopener noreferrer');
+    }
+    if (tag === 'img') {
+      element.removeAttribute('target');
+    }
+  });
+  return doc.body.innerHTML;
 }

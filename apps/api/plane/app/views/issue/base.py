@@ -10,6 +10,7 @@ import json
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
 from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
 from django.db.models import (
     Count,
     Exists,
@@ -62,6 +63,11 @@ from plane.db.models import (
     UserRecentVisit,
 )
 from plane.utils.issue_state_sync import sync_children_state
+from plane.utils.issue_status_history import (
+    get_create_transition_key,
+    get_request_idempotency_key,
+    record_status_transition,
+)
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -225,8 +231,18 @@ class IssueViewSet(BaseViewSet):
 
     def perform_update(self, serializer):
         previous_state_id = serializer.instance.state_id
-        instance = serializer.save()
-        sync_children_state(instance, previous_state_id, self.request.user)
+        with transaction.atomic():
+            instance = serializer.save()
+            if previous_state_id != instance.state_id and instance.state_id is not None:
+                record_status_transition(
+                    issue=instance,
+                    from_state_id=previous_state_id,
+                    to_state_id=instance.state_id,
+                    actor=self.request.user,
+                    source="individual",
+                    idempotency_key=get_request_idempotency_key(self.request),
+                )
+            sync_children_state(instance, previous_state_id, self.request.user)
 
     def get_queryset(self):
         issues = Issue.issue_objects.filter(
@@ -444,7 +460,17 @@ class IssueViewSet(BaseViewSet):
         )
 
         if serializer.is_valid():
-            serializer.save()
+            with transaction.atomic():
+                created_issue = serializer.save()
+                record_status_transition(
+                    issue=created_issue,
+                    from_state_id=None,
+                    to_state_id=created_issue.state_id,
+                    actor=request.user,
+                    source="create",
+                    transitioned_at=created_issue.created_at,
+                    idempotency_key=get_create_transition_key(created_issue, request),
+                )
 
             # Track the issue
             issue_activity.delay(
@@ -719,8 +745,18 @@ class IssueViewSet(BaseViewSet):
             context={"project_id": project_id, "workspace_id": issue.workspace_id},
         )
         if serializer.is_valid():
-            serializer.save()
-            sync_children_state(issue, previous_state_id, request.user)
+            with transaction.atomic():
+                serializer.save()
+                if previous_state_id != issue.state_id and issue.state_id is not None:
+                    record_status_transition(
+                        issue=issue,
+                        from_state_id=previous_state_id,
+                        to_state_id=issue.state_id,
+                        actor=request.user,
+                        source="individual",
+                        idempotency_key=get_request_idempotency_key(request),
+                    )
+                sync_children_state(issue, previous_state_id, request.user)
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update
             # Log all the updates

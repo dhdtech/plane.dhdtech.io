@@ -6,6 +6,7 @@
 import json
 
 # Django import
+from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q, Count, OuterRef, Func, F, Prefetch, Subquery
 from django.core.serializers.json import DjangoJSONEncoder
@@ -44,6 +45,11 @@ from plane.app.serializers import (
     IssueDescriptionVersionDetailSerializer,
 )
 from plane.utils.issue_filters import issue_filters
+from plane.utils.issue_status_history import (
+    get_create_transition_key,
+    get_request_idempotency_key,
+    record_status_transition,
+)
 from plane.utils.order_queryset import INTAKE_ISSUE_ORDER_BY_ALLOWLIST, sanitize_order_by
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.bgtasks.issue_description_version_task import issue_description_version_task
@@ -267,7 +273,17 @@ class IntakeIssueViewSet(BaseViewSet):
             },
         )
         if serializer.is_valid():
-            serializer.save()
+            with transaction.atomic():
+                created_issue = serializer.save()
+                record_status_transition(
+                    issue=created_issue,
+                    from_state_id=None,
+                    to_state_id=created_issue.state_id,
+                    actor=request.user,
+                    source="create",
+                    transitioned_at=created_issue.created_at,
+                    idempotency_key=get_create_transition_key(created_issue, request),
+                )
             intake_id = Intake.objects.filter(workspace__slug=slug, project_id=project_id).first()
             # create an intake issue
             intake_issue = IntakeIssue.objects.create(
@@ -381,6 +397,7 @@ class IntakeIssueViewSet(BaseViewSet):
         issue_requested_data = None
 
         # Validate issue data if provided
+        previous_issue_state_id = None
         if bool(issue_data):
             issue = Issue.objects.annotate(
                 label_ids=Coalesce(
@@ -410,6 +427,7 @@ class IntakeIssueViewSet(BaseViewSet):
 
             issue_current_instance = json.dumps(IssueDetailSerializer(issue).data, cls=DjangoJSONEncoder)
             issue_requested_data = json.dumps(issue_data, cls=DjangoJSONEncoder)
+            previous_issue_state_id = issue.state_id
 
             issue_serializer = IssueCreateSerializer(
                 issue, data=issue_data, partial=True, context={"project_id": project_id, "allow_triage_state": True}
@@ -431,7 +449,21 @@ class IntakeIssueViewSet(BaseViewSet):
 
         # Both serializers are valid, now save them
         if issue_serializer:
-            issue_serializer.save()
+            with transaction.atomic():
+                issue_serializer.save()
+                if (
+                    issue is not None
+                    and previous_issue_state_id != issue.state_id
+                    and issue.state_id is not None
+                ):
+                    record_status_transition(
+                        issue=issue,
+                        from_state_id=previous_issue_state_id,
+                        to_state_id=issue.state_id,
+                        actor=request.user,
+                        source="individual",
+                        idempotency_key=get_request_idempotency_key(request),
+                    )
 
             # Check if the update is a migration description update
             is_migration_description_update = skip_activity and is_description_update

@@ -129,6 +129,7 @@ from .issue.base import (
 )
 
 from .issue.activity import IssueActivityEndpoint
+from .issue.status_history import IssueStatusHistoryEndpoint, WorkspaceStatusHistoryEndpoint
 
 from .issue_type import (
     TicketTypeDetailEndpoint,

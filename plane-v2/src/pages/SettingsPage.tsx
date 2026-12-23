@@ -8,10 +8,22 @@ import {
   getProjectCore,
   getTicketTypes,
   updateProject,
+  updateProjectState,
   updateWorkspace,
 } from '../api/data';
 import type { PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
 import { ErrorBlock } from '../components/ui';
+
+const STATUS_PALETTE: Array<{ name: string; value: string }> = [
+  { name: 'Slate', value: '#64748b' },
+  { name: 'Blue', value: '#2563eb' },
+  { name: 'Cyan', value: '#0891b2' },
+  { name: 'Green', value: '#16a34a' },
+  { name: 'Amber', value: '#d97706' },
+  { name: 'Red', value: '#dc2626' },
+  { name: 'Purple', value: '#7c3aed' },
+  { name: 'Pink', value: '#db2777' },
+];
 
 const WORKSPACE_BASE = {
   workspaceName: 'Workspace',
@@ -184,7 +196,10 @@ function WorkspaceSettingsPage({
     onSectionChange: setSection,
     onSaveGeneral: async (general: { name?: string; description?: string; timezone?: string }) => {
       try {
-        await updateWorkspace(workspaceSlug, { name: general?.name || workspaceName });
+        await updateWorkspace(workspaceSlug, {
+          name: general?.name || workspaceName,
+          ...(general?.timezone ? { timezone: general.timezone } : {}),
+        });
         await refresh();
       } catch (err) {
         setFailure(err instanceof Error ? err.message : 'Could not save workspace settings.');
@@ -228,12 +243,23 @@ function ProjectSettingsPage({
   const [labels, setLabels] = useState<PlaneLabel[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
+  const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(false);
 
   useEffect(() => {
     if (!projectId && projects[0]) setProjectId(projects[0].id);
   }, [projects, projectId]);
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+
+  useEffect(() => {
+    if (!project) return;
+    try {
+      const value = localStorage.getItem(`plane:board:always-show-statuses:${project.id}`);
+      setAlwaysShowStatuses(value !== 'false');
+    } catch {
+      setAlwaysShowStatuses(true);
+    }
+  }, [project]);
 
   const load = useCallback(async () => {
     if (!project) {
@@ -331,6 +357,57 @@ function ProjectSettingsPage({
       <div className="ds-screen">
         <ProjectSettings {...(props as any)} />
       </div>
+      {category === 'states' ? (
+        <div className="card stack" style={{ gap: 12 }}>
+          <div>
+            <h2 className="card-title">Status display and colors</h2>
+            <p className="card-sub">Choose accessible status colors from the predefined palette and control empty status visibility on the board.</p>
+          </div>
+          <label className="row" style={{ gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={alwaysShowStatuses}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAlwaysShowStatuses(next);
+                try {
+                  localStorage.setItem(`plane:board:always-show-statuses:${project.id}`, String(next));
+                } catch {
+                  /* storage unavailable */
+                }
+              }}
+            />
+            Always show statuses even if empty
+          </label>
+          <div className="state-color-list">
+            {states.map((state) => (
+              <div key={state.id} className="state-color-row">
+                <strong style={{ minWidth: 120, fontSize: 12 }}>{state.name}</strong>
+                <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                  {STATUS_PALETTE.map((swatch) => (
+                    <button
+                      key={swatch.value}
+                      type="button"
+                      className="state-color-swatch"
+                      style={{ background: swatch.value }}
+                      aria-label={`${swatch.name} for ${state.name}`}
+                      aria-pressed={state.color?.toLowerCase() === swatch.value}
+                      onClick={async () => {
+                        try {
+                          const updated = await updateProjectState(workspaceSlug, project.id, state.id, { color: swatch.value });
+                          setStates((prev) => prev.map((entry) => (entry.id === state.id ? { ...entry, ...updated, color: swatch.value } : entry)));
+                        } catch (err) {
+                          setFailure(err instanceof Error ? err.message : 'Could not update status color.');
+                        }
+                      }}
+                    />
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
