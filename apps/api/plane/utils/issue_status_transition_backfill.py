@@ -6,10 +6,14 @@
 from django.utils import timezone
 
 
+def _manager(model):
+    return getattr(model, "objects", model._default_manager)
+
+
 def _default_state_id_for_project(State, project_id, cache):
     if project_id in cache:
         return cache[project_id]
-    state_manager = getattr(State, "all_state_objects", State.objects)
+    state_manager = getattr(State, "all_state_objects", _manager(State))
     states = state_manager.filter(project_id=project_id).values_list(
         "pk", "group", "default", "is_triage", "deleted_at"
     )
@@ -47,10 +51,10 @@ def backfill_issue_status_transitions(Issue, IssueActivity, State, IssueStatusTr
             return
         issue_ids = [issue.pk for issue in issues]
         existing_issue_ids = set(
-            IssueStatusTransition.objects.filter(issue_id__in=issue_ids).values_list("issue_id", flat=True)
+            _manager(IssueStatusTransition).filter(issue_id__in=issue_ids).values_list("issue_id", flat=True)
         )
         activities = (
-            IssueActivity.objects.filter(issue_id__in=issue_ids, field="state")
+            _manager(IssueActivity).filter(issue_id__in=issue_ids, field="state")
             .exclude(old_identifier__isnull=True, new_identifier__isnull=True)
             .order_by("issue_id", "created_at", "id")
             .values_list("issue_id", "old_identifier", "new_identifier", "actor_id", "created_at")
@@ -118,9 +122,9 @@ def backfill_issue_status_transitions(Issue, IssueActivity, State, IssueStatusTr
                     )
                 )
         if transitions:
-            IssueStatusTransition.objects.bulk_create(transitions, batch_size=500, ignore_conflicts=True)
+            _manager(IssueStatusTransition).bulk_create(transitions, batch_size=500, ignore_conflicts=True)
 
-    queryset = Issue.objects.all().only(
+    queryset = _manager(Issue).all().only(
         "id",
         "workspace_id",
         "project_id",
