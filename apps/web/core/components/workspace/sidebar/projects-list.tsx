@@ -48,13 +48,7 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
   const { preferences: projectPreferences } = useProjectNavigationPreferences();
   const { isExtendedProjectSidebarOpened, toggleExtendedProjectSidebar } = useAppTheme();
 
-  const {
-    loader,
-    getPartialProjectById,
-    getProjectIdentifierById,
-    joinedProjectIds: joinedProjects,
-    updateProjectView,
-  } = useProject();
+  const { loader, getPartialProjectById, joinedProjectIds: joinedProjects, updateProjectView } = useProject();
   // router params
   const { workspaceSlug } = useParams();
   const pathname = usePathname();
@@ -75,15 +69,13 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
     projectPreferences.showLimitedProjects && joinedProjects.length > projectPreferences.limitedProjectsCount;
 
   const handleCopyText = (projectId: string) => {
-    const projectIdentifier = getProjectIdentifierById(projectId);
-    const pathToCopy = projectIdentifier ? `/${projectIdentifier}/` : `${workspaceSlug}/projects/${projectId}/issues`;
-    copyUrlToClipboard(pathToCopy).then(() =>
+    copyUrlToClipboard(`${workspaceSlug}/projects/${projectId}/issues`).then(() => {
       setToast({
         type: TOAST_TYPE.SUCCESS,
         title: t("link_copied"),
         message: t("project_link_copied_to_clipboard"),
-      })
-    );
+      });
+    });
   };
 
   const handleOnProjectDrop = (
@@ -237,8 +229,8 @@ export const SidebarProjectsList = observer(function SidebarProjectsList() {
             >
               {loader === "init-loader" && (
                 <Loader className="w-full space-y-1.5">
-                  {["skeleton-1", "skeleton-2", "skeleton-3", "skeleton-4"].map((key) => (
-                    <Loader.Item key={key} height="28px" />
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Loader.Item key={index} height="28px" />
                   ))}
                 </Loader>
               )}

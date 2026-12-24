@@ -7,8 +7,6 @@
 import { useCallback, useState } from "react";
 import { setToast, TOAST_TYPE } from "@plane/propel/toast";
 import { copyUrlToClipboard } from "@plane/utils";
-// hooks
-import { useProject } from "@/hooks/store/use-project";
 import type { TNavigationItem } from "@/components/navigation/tab-navigation-root";
 
 type UseProjectActionsProps = {
@@ -20,17 +18,13 @@ type UseProjectActionsProps = {
 export const useProjectActions = ({ workspaceSlug, projectId, activeItem }: UseProjectActionsProps) => {
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [leaveProjectModalOpen, setLeaveProjectModalOpen] = useState(false);
-  const { getProjectIdentifierById } = useProject();
 
   const handleLeaveProject = useCallback(() => {
     setLeaveProjectModalOpen(true);
   }, []);
 
   const handleCopyText = useCallback(async () => {
-    const projectIdentifier = getProjectIdentifierById(projectId);
-    const pathToCopy = projectIdentifier
-      ? `/${projectIdentifier}/`
-      : (activeItem?.href ?? `/${workspaceSlug}/projects/${projectId}/issues`);
+    const pathToCopy = activeItem?.href ?? `/${workspaceSlug}/projects/${projectId}/issues`;
 
     try {
       await copyUrlToClipboard(pathToCopy);
@@ -46,7 +40,7 @@ export const useProjectActions = ({ workspaceSlug, projectId, activeItem }: UseP
         message: "We couldn't copy the link. Please try again.",
       });
     }
-  }, [activeItem, getProjectIdentifierById, projectId, workspaceSlug]);
+  }, [activeItem, projectId, workspaceSlug]);
 
   const handlePublishModal = useCallback((open: boolean) => {
     setPublishModalOpen(open);
