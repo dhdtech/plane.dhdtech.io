@@ -28,6 +28,8 @@ from .workspace import (
     WorkspaceRecentVisitSerializer,
     WorkspaceHomePreferenceSerializer,
     StickySerializer,
+    WorkspaceControlRoomProjectSerializer,
+    WorkspaceControlRoomIssueSerializer,
 )
 from .project import (
     ProjectSerializer,

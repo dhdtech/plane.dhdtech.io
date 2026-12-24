@@ -257,6 +257,15 @@ class IssueRecentVisitSerializer(serializers.ModelSerializer):
         return list(obj.assignees.filter(issue_assignee__deleted_at__isnull=True).values_list("id", flat=True))
 
 
+def _active_project_member_ids(project_id, prefetched_members=None):
+    """Return active non-bot project member user ids."""
+    if prefetched_members is not None:
+        return [str(project_member.member_id) for project_member in prefetched_members]
+    return ProjectMember.objects.filter(
+        project_id=project_id, member__is_bot=False, is_active=True
+    ).values_list("member", flat=True)
+
+
 class ProjectRecentVisitSerializer(serializers.ModelSerializer):
     project_members = serializers.SerializerMethodField()
 
@@ -265,11 +274,75 @@ class ProjectRecentVisitSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "logo_props", "project_members", "identifier"]
 
     def get_project_members(self, obj):
-        members = ProjectMember.objects.filter(project_id=obj.id, member__is_bot=False, is_active=True).values_list(
-            "member", flat=True
-        )
+        return _active_project_member_ids(obj.id)
 
-        return members
+
+class WorkspaceControlRoomProjectSerializer(serializers.ModelSerializer):
+    cover_image_url = serializers.CharField(read_only=True)
+    members = serializers.SerializerMethodField()
+    most_viewed_view = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Project
+        fields = [
+            "id",
+            "name",
+            "identifier",
+            "description",
+            "logo_props",
+            "cover_image_url",
+            "updated_at",
+            "members",
+            "most_viewed_view",
+        ]
+
+    def get_members(self, obj):
+        return _active_project_member_ids(obj.id, getattr(obj, "control_room_members", None))
+
+    def get_most_viewed_view(self, obj):
+        return self.context.get("most_viewed_views", {}).get(obj.id)
+
+
+class WorkspaceControlRoomIssueSerializer(serializers.ModelSerializer):
+    project_id = serializers.UUIDField(read_only=True)
+    project_identifier = serializers.CharField(source="project.identifier", read_only=True)
+    is_epic = serializers.SerializerMethodField()
+    state = serializers.SerializerMethodField()
+    assignees = serializers.SerializerMethodField()
+    last_activity_at = serializers.DateTimeField(read_only=True)
+
+    class Meta:
+        model = Issue
+        fields = [
+            "id",
+            "sequence_id",
+            "project_id",
+            "project_identifier",
+            "name",
+            "is_epic",
+            "state",
+            "priority",
+            "assignees",
+            "updated_at",
+            "last_activity_at",
+        ]
+
+    def get_is_epic(self, obj):
+        return bool(obj.type.is_epic) if obj.type else False
+
+    def get_state(self, obj):
+        state = obj.state
+        if state is None:
+            return None
+        return {
+            "id": str(state.id),
+            "name": state.name,
+            "color": state.color,
+            "group": state.group,
+        }
+
+    def get_assignees(self, obj):
+        return [str(issue_assignee.assignee_id) for issue_assignee in getattr(obj, "control_room_assignees", [])]
 
 
 class PageRecentVisitSerializer(serializers.ModelSerializer):

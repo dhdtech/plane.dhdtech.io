@@ -36,6 +36,7 @@ from plane.app.views import (
     WorkspaceHomePreferenceViewSet,
     WorkspaceStickyViewSet,
     WorkspaceUserPreferenceViewSet,
+    WorkspaceControlRoomEndpoint,
 )
 
 
@@ -250,6 +251,11 @@ urlpatterns = [
         "workspaces/<str:slug>/stickies/<uuid:pk>/",
         WorkspaceStickyViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"}),
         name="workspace-sticky",
+    ),
+    path(
+        "workspaces/<str:slug>/control-room/",
+        WorkspaceControlRoomEndpoint.as_view(),
+        name="workspace-control-room",
     ),
     # User Preference
     path(

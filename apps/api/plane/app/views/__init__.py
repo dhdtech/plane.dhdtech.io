@@ -52,6 +52,7 @@ from .workspace.favorite import (
     WorkspaceFavoriteGroupEndpoint,
 )
 from .workspace.recent_visit import UserRecentVisitViewSet
+from .workspace.control_room import WorkspaceControlRoomEndpoint, ResolveEndpoint
 from .workspace.user_preference import WorkspaceUserPreferenceViewSet
 
 from .workspace.member import (

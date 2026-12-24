@@ -13,6 +13,8 @@ import { TOAST_TYPE, setToast } from "@plane/propel/toast";
 import type { EIssuesStoreType, TIssue } from "@plane/types";
 import type { TContextMenuItem } from "@plane/ui";
 import { copyUrlToClipboard, generateWorkItemLink } from "@plane/utils";
+// hooks
+import { useProject } from "@/hooks/store/use-project";
 import { createCopyMenuWithDuplication } from "./copy-menu-helper";
 
 // Generic helper function to handle optional function calls gracefully
@@ -82,6 +84,7 @@ export interface MenuItemFactoryProps {
 // Common action handlers hook
 export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
   const { issue, workspaceSlug, projectIdentifier, handleRestore } = props;
+  const { getProjectIdentifierById } = useProject();
 
   const workItemLink = useMemo(
     () =>
@@ -95,8 +98,14 @@ export const useIssueActionHandlers = (props: MenuItemFactoryProps) => {
     [workspaceSlug, projectIdentifier, issue]
   );
 
+  const resolvedProjectIdentifier = projectIdentifier || getProjectIdentifierById(issue?.project_id);
+  const shareableWorkItemLink =
+    resolvedProjectIdentifier && issue?.sequence_id != null
+      ? `/${resolvedProjectIdentifier}-${issue.sequence_id}/`
+      : workItemLink;
+
   const handleCopyIssueLink = () =>
-    copyUrlToClipboard(workItemLink).then(() =>
+    copyUrlToClipboard(shareableWorkItemLink).then(() =>
       setToast({
         type: TOAST_TYPE.SUCCESS,
         title: "Link copied",

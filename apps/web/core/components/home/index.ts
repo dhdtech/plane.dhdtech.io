@@ -4,6 +4,4 @@
  * See the LICENSE file for details.
  */
 
-export * from "./widgets";
-export * from "./home-dashboard-widgets";
 export * from "./root";
