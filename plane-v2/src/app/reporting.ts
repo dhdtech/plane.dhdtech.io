@@ -1,5 +1,11 @@
-import { apiGet } from '../api/client';
-import { getProjectCore, getProjectEstimates, getTicketTypes, getWorkspaceStatusHistory, type ProjectCore } from '../api/data';
+import { apiGet } from "../api/client";
+import {
+  getProjectCore,
+  getProjectEstimates,
+  getTicketTypes,
+  getWorkspaceStatusHistory,
+  type ProjectCore,
+} from "../api/data";
 import type {
   PlaneCycle,
   PlaneEstimatePoint,
@@ -9,124 +15,156 @@ import type {
   PlaneProject,
   PlaneState,
   PlaneTicketType,
-} from '../api/types';
+} from "../api/types";
 
-export type ReportKind = 'developed' | 'velocity' | 'distribution';
+export type ReportKind = "developed" | "velocity" | "distribution";
 
 export const REPORT_PATHS: Record<ReportKind, string> = {
-  developed: '/app/reports/developed',
-  velocity: '/app/reports/velocity',
-  distribution: '/app/reports/distribution',
+  developed: "/app/reports/developed",
+  velocity: "/app/reports/velocity",
+  distribution: "/app/reports/distribution",
 };
 
 export const REPORT_TITLES: Record<ReportKind, string> = {
-  developed: 'Developed',
-  velocity: 'Velocity',
-  distribution: 'Distribution',
+  developed: "Developed",
+  velocity: "Velocity",
+  distribution: "Distribution",
 };
 
 export function reportKindFromPath(path: string): ReportKind {
-  const pathname = path.split('?')[0].replace(/\/+$/, '');
-  if (pathname.endsWith('/velocity')) return 'velocity';
-  if (pathname.endsWith('/distribution')) return 'distribution';
-  if (pathname.endsWith('/developed')) return 'developed';
-  const query = path.includes('?') ? path.slice(path.indexOf('?') + 1) : '';
-  if (/breakdown=(status|state)/i.test(query)) return 'distribution';
-  if (/velocity/i.test(pathname)) return 'velocity';
-  if (/distribution/i.test(pathname)) return 'distribution';
-  return 'developed';
+  const pathname = path.split("?")[0].replace(/\/+$/, "");
+  if (pathname.endsWith("/velocity")) return "velocity";
+  if (pathname.endsWith("/distribution")) return "distribution";
+  if (pathname.endsWith("/developed")) return "developed";
+  const query = path.includes("?") ? path.slice(path.indexOf("?") + 1) : "";
+  if (/breakdown=(status|state)/i.test(query)) return "distribution";
+  if (/^\/app\/projects\/[^/]+\/reports$/.test(pathname)) return "developed";
+  if (/velocity/i.test(pathname)) return "velocity";
+  if (/distribution/i.test(pathname)) return "distribution";
+  return "developed";
+}
+
+export interface ReportScope {
+  projectId: string | null;
+  kind: ReportKind;
+}
+
+const PROJECT_REPORT_PATTERN = /^\/app\/projects\/([^/]+)\/reports(?:\/([^/]+))?$/;
+
+export function parseReportScope(path: string): ReportScope {
+  const pathname = path.split("?")[0].replace(/\/+$/, "");
+  const match = PROJECT_REPORT_PATTERN.exec(pathname);
+  if (match) {
+    let projectId = match[1];
+    try {
+      projectId = decodeURIComponent(projectId);
+    } catch {
+      /* keep the raw segment */
+    }
+    const rawKind = (match[2] ?? "").toLowerCase();
+    const kind: ReportKind =
+      rawKind === "velocity" || rawKind === "distribution" || rawKind === "developed" ? rawKind : "developed";
+    return { projectId, kind };
+  }
+  return { projectId: null, kind: reportKindFromPath(path) };
+}
+
+export function reportPathsFor(projectId: string | null | undefined): Record<ReportKind, string> {
+  if (!projectId) return REPORT_PATHS;
+  const base = `/app/projects/${encodeURIComponent(projectId)}/reports`;
+  return {
+    developed: `${base}/developed`,
+    velocity: `${base}/velocity`,
+    distribution: `${base}/distribution`,
+  };
 }
 
 export type PeriodPreset =
-  | 'last_7_days'
-  | 'last_30_days'
-  | 'last_month'
-  | 'last_quarter'
-  | 'last_3_months'
-  | 'last_6_months'
-  | 'year_to_date'
-  | 'last_12_months'
-  | 'previous_year'
-  | 'custom';
+  | "last_7_days"
+  | "last_30_days"
+  | "last_month"
+  | "last_quarter"
+  | "last_3_months"
+  | "last_6_months"
+  | "year_to_date"
+  | "last_12_months"
+  | "previous_year"
+  | "custom";
 
 export const PERIOD_PRESET_OPTIONS: Array<{ value: PeriodPreset; label: string }> = [
-  { value: 'last_7_days', label: 'Last 7 days' },
-  { value: 'last_30_days', label: 'Last 30 days' },
-  { value: 'last_month', label: 'Last month' },
-  { value: 'last_quarter', label: 'Last quarter' },
-  { value: 'last_3_months', label: 'Last 3 months' },
-  { value: 'last_6_months', label: 'Last 6 months' },
-  { value: 'year_to_date', label: 'Year to date' },
-  { value: 'last_12_months', label: 'Last 12 months' },
-  { value: 'previous_year', label: 'Previous year' },
-  { value: 'custom', label: 'Custom' },
+  { value: "last_7_days", label: "Last 7 days" },
+  { value: "last_30_days", label: "Last 30 days" },
+  { value: "last_month", label: "Last month" },
+  { value: "last_quarter", label: "Last quarter" },
+  { value: "last_3_months", label: "Last 3 months" },
+  { value: "last_6_months", label: "Last 6 months" },
+  { value: "year_to_date", label: "Year to date" },
+  { value: "last_12_months", label: "Last 12 months" },
+  { value: "previous_year", label: "Previous year" },
+  { value: "custom", label: "Custom" },
 ];
 
 export const PERIOD_LABELS: Record<PeriodPreset, string> = Object.fromEntries(
-  PERIOD_PRESET_OPTIONS.map((option) => [option.value, option.label]),
+  PERIOD_PRESET_OPTIONS.map((option) => [option.value, option.label])
 ) as Record<PeriodPreset, string>;
 
 const PERIOD_ALIASES: Record<string, PeriodPreset> = {
-  last_7_days: 'last_7_days',
-  last_7days: 'last_7_days',
-  l7d: 'last_7_days',
-  last_30_days: 'last_30_days',
-  last_30days: 'last_30_days',
-  l30d: 'last_30_days',
-  last_month: 'last_month',
-  last_quarter: 'last_quarter',
-  last_3_months: 'last_3_months',
-  last_6_months: 'last_6_months',
-  year_to_date: 'year_to_date',
-  ytd: 'year_to_date',
-  last_12_months: 'last_12_months',
-  previous_year: 'previous_year',
-  custom: 'custom',
+  last_7_days: "last_7_days",
+  last_7days: "last_7_days",
+  l7d: "last_7_days",
+  last_30_days: "last_30_days",
+  last_30days: "last_30_days",
+  l30d: "last_30_days",
+  last_month: "last_month",
+  last_quarter: "last_quarter",
+  last_3_months: "last_3_months",
+  last_6_months: "last_6_months",
+  year_to_date: "year_to_date",
+  ytd: "year_to_date",
+  last_12_months: "last_12_months",
+  previous_year: "previous_year",
+  custom: "custom",
 };
 
-export type DateBasis = 'status_entry' | 'created';
-export type Metric = 'points' | 'tickets';
-export type VelocityView = 'cycle' | 'period';
-export type DistributionDimension = 'ticket_type' | 'assignee' | 'tags';
+export type DateBasis = "status_entry" | "created";
+export type Metric = "points" | "tickets";
+export type VelocityView = "cycle" | "period";
+export type DistributionDimension = "ticket_type" | "assignee" | "tags";
 
 export const DATE_BASIS_LABELS: Record<DateBasis, string> = {
-  status_entry: 'Status entry',
-  created: 'Created',
+  status_entry: "Status entry",
+  created: "Created",
 };
 
 export const METRIC_LABELS: Record<Metric, string> = {
-  points: 'Points',
-  tickets: 'Tickets',
+  points: "Estimate points",
+  tickets: "Work item count",
 };
 
 export const VELOCITY_VIEW_LABELS: Record<VelocityView, string> = {
-  cycle: 'By cycle',
-  period: 'By period',
+  cycle: "By cycle",
+  period: "By period",
 };
 
 export const DISTRIBUTION_DIMENSION_LABELS: Record<DistributionDimension, string> = {
-  ticket_type: 'Ticket type',
-  assignee: 'Assignee',
-  tags: 'Tags',
+  ticket_type: "Work item type",
+  assignee: "Assignee",
+  tags: "Tags",
 };
 
-export const PRIORITY_VALUES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
-
-export const STATUS_HISTORY_APPROXIMATION_NOTE =
-  'Status history is not available from this API. Status entry counts use each work item\'s completion or last-updated timestamp as an approximation; Created basis approximates whether a work item entered a selected status from its current status and completion timestamp.';
-export const STATUS_HISTORY_NOTE = 'Status entry dates come from recorded status history.';
+export const PRIORITY_VALUES = ["urgent", "high", "medium", "low", "none"] as const;
 
 export const RETIRED_VIEW_NOTICES: Record<string, string> = {
   created_vs_resolved:
-    'Created-vs-resolved is no longer available. Use Velocity to compare work distribution by cycle or period.',
+    "Created-vs-resolved is no longer available. Use Velocity to compare work distribution by cycle or period.",
   state_distribution:
-    'State distribution is no longer available. Use Distribution to break down work items by Ticket type, Assignee or Tags.',
+    "State distribution is no longer available. Use Distribution to break down work items by Work item type, Assignee or Tags.",
 };
 
-export const NOTICE_RESET_DEFAULTS = 'Some report settings were reset to defaults.';
-export const NOTICE_FILTERS_REMOVED = 'Some filter values were removed because they are not available to you.';
+export const NOTICE_RESET_DEFAULTS = "Some report settings were reset to defaults.";
+export const NOTICE_FILTERS_REMOVED = "Some filter values were removed because they are not available to you.";
 
-export type StatusSelection = 'default' | 'all' | string[];
+export type StatusSelection = "default" | "all" | string[];
 
 export interface ReportFilters {
   period: PeriodPreset;
@@ -145,18 +183,18 @@ export interface ReportFilters {
 
 export function defaultReportFilters(): ReportFilters {
   return {
-    period: 'last_30_days',
-    customStart: '',
-    customEnd: '',
-    dateBasis: 'status_entry',
-    statuses: 'default',
+    period: "last_30_days",
+    customStart: "",
+    customEnd: "",
+    dateBasis: "status_entry",
+    statuses: "default",
     assignees: [],
     tags: [],
     ticketTypes: [],
     priorities: [],
-    metric: 'points',
-    velocityView: 'cycle',
-    distributionDimension: 'ticket_type',
+    metric: "points",
+    velocityView: "cycle",
+    distributionDimension: "ticket_type",
   };
 }
 
@@ -179,15 +217,15 @@ const partsFormatters = new Map<string, Intl.DateTimeFormat>();
 function partsFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = partsFormatters.get(timeZone);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-US', {
+    formatter = new Intl.DateTimeFormat("en-US", {
       timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
     });
     partsFormatters.set(timeZone, formatter);
   }
@@ -211,17 +249,17 @@ export function getZonedParts(date: Date, timeZone: string): ZonedParts {
     return found ? Number.parseInt(found.value, 10) : 0;
   };
   return {
-    year: read('year'),
-    month: read('month'),
-    day: read('day'),
-    hour: read('hour') % 24,
-    minute: read('minute'),
-    second: read('second'),
+    year: read("year"),
+    month: read("month"),
+    day: read("day"),
+    hour: read("hour") % 24,
+    minute: read("minute"),
+    second: read("second"),
   };
 }
 
 export function localDateForInstant(value: Date | string, timeZone: string): string | null {
-  const date = typeof value === 'string' ? new Date(value) : value;
+  const date = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(date.getTime())) return null;
   const parts = getZonedParts(date, timeZone);
   return `${pad4(parts.year)}-${pad2(parts.month)}-${pad2(parts.day)}`;
@@ -233,26 +271,22 @@ export function todayInTimeZone(timeZone: string, now: Date = new Date()): strin
 }
 
 function pad2(value: number): string {
-  return String(value).padStart(2, '0');
+  return String(value).padStart(2, "0");
 }
 
 function pad4(value: number): string {
-  return String(value).padStart(4, '0');
+  return String(value).padStart(4, "0");
 }
 
 export function isValidDateString(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map((part) => Number.parseInt(part, 10));
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
   const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
-  );
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 export function localDateToUtcDate(value: string): Date {
-  const [year, month, day] = value.split('-').map((part) => Number.parseInt(part, 10));
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
   return new Date(Date.UTC(year, month - 1, day));
 }
 
@@ -271,10 +305,10 @@ export function daysInMonth(year: number, month: number): number {
 }
 
 export function addMonthsClamped(value: string, deltaMonths: number): string {
-  const [year, month, day] = value.split('-').map((part) => Number.parseInt(part, 10));
+  const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
   const totalMonths = year * 12 + (month - 1) + deltaMonths;
   const targetYear = Math.floor(totalMonths / 12);
-  const targetMonth = ((totalMonths % 12) + 12) % 12 + 1;
+  const targetMonth = (((totalMonths % 12) + 12) % 12) + 1;
   const targetDay = Math.min(day, daysInMonth(targetYear, targetMonth));
   return `${pad4(targetYear)}-${pad2(targetMonth)}-${pad2(targetDay)}`;
 }
@@ -286,10 +320,10 @@ export function inclusiveSpanDays(start: string, end: string): number {
 
 export function validateCustomRange(start: string, end: string): { valid: boolean; message: string | null } {
   if (!isValidDateString(start) || !isValidDateString(end)) {
-    return { valid: false, message: 'Enter valid start and end dates.' };
+    return { valid: false, message: "Enter valid start and end dates." };
   }
   if (end < start) {
-    return { valid: false, message: 'End date must be on or after start date.' };
+    return { valid: false, message: "End date must be on or after start date." };
   }
   return { valid: true, message: null };
 }
@@ -299,26 +333,26 @@ export function resolvePeriod(
   customStart: string,
   customEnd: string,
   timeZone: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): DateRange {
   const today = todayInTimeZone(timeZone, now);
-  const [year, month] = today.split('-').map((part) => Number.parseInt(part, 10));
+  const [year, month] = today.split("-").map((part) => Number.parseInt(part, 10));
 
   switch (preset) {
-    case 'last_7_days':
+    case "last_7_days":
       return { start: addDays(today, -6), end: today };
-    case 'last_30_days':
+    case "last_30_days":
       return { start: addDays(today, -29), end: today };
-    case 'last_month': {
+    case "last_month": {
       const prevMonthTotal = year * 12 + (month - 1) - 1;
       const targetYear = Math.floor(prevMonthTotal / 12);
-      const targetMonth = ((prevMonthTotal % 12) + 12) % 12 + 1;
+      const targetMonth = (((prevMonthTotal % 12) + 12) % 12) + 1;
       return {
         start: `${pad4(targetYear)}-${pad2(targetMonth)}-01`,
         end: `${pad4(targetYear)}-${pad2(targetMonth)}-${pad2(daysInMonth(targetYear, targetMonth))}`,
       };
     }
-    case 'last_quarter': {
+    case "last_quarter": {
       const quarterStartMonth = Math.floor((month - 1) / 3) * 3 + 1;
       let prevStartMonth = quarterStartMonth - 3;
       let targetYear = year;
@@ -332,17 +366,17 @@ export function resolvePeriod(
         end: `${pad4(targetYear)}-${pad2(prevEndMonth)}-${pad2(daysInMonth(targetYear, prevEndMonth))}`,
       };
     }
-    case 'last_3_months':
+    case "last_3_months":
       return { start: addMonthsClamped(today, -3), end: today };
-    case 'last_6_months':
+    case "last_6_months":
       return { start: addMonthsClamped(today, -6), end: today };
-    case 'year_to_date':
+    case "year_to_date":
       return { start: `${pad4(year)}-01-01`, end: today };
-    case 'last_12_months':
+    case "last_12_months":
       return { start: addMonthsClamped(today, -12), end: today };
-    case 'previous_year':
+    case "previous_year":
       return { start: `${pad4(year - 1)}-01-01`, end: `${pad4(year - 1)}-12-31` };
-    case 'custom':
+    case "custom":
     default: {
       const check = validateCustomRange(customStart, customEnd);
       if (check.valid) return { start: customStart, end: customEnd };
@@ -358,7 +392,7 @@ function timeZoneOffsetMs(date: Date, timeZone: string): number {
 }
 
 export function zonedDateTimeToInstant(dateValue: string, timeZone: string): Date {
-  const [year, month, day] = dateValue.split('-').map((part) => Number.parseInt(part, 10));
+  const [year, month, day] = dateValue.split("-").map((part) => Number.parseInt(part, 10));
   const targetUtc = Date.UTC(year, month - 1, day, 0, 0, 0);
   let candidate = targetUtc;
   for (let i = 0; i < 4; i += 1) {
@@ -382,7 +416,7 @@ export function periodBounds(range: DateRange, timeZone: string): PeriodBounds {
   };
 }
 
-export type BucketGranularity = 'day' | 'week' | 'month';
+export type BucketGranularity = "day" | "week" | "month";
 
 export interface DateBucket {
   key: string;
@@ -393,18 +427,18 @@ export interface DateBucket {
 
 export function developedGranularity(range: DateRange): BucketGranularity {
   const span = inclusiveSpanDays(range.start, range.end);
-  if (span <= 31) return 'day';
-  if (span <= 90) return 'week';
-  return 'month';
+  if (span <= 31) return "day";
+  if (span <= 90) return "week";
+  return "month";
 }
 
-export function velocityPeriodGranularity(range: DateRange): 'week' | 'month' {
-  return inclusiveSpanDays(range.start, range.end) <= 90 ? 'week' : 'month';
+export function velocityPeriodGranularity(range: DateRange): "week" | "month" {
+  return inclusiveSpanDays(range.start, range.end) <= 90 ? "week" : "month";
 }
 
 export function bucketStartForDate(localDate: string, granularity: BucketGranularity): string {
-  if (granularity === 'day') return localDate;
-  if (granularity === 'month') return `${localDate.slice(0, 7)}-01`;
+  if (granularity === "day") return localDate;
+  if (granularity === "month") return `${localDate.slice(0, 7)}-01`;
   const utc = localDateToUtcDate(localDate);
   const daysSinceMonday = (utc.getUTCDay() + 6) % 7;
   return addDays(localDate, -daysSinceMonday);
@@ -416,8 +450,8 @@ export function buildDateBuckets(range: DateRange, granularity: BucketGranularit
   let guard = 0;
   while (cursor <= range.end && guard < 5000) {
     let next: string;
-    if (granularity === 'day') next = addDays(cursor, 1);
-    else if (granularity === 'week') next = addDays(cursor, 7);
+    if (granularity === "day") next = addDays(cursor, 1);
+    else if (granularity === "week") next = addDays(cursor, 7);
     else next = addMonthsClamped(cursor, 1);
     buckets.push({ key: cursor, start: cursor, endExclusive: next, granularity });
     cursor = next;
@@ -429,13 +463,20 @@ export function buildDateBuckets(range: DateRange, granularity: BucketGranularit
 export function formatCalendarDate(value: string): string {
   if (!isValidDateString(value)) return value;
   const date = localDateToUtcDate(value);
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
+    date
+  );
 }
 
 export function formatCalendarDateShort(value: string): string {
   if (!isValidDateString(value)) return value;
   const date = localDateToUtcDate(value);
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
 }
 
 export function formatRangeLabel(range: DateRange): string {
@@ -445,29 +486,32 @@ export function formatRangeLabel(range: DateRange): string {
 export function formatRangeCaption(range: DateRange): string {
   const start = localDateToUtcDate(range.start);
   const end = localDateToUtcDate(range.end);
-  const sameMonth =
-    start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth();
+  const sameMonth = start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth();
   if (sameMonth) {
-    return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(start);
+    return new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" }).format(start);
   }
   const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
-  if (sameYear && range.start === `${start.getUTCFullYear()}-01-01` && range.end === `${start.getUTCFullYear()}-12-31`) {
+  if (
+    sameYear &&
+    range.start === `${start.getUTCFullYear()}-01-01` &&
+    range.end === `${start.getUTCFullYear()}-12-31`
+  ) {
     return String(start.getUTCFullYear());
   }
   return formatRangeLabel(range);
 }
 
 export function formatClockInTimeZone(value: string | Date, timeZone: string): string {
-  const date = typeof value === 'string' ? new Date(value) : value;
-  if (Number.isNaN(date.getTime())) return '';
+  const date = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(date.getTime())) return "";
   try {
     return new Intl.DateTimeFormat(undefined, {
-      hour: '2-digit',
-      minute: '2-digit',
+      hour: "2-digit",
+      minute: "2-digit",
       timeZone,
     }).format(date);
   } catch {
-    return '';
+    return "";
   }
 }
 
@@ -512,11 +556,7 @@ function normalizeList<T>(payload: T[] | { results?: T[] } | null | undefined): 
   return [];
 }
 
-export async function loadReportDataset(
-  slug: string,
-  projects: PlaneProject[],
-  force = true,
-): Promise<ReportDataset> {
+export async function loadReportDataset(slug: string, projects: PlaneProject[], force = true): Promise<ReportDataset> {
   if (projects.length === 0) {
     const ticketTypes = await getTicketTypes(slug).catch(() => [] as PlaneTicketType[]);
     return {
@@ -538,12 +578,12 @@ export async function loadReportDataset(
       projects.map(async (project) => {
         const corePromise = getProjectCore(slug, project.id, force);
         const cyclesPromise = apiGet<PlaneCycle[] | { results?: PlaneCycle[] }>(
-          `/api/workspaces/${slug}/projects/${project.id}/cycles/`,
+          `/api/workspaces/${slug}/projects/${project.id}/cycles/`
         )
           .then((payload) => ({ cycles: normalizeList<PlaneCycle>(payload), cyclesError: null as string | null }))
           .catch((err) => ({
             cycles: null as PlaneCycle[] | null,
-            cyclesError: err instanceof Error ? err.message : 'Cycle data could not be loaded.',
+            cyclesError: err instanceof Error ? err.message : "Cycle data could not be loaded.",
           }));
         const estimatesPromise = getProjectEstimates(slug, project.id).catch(() => [] as PlaneEstimatePoint[]);
         const [core, cycleResult, estimates] = await Promise.all([corePromise, cyclesPromise, estimatesPromise]);
@@ -554,14 +594,17 @@ export async function loadReportDataset(
           cyclesError: cycleResult.cyclesError,
           estimatePoints: estimates.flatMap((estimate) => estimate.points ?? []),
         };
-      }),
+      })
     ),
     getTicketTypes(slug).catch(() => [] as PlaneTicketType[]),
-    getWorkspaceStatusHistory(slug, projects.map((project) => project.id))
+    getWorkspaceStatusHistory(
+      slug,
+      projects.map((project) => project.id)
+    )
       .then((rows) => ({ rows, error: null as string | null }))
       .catch((err) => ({
         rows: null as PlaneStatusHistoryEntry[] | null,
-        error: err instanceof Error ? err.message : 'Status history could not be loaded.',
+        error: err instanceof Error ? err.message : "Status history could not be loaded.",
       })),
   ]);
 
@@ -571,7 +614,7 @@ export async function loadReportDataset(
 
   for (let index = 0; index < settled.length; index += 1) {
     const result = settled[index];
-    if (result.status === 'fulfilled') {
+    if (result.status === "fulfilled") {
       loaded.push(result.value);
     } else {
       const reason = result.reason as { status?: number } | null;
@@ -582,8 +625,8 @@ export async function loadReportDataset(
 
   if (fatal) throw fatal;
   if (loaded.length === 0) {
-    const firstFailure = settled.find((entry) => entry.status === 'rejected') as PromiseRejectedResult | undefined;
-    throw firstFailure?.reason instanceof Error ? firstFailure.reason : new Error('Report could not load.');
+    const firstFailure = settled.find((entry) => entry.status === "rejected") as PromiseRejectedResult | undefined;
+    throw firstFailure?.reason instanceof Error ? firstFailure.reason : new Error("Report could not load.");
   }
 
   const estimatePointsById: Record<string, number> = {};
@@ -606,8 +649,8 @@ export async function loadReportDataset(
     }
     for (const list of Object.values(statusHistoryByIssue)) {
       list.sort((a, b) => {
-        const ta = parseIssueInstant(a.transitioned_at, 'UTC');
-        const tb = parseIssueInstant(b.transitioned_at, 'UTC');
+        const ta = parseIssueInstant(a.transitioned_at, "UTC");
+        const tb = parseIssueInstant(b.transitioned_at, "UTC");
         return (ta ?? 0) - (tb ?? 0);
       });
     }
@@ -670,7 +713,7 @@ export function collectStatusOptions(dataset: ReportDataset | null): StatusFilte
 }
 
 export function defaultCompletedStatusIds(options: StatusFilterOption[]): string[] {
-  return options.filter((option) => option.group === 'completed').map((option) => option.id);
+  return options.filter((option) => option.group === "completed").map((option) => option.id);
 }
 
 export interface SimpleOption {
@@ -722,16 +765,16 @@ export function collectAccessibleAssigneeIds(dataset: ReportDataset | null): str
 
 export function resolveSelectedStatusIds(filters: ReportFilters, options: StatusFilterOption[]): Set<string> {
   const defaultIds = defaultCompletedStatusIds(options);
-  if (filters.statuses === 'default') return new Set(defaultIds);
-  if (filters.statuses === 'all') return new Set(options.map((option) => option.id));
+  if (filters.statuses === "default") return new Set(defaultIds);
+  if (filters.statuses === "all") return new Set(options.map((option) => option.id));
   return new Set(filters.statuses ?? []);
 }
 
 export function filtersAreDefaults(filters: ReportFilters): boolean {
   return (
-    filters.period === 'last_30_days' &&
-    filters.dateBasis === 'status_entry' &&
-    filters.statuses === 'default' &&
+    filters.period === "last_30_days" &&
+    filters.dateBasis === "status_entry" &&
+    filters.statuses === "default" &&
     filters.assignees.length === 0 &&
     filters.tags.length === 0 &&
     filters.ticketTypes.length === 0 &&
@@ -770,13 +813,10 @@ export interface QualifyContext {
   dataHistoryApproximate: boolean;
 }
 
-export function resolveIssuePoints(
-  issue: PlaneIssue,
-  estimatePointsById: Record<string, number>,
-): number | null {
+export function resolveIssuePoints(issue: PlaneIssue, estimatePointsById: Record<string, number>): number | null {
   const raw = issue.estimate_point;
-  if (raw === null || raw === undefined || raw === '') return null;
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (raw === null || raw === undefined || raw === "") return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
   const key = String(raw);
   if (Object.prototype.hasOwnProperty.call(estimatePointsById, key)) return estimatePointsById[key];
   const parsed = Number.parseFloat(key);
@@ -786,7 +826,7 @@ export function resolveIssuePoints(
 function parseInstant(value: string | null | undefined): number | null {
   if (!value) return null;
   if (isValidDateString(value)) {
-    const [year, month, day] = value.split('-').map((part) => Number.parseInt(part, 10));
+    const [year, month, day] = value.split("-").map((part) => Number.parseInt(part, 10));
     return Date.UTC(year, month - 1, day);
   }
   const ms = Date.parse(value);
@@ -810,7 +850,7 @@ export function qualifyReportItems(
   dataset: ReportDataset,
   filters: ReportFilters,
   timeZone: string,
-  options: { cutoffByReportEnd?: boolean; now?: Date } = {},
+  options: { cutoffByReportEnd?: boolean; now?: Date } = {}
 ): QualifyContext {
   const now = options.now ?? new Date();
   const cutoffByReportEnd = options.cutoffByReportEnd ?? false;
@@ -819,7 +859,7 @@ export function qualifyReportItems(
   const statusOptions = collectStatusOptions(dataset);
   const selectedStatusIds = resolveSelectedStatusIds(filters, statusOptions);
   const selectedHasCompleted = statusOptions.some(
-    (option) => selectedStatusIds.has(option.id) && option.group === 'completed',
+    (option) => selectedStatusIds.has(option.id) && option.group === "completed"
   );
   const assigneeFilter = new Set(filters.assignees);
   const tagFilter = new Set(filters.tags);
@@ -850,7 +890,7 @@ export function qualifyReportItems(
         if (!issue.type_id || !ticketTypeFilter.has(issue.type_id)) continue;
       }
       if (priorityFilter.size > 0) {
-        if (!priorityFilter.has((issue.priority ?? 'none').toLowerCase())) continue;
+        if (!priorityFilter.has((issue.priority ?? "none").toLowerCase())) continue;
       }
 
       let applicableMs: number | null = null;
@@ -863,11 +903,12 @@ export function qualifyReportItems(
         }
         const qualifyingTransitions = transitions
           .map((transition) => ({ transition, ms: parseIssueInstant(transition.transitioned_at, timeZone) }))
-          .filter((entry): entry is { transition: PlaneStatusHistoryEntry; ms: number } =>
-            selectedStatusIds.has(entry.transition.to_state_id) && entry.ms !== null,
+          .filter(
+            (entry): entry is { transition: PlaneStatusHistoryEntry; ms: number } =>
+              selectedStatusIds.has(entry.transition.to_state_id) && entry.ms !== null
           );
 
-        if (filters.dateBasis === 'created') {
+        if (filters.dateBasis === "created") {
           const enteredByEnd = cutoffByReportEnd
             ? qualifyingTransitions.some(({ ms }) => ms < bounds.endMsExclusive)
             : qualifyingTransitions.length > 0;
@@ -883,13 +924,13 @@ export function qualifyReportItems(
         const completedEvidence = selectedHasCompleted ? parseIssueInstant(issue.completed_at, timeZone) : null;
         const everEnteredSelected = currentSelected || completedEvidence !== null;
 
-        if (filters.dateBasis === 'created') {
+        if (filters.dateBasis === "created") {
           if (!everEnteredSelected) continue;
           if (cutoffByReportEnd) {
             let entryMs: number | null = null;
             if (currentSelected) {
               entryMs =
-                (state?.group === 'completed' ? parseIssueInstant(issue.completed_at, timeZone) : null) ??
+                (state?.group === "completed" ? parseIssueInstant(issue.completed_at, timeZone) : null) ??
                 parseIssueInstant(issue.completed_at, timeZone) ??
                 parseIssueInstant(issue.updated_at, timeZone) ??
                 parseIssueInstant(issue.created_at, timeZone);
@@ -904,7 +945,7 @@ export function qualifyReportItems(
           }
         } else {
           if (currentSelected) {
-            if ((state?.group === 'completed' || selectedHasCompleted) && issue.completed_at) {
+            if ((state?.group === "completed" || selectedHasCompleted) && issue.completed_at) {
               applicableMs = parseIssueInstant(issue.completed_at, timeZone);
             }
             if (applicableMs === null) {
@@ -953,12 +994,12 @@ export interface ReportBucketValue {
   points: number;
   notEstimated: number;
   value: number;
-  kind?: 'cycle' | 'outside' | 'period' | 'dimension';
+  kind?: "cycle" | "outside" | "period" | "dimension";
   sublabel?: string;
 }
 
 export interface SeriesReportResult {
-  kind: 'developed' | 'velocity-period' | 'velocity-cycle';
+  kind: "developed" | "velocity-period" | "velocity-cycle";
   report: ReportKind;
   range: DateRange;
   metric: Metric;
@@ -980,8 +1021,8 @@ export interface SeriesReportResult {
 }
 
 export interface DistributionReportResult {
-  kind: 'distribution';
-  report: 'distribution';
+  kind: "distribution";
+  report: "distribution";
   range: DateRange;
   dimension: DistributionDimension;
   buckets: ReportBucketValue[];
@@ -993,24 +1034,21 @@ export interface DistributionReportResult {
   totalAccessibleIssues: number;
 }
 
-function aggregateBucket(
-  acc: { itemCount: number; points: number; notEstimated: number },
-  item: QualifyingItem,
-) {
+function aggregateBucket(acc: { itemCount: number; points: number; notEstimated: number }, item: QualifyingItem) {
   acc.itemCount += 1;
   if (item.points === null) acc.notEstimated += 1;
   else acc.points += item.points;
 }
 
 function metricValue(acc: { itemCount: number; points: number }, metric: Metric): number {
-  return metric === 'points' ? acc.points : acc.itemCount;
+  return metric === "points" ? acc.points : acc.itemCount;
 }
 
 export function computeDevelopedReport(
   dataset: ReportDataset,
   filters: ReportFilters,
   timeZone: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): SeriesReportResult {
   const context = qualifyReportItems(dataset, filters, timeZone, { cutoffByReportEnd: false, now });
   const granularity = developedGranularity(context.range);
@@ -1038,8 +1076,11 @@ export function computeDevelopedReport(
       points: acc.points,
       notEstimated: acc.notEstimated,
       value: metricValue(acc, metric),
-      kind: 'period',
-      sublabel: bucket.granularity === 'week' ? `${formatCalendarDateShort(bucket.start)} – ${formatCalendarDateShort(addDays(bucket.endExclusive, -1))}` : undefined,
+      kind: "period",
+      sublabel:
+        bucket.granularity === "week"
+          ? `${formatCalendarDateShort(bucket.start)} – ${formatCalendarDateShort(addDays(bucket.endExclusive, -1))}`
+          : undefined,
     };
   });
 
@@ -1048,15 +1089,15 @@ export function computeDevelopedReport(
   const totalNotEstimated = resultBuckets.reduce((sum, bucket) => sum + bucket.notEstimated, 0);
 
   return {
-    kind: 'developed',
-    report: 'developed',
+    kind: "developed",
+    report: "developed",
     range: context.range,
     metric,
     buckets: resultBuckets,
     totalItems,
     totalPoints,
     totalTickets: totalItems,
-    totalValue: metric === 'points' ? totalPoints : totalItems,
+    totalValue: metric === "points" ? totalPoints : totalItems,
     totalNotEstimated,
     granularity,
     noDatedCycles: false,
@@ -1074,10 +1115,10 @@ export function computeVelocityPeriodReport(
   dataset: ReportDataset,
   filters: ReportFilters,
   timeZone: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): SeriesReportResult {
   const context = qualifyReportItems(dataset, filters, timeZone, {
-    cutoffByReportEnd: filters.dateBasis === 'created',
+    cutoffByReportEnd: filters.dateBasis === "created",
     now,
   });
   const granularity = velocityPeriodGranularity(context.range);
@@ -1105,9 +1146,9 @@ export function computeVelocityPeriodReport(
       points: acc.points,
       notEstimated: acc.notEstimated,
       value: metricValue(acc, metric),
-      kind: 'period',
+      kind: "period",
       sublabel:
-        bucket.granularity === 'week'
+        bucket.granularity === "week"
           ? `${formatCalendarDateShort(bucket.start)} – ${formatCalendarDateShort(addDays(bucket.endExclusive, -1))}`
           : undefined,
     };
@@ -1118,15 +1159,15 @@ export function computeVelocityPeriodReport(
   const totalNotEstimated = resultBuckets.reduce((sum, bucket) => sum + bucket.notEstimated, 0);
 
   return {
-    kind: 'velocity-period',
-    report: 'velocity',
+    kind: "velocity-period",
+    report: "velocity",
     range: context.range,
     metric,
     buckets: resultBuckets,
     totalItems,
     totalPoints,
     totalTickets: totalItems,
-    totalValue: metric === 'points' ? totalPoints : totalItems,
+    totalValue: metric === "points" ? totalPoints : totalItems,
     totalNotEstimated,
     granularity,
     noDatedCycles: false,
@@ -1154,10 +1195,10 @@ export function computeVelocityCycleReport(
   dataset: ReportDataset,
   filters: ReportFilters,
   timeZone: string,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): SeriesReportResult {
   const context = qualifyReportItems(dataset, filters, timeZone, {
-    cutoffByReportEnd: filters.dateBasis === 'created',
+    cutoffByReportEnd: filters.dateBasis === "created",
     now,
   });
   const datedCycles: DatedCycle[] = [];
@@ -1184,18 +1225,17 @@ export function computeVelocityCycleReport(
   }
 
   datedCycles.sort(
-    (a, b) => a.start.localeCompare(b.start) || a.projectName.localeCompare(b.projectName) || a.label.localeCompare(b.label),
+    (a, b) =>
+      a.start.localeCompare(b.start) || a.projectName.localeCompare(b.projectName) || a.label.localeCompare(b.label)
   );
 
   const omittedDisclosure =
-    omittedCycleCount > 0
-      ? `Cycles without a start or end date are omitted: ${omittedCycleCount}.`
-      : null;
+    omittedCycleCount > 0 ? `Cycles without a start or end date are omitted: ${omittedCycleCount}.` : null;
 
   if (datedCycles.length === 0) {
     return {
-      kind: 'velocity-cycle',
-      report: 'velocity',
+      kind: "velocity-cycle",
+      report: "velocity",
       range: context.range,
       metric: filters.metric,
       buckets: [],
@@ -1251,7 +1291,7 @@ export function computeVelocityCycleReport(
       points: acc.points,
       notEstimated: acc.notEstimated,
       value: metricValue(acc, metric),
-      kind: 'cycle',
+      kind: "cycle",
       sublabel: `${formatCalendarDateShort(cycle.start)} – ${formatCalendarDateShort(cycle.end)}`,
     };
   });
@@ -1259,14 +1299,14 @@ export function computeVelocityCycleReport(
   const outsideCount = outsideAcc.itemCount;
   if (outsideCount > 0) {
     resultBuckets.push({
-      key: '__outside__',
-      label: 'Outside cycles',
+      key: "__outside__",
+      label: "Outside cycles",
       itemCount: outsideAcc.itemCount,
       points: outsideAcc.points,
       notEstimated: outsideAcc.notEstimated,
       value: metricValue(outsideAcc, metric),
-      kind: 'outside',
-      sublabel: 'Not in any dated cycle',
+      kind: "outside",
+      sublabel: "Not in any dated cycle",
     });
   }
 
@@ -1275,15 +1315,15 @@ export function computeVelocityCycleReport(
   const totalNotEstimated = resultBuckets.reduce((sum, bucket) => sum + bucket.notEstimated, 0);
 
   return {
-    kind: 'velocity-cycle',
-    report: 'velocity',
+    kind: "velocity-cycle",
+    report: "velocity",
     range: context.range,
     metric,
     buckets: resultBuckets,
     totalItems,
     totalPoints,
     totalTickets: totalItems,
-    totalValue: metric === 'points' ? totalPoints : totalItems,
+    totalValue: metric === "points" ? totalPoints : totalItems,
     totalNotEstimated,
     noDatedCycles: false,
     datedCycleCount: datedCycles.length,
@@ -1292,7 +1332,7 @@ export function computeVelocityCycleReport(
     omittedDisclosure,
     outsideDisclosure:
       outsideCount > 0
-        ? `Outside cycles contains ${pluralize(outsideCount, 'work item')} not in any dated cycle.`
+        ? `Outside cycles contains ${pluralize(outsideCount, "work item")} not in any dated cycle.`
         : null,
     dataHistoryApproximate: context.dataHistoryApproximate,
     totalAccessibleIssues: context.totalAccessibleIssues,
@@ -1305,10 +1345,10 @@ export function computeDistributionReport(
   timeZone: string,
   dimension: DistributionDimension,
   memberNames: Record<string, string>,
-  now: Date = new Date(),
+  now: Date = new Date()
 ): DistributionReportResult {
   const context = qualifyReportItems(dataset, filters, timeZone, {
-    cutoffByReportEnd: filters.dateBasis === 'created',
+    cutoffByReportEnd: filters.dateBasis === "created",
     now,
   });
 
@@ -1331,28 +1371,28 @@ export function computeDistributionReport(
   };
 
   for (const item of context.items) {
-    if (dimension === 'ticket_type') {
+    if (dimension === "ticket_type") {
       if (item.issue.type_id) {
-        increment(item.issue.type_id, ticketTypesById.get(item.issue.type_id) ?? 'Unknown ticket type');
+        increment(item.issue.type_id, ticketTypesById.get(item.issue.type_id) ?? "Unknown work item type");
       } else {
-        increment('__untyped__', 'Untyped');
+        increment("__untyped__", "Untyped");
       }
-    } else if (dimension === 'assignee') {
+    } else if (dimension === "assignee") {
       const ids = Array.from(new Set(item.issue.assignee_ids ?? []));
       if (ids.length === 0) {
-        increment('__unassigned__', 'Unassigned');
+        increment("__unassigned__", "Unassigned");
       } else {
         for (const id of ids) {
-          increment(id, memberNames[id] ?? 'Unknown assignee');
+          increment(id, memberNames[id] ?? "Unknown assignee");
         }
       }
     } else {
       const ids = Array.from(new Set(item.issue.label_ids ?? []));
       if (ids.length === 0) {
-        increment('__untagged__', 'Untagged');
+        increment("__untagged__", "Untagged");
       } else {
         for (const id of ids) {
-          increment(id, labelsById.get(id) ?? 'Unknown tag');
+          increment(id, labelsById.get(id) ?? "Unknown tag");
         }
       }
     }
@@ -1366,22 +1406,22 @@ export function computeDistributionReport(
       points: 0,
       notEstimated: 0,
       value: entry.count,
-      kind: 'dimension' as const,
+      kind: "dimension" as const,
     }))
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
 
   const totalCounts = buckets.reduce((sum, bucket) => sum + bucket.value, 0);
   const totalItems = context.items.length;
   let multiplicityNote: string | null = null;
-  if (dimension === 'tags') {
-    multiplicityNote = `${pluralize(totalCounts, 'tag count')} across ${pluralize(totalItems, 'work item')}; work items with multiple tags count under each tag`;
-  } else if (dimension === 'assignee') {
-    multiplicityNote = `${pluralize(totalCounts, 'assignee count')} across ${pluralize(totalItems, 'work item')}; work items with multiple assignees count under each assignee`;
+  if (dimension === "tags") {
+    multiplicityNote = `${pluralize(totalCounts, "tag count")} across ${pluralize(totalItems, "work item")}; work items with multiple tags count under each tag`;
+  } else if (dimension === "assignee") {
+    multiplicityNote = `${pluralize(totalCounts, "assignee count")} across ${pluralize(totalItems, "work item")}; work items with multiple assignees count under each assignee`;
   }
 
   return {
-    kind: 'distribution',
-    report: 'distribution',
+    kind: "distribution",
+    report: "distribution",
     range: context.range,
     dimension,
     buckets,
@@ -1412,7 +1452,7 @@ function parseListValue(params: URLSearchParams, keys: string[]): string[] | nul
     for (const raw of params.getAll(key)) {
       if (!raw) continue;
       found = true;
-      for (const part of raw.split(',')) {
+      for (const part of raw.split(",")) {
         const trimmed = part.trim();
         if (trimmed) values.push(trimmed);
       }
@@ -1422,7 +1462,7 @@ function parseListValue(params: URLSearchParams, keys: string[]): string[] | nul
 }
 
 export function parseReportQuery(pathOrQuery: string): ParsedReportQuery {
-  const rawQuery = pathOrQuery.includes('?') ? pathOrQuery.slice(pathOrQuery.indexOf('?') + 1) : '';
+  const rawQuery = pathOrQuery.includes("?") ? pathOrQuery.slice(pathOrQuery.indexOf("?") + 1) : "";
   const params = new URLSearchParams(rawQuery);
   const filters = defaultReportFilters();
   const notices: string[] = [];
@@ -1430,108 +1470,109 @@ export function parseReportQuery(pathOrQuery: string): ParsedReportQuery {
   let hadFilterValues = false;
   let hadCustomInvalid = false;
 
-  const periodRaw = params.get('period');
+  const periodRaw = params.get("period");
   if (periodRaw) {
     const mapped = PERIOD_ALIASES[periodRaw.toLowerCase()];
     if (mapped) filters.period = mapped;
-    else notices.push('Selection reset to default: Last 30 days.');
+    else notices.push("Selection reset to default: Last 30 days.");
   }
 
-  const startRaw = params.get('start') ?? '';
-  const endRaw = params.get('end') ?? '';
-  if (filters.period === 'custom' || startRaw || endRaw) {
-    if (filters.period === 'custom') {
+  const startRaw = params.get("start") ?? "";
+  const endRaw = params.get("end") ?? "";
+  if (filters.period === "custom" || startRaw || endRaw) {
+    if (filters.period === "custom") {
       const check = validateCustomRange(startRaw, endRaw);
       if (check.valid) {
         filters.customStart = startRaw;
         filters.customEnd = endRaw;
       } else {
         hadCustomInvalid = true;
-        filters.period = 'last_30_days';
+        filters.period = "last_30_days";
         notices.push(NOTICE_RESET_DEFAULTS);
       }
     }
   }
 
-  const metricRaw = params.get('metric');
+  const metricRaw = params.get("metric");
   if (metricRaw) {
     const lower = metricRaw.toLowerCase();
-    if (lower === 'points' || lower === 'tickets') filters.metric = lower;
-    else notices.push('Selection reset to default: Points.');
+    if (lower === "points" || lower === "tickets") filters.metric = lower;
+    else notices.push("Selection reset to default: Estimate points.");
   }
 
-  const basisRaw = params.get('date_basis') ?? params.get('dateBasis') ?? params.get('basis');
+  const basisRaw = params.get("date_basis") ?? params.get("dateBasis") ?? params.get("basis");
   if (basisRaw) {
-    const normalized = basisRaw.toLowerCase().replace(/-/g, '_');
-    if (normalized === 'status_entry' || normalized === 'created') filters.dateBasis = normalized;
+    const normalized = basisRaw.toLowerCase().replace(/-/g, "_");
+    if (normalized === "status_entry" || normalized === "created") filters.dateBasis = normalized;
     else notices.push(NOTICE_RESET_DEFAULTS);
   }
 
-  const statusesRaw = parseListValue(params, ['statuses', 'status']);
+  const statusesRaw = parseListValue(params, ["statuses", "status"]);
   if (statusesRaw) {
     hadFilterValues = true;
-    if (statusesRaw.length === 1 && statusesRaw[0].toLowerCase() === 'all') {
-      filters.statuses = 'all';
+    if (statusesRaw.length === 1 && statusesRaw[0].toLowerCase() === "all") {
+      filters.statuses = "all";
     } else {
       filters.statuses = statusesRaw;
     }
   }
 
-  const assigneesRaw = parseListValue(params, ['assignees', 'assignee']);
+  const assigneesRaw = parseListValue(params, ["assignees", "assignee"]);
   if (assigneesRaw) {
     hadFilterValues = true;
     filters.assignees = assigneesRaw;
   }
-  const tagsRaw = parseListValue(params, ['tags', 'tag']);
+  const tagsRaw = parseListValue(params, ["tags", "tag"]);
   if (tagsRaw) {
     hadFilterValues = true;
     filters.tags = tagsRaw;
   }
-  const ticketTypesRaw = parseListValue(params, ['work_item_types', 'work_item_type', 'issue_types']);
+  const ticketTypesRaw = parseListValue(params, ["work_item_types", "work_item_type", "issue_types"]);
   if (ticketTypesRaw) {
     hadFilterValues = true;
     filters.ticketTypes = ticketTypesRaw;
   }
-  const prioritiesRaw = parseListValue(params, ['priority', 'priorities']);
+  const prioritiesRaw = parseListValue(params, ["priority", "priorities"]);
   if (prioritiesRaw) {
     hadFilterValues = true;
     filters.priorities = prioritiesRaw;
   }
 
-  const viewRaw = params.get('view') ?? params.get('velocity_view');
+  const viewRaw = params.get("view") ?? params.get("velocity_view");
   if (viewRaw) {
-    const normalized = viewRaw.toLowerCase().replace(/-/g, '_');
-    if (normalized === 'cycle' || normalized === 'by_cycle') filters.velocityView = 'cycle';
-    else if (normalized === 'period' || normalized === 'by_period') filters.velocityView = 'period';
-    else notices.push('Selection reset to default: By cycle.');
+    const normalized = viewRaw.toLowerCase().replace(/-/g, "_");
+    if (normalized === "cycle" || normalized === "by_cycle") filters.velocityView = "cycle";
+    else if (normalized === "period" || normalized === "by_period") filters.velocityView = "period";
+    else notices.push("Selection reset to default: By cycle.");
   }
 
-  const breakdownRaw = params.get('breakdown') ?? params.get('group_by');
+  const breakdownRaw = params.get("breakdown") ?? params.get("group_by");
   if (breakdownRaw) {
-    const normalized = breakdownRaw.toLowerCase().replace(/-/g, '_');
-    if (normalized === 'assignee') filters.distributionDimension = 'assignee';
-    else if (normalized === 'tags' || normalized === 'tag' || normalized === 'labels') filters.distributionDimension = 'tags';
-    else if (normalized === 'ticket_type' || normalized === 'type' || normalized === 'ticket_type_id') {
-      filters.distributionDimension = 'ticket_type';
-    } else if (normalized === 'status' || normalized === 'state') {
-      filters.distributionDimension = 'ticket_type';
+    const normalized = breakdownRaw.toLowerCase().replace(/-/g, "_");
+    if (normalized === "assignee") filters.distributionDimension = "assignee";
+    else if (normalized === "tags" || normalized === "tag" || normalized === "labels")
+      filters.distributionDimension = "tags";
+    else if (normalized === "ticket_type" || normalized === "type" || normalized === "ticket_type_id") {
+      filters.distributionDimension = "ticket_type";
+    } else if (normalized === "status" || normalized === "state") {
+      filters.distributionDimension = "ticket_type";
       retiredNotice = RETIRED_VIEW_NOTICES.state_distribution;
     } else {
-      notices.push('Selection reset to default: Ticket type.');
+      notices.push("Selection reset to default: Work item type.");
     }
   }
 
-  const noticeRaw = params.get('notice') ?? params.get('retired');
+  const noticeRaw = params.get("notice") ?? params.get("retired");
   if (noticeRaw) {
-    const normalized = noticeRaw.toLowerCase().replace(/-/g, '_');
-    if (normalized.includes('state') && normalized.includes('distribution')) {
+    const normalized = noticeRaw.toLowerCase().replace(/-/g, "_");
+    if (normalized.includes("state") && normalized.includes("distribution")) {
       retiredNotice = RETIRED_VIEW_NOTICES.state_distribution;
-    } else if (normalized.includes('created')) {
+    } else if (normalized.includes("created")) {
       retiredNotice = RETIRED_VIEW_NOTICES.created_vs_resolved;
     }
   }
 
-  if (params.get('created_vs_resolved') === 'true' && !retiredNotice) {
+  if (params.get("created_vs_resolved") === "true" && !retiredNotice) {
     retiredNotice = RETIRED_VIEW_NOTICES.created_vs_resolved;
   }
 
@@ -1547,21 +1588,21 @@ export function parseReportQuery(pathOrQuery: string): ParsedReportQuery {
 
 export function serializeReportQuery(filters: ReportFilters): string {
   const params = new URLSearchParams();
-  if (filters.period !== 'last_30_days') params.set('period', filters.period);
-  if (filters.period === 'custom') {
-    if (filters.customStart) params.set('start', filters.customStart);
-    if (filters.customEnd) params.set('end', filters.customEnd);
+  if (filters.period !== "last_30_days") params.set("period", filters.period);
+  if (filters.period === "custom") {
+    if (filters.customStart) params.set("start", filters.customStart);
+    if (filters.customEnd) params.set("end", filters.customEnd);
   }
-  if (filters.dateBasis !== 'status_entry') params.set('date_basis', filters.dateBasis);
-  if (filters.statuses === 'all') params.set('statuses', 'all');
-  else if (Array.isArray(filters.statuses)) params.set('statuses', filters.statuses.join(','));
-  if (filters.assignees.length) params.set('assignees', filters.assignees.join(','));
-  if (filters.tags.length) params.set('tags', filters.tags.join(','));
-  if (filters.ticketTypes.length) params.set('work_item_types', filters.ticketTypes.join(','));
-  if (filters.priorities.length) params.set('priority', filters.priorities.join(','));
-  if (filters.metric !== 'points') params.set('metric', filters.metric);
-  if (filters.velocityView !== 'cycle') params.set('view', filters.velocityView);
-  if (filters.distributionDimension !== 'ticket_type') params.set('breakdown', filters.distributionDimension);
+  if (filters.dateBasis !== "status_entry") params.set("date_basis", filters.dateBasis);
+  if (filters.statuses === "all") params.set("statuses", "all");
+  else if (Array.isArray(filters.statuses)) params.set("statuses", filters.statuses.join(","));
+  if (filters.assignees.length) params.set("assignees", filters.assignees.join(","));
+  if (filters.tags.length) params.set("tags", filters.tags.join(","));
+  if (filters.ticketTypes.length) params.set("work_item_types", filters.ticketTypes.join(","));
+  if (filters.priorities.length) params.set("priority", filters.priorities.join(","));
+  if (filters.metric !== "points") params.set("metric", filters.metric);
+  if (filters.velocityView !== "cycle") params.set("view", filters.velocityView);
+  if (filters.distributionDimension !== "ticket_type") params.set("breakdown", filters.distributionDimension);
   return params.toString();
 }
 
@@ -1571,43 +1612,43 @@ export interface LegacyAnalyticsMapping {
 }
 
 export function mapLegacyAnalyticsAddress(inputPath: string): LegacyAnalyticsMapping | null {
-  const pathname = inputPath.split('?')[0];
+  const pathname = inputPath.split("?")[0];
   const isAnalytics =
-    pathname === '/app/analytics' ||
-    pathname.startsWith('/app/analytics/') ||
+    pathname === "/app/analytics" ||
+    pathname.startsWith("/app/analytics/") ||
     /^\/workspaces\/[^/]+\/analytics(?:\/|$)/.test(pathname) ||
     /^\/workspaces\/[^/]+\/projects\/[^/]+\/analytics(?:\/|$)/.test(pathname) ||
     /^\/projects\/[^/]+\/analytics(?:\/|$)/.test(pathname);
   if (!isAnalytics) return null;
 
-  const query = inputPath.includes('?') ? inputPath.slice(inputPath.indexOf('?') + 1) : '';
+  const query = inputPath.includes("?") ? inputPath.slice(inputPath.indexOf("?") + 1) : "";
   const params = new URLSearchParams(query);
   const parsed = parseReportQuery(`?${query}`);
   const notices = [...parsed.notices];
   let retiredNotice = parsed.retiredNotice;
 
-  const breakdownRaw = (params.get('breakdown') ?? params.get('group_by') ?? '').toLowerCase();
-  const viewRaw = (params.get('view') ?? params.get('tab') ?? '').toLowerCase();
+  const breakdownRaw = (params.get("breakdown") ?? params.get("group_by") ?? "").toLowerCase();
+  const viewRaw = (params.get("view") ?? params.get("tab") ?? "").toLowerCase();
   const isStateDistribution =
-    breakdownRaw === 'status' ||
-    breakdownRaw === 'state' ||
-    viewRaw.includes('state') ||
-    pathname.toLowerCase().includes('distribution');
+    breakdownRaw === "status" ||
+    breakdownRaw === "state" ||
+    viewRaw.includes("state") ||
+    pathname.toLowerCase().includes("distribution");
   const isCreatedVsResolved =
-    viewRaw.includes('created') ||
-    params.get('created_vs_resolved') === 'true' ||
-    pathname.toLowerCase().includes('created');
+    viewRaw.includes("created") ||
+    params.get("created_vs_resolved") === "true" ||
+    pathname.toLowerCase().includes("created");
   const isWorkspaceRoot =
-    pathname === '/app/analytics' ||
-    pathname === '/app/analytics/' ||
+    pathname === "/app/analytics" ||
+    pathname === "/app/analytics/" ||
     /^\/workspaces\/[^/]+\/analytics\/?$/.test(pathname);
 
   if (isStateDistribution) {
     retiredNotice = RETIRED_VIEW_NOTICES.state_distribution;
     const outParams = new URLSearchParams(
-      serializeReportQuery({ ...parsed.filters, distributionDimension: parsed.filters.distributionDimension }),
+      serializeReportQuery({ ...parsed.filters, distributionDimension: parsed.filters.distributionDimension })
     );
-    outParams.set('notice', 'state_distribution');
+    outParams.set("notice", "state_distribution");
     return {
       targetPath: `${REPORT_PATHS.distribution}?${outParams.toString()}`,
       notices: retiredNotice ? [...notices, retiredNotice] : notices,
@@ -1619,10 +1660,10 @@ export function mapLegacyAnalyticsAddress(inputPath: string): LegacyAnalyticsMap
   }
 
   const outParams = new URLSearchParams(serializeReportQuery(parsed.filters));
-  if (retiredNotice) outParams.set('notice', 'created_vs_resolved');
+  if (retiredNotice) outParams.set("notice", "created_vs_resolved");
   const finalQuery = outParams.toString();
   return {
-    targetPath: `${REPORT_PATHS.developed}${finalQuery ? `?${finalQuery}` : ''}`,
+    targetPath: `${REPORT_PATHS.developed}${finalQuery ? `?${finalQuery}` : ""}`,
     notices: retiredNotice ? [...notices, retiredNotice] : notices,
   };
 }

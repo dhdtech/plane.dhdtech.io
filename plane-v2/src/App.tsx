@@ -20,7 +20,7 @@ import { PlaneWorkspaceProvider, usePlane } from "./app/workspace";
 import { parseProjectRoute } from "./app/util";
 import { getIssueByKey } from "./api/data";
 import type { PlaneProject } from "./api/types";
-import { mapLegacyAnalyticsAddress } from "./app/reporting";
+import { mapLegacyAnalyticsAddress, parseReportScope } from "./app/reporting";
 import { AppShell } from "./components/AppShell";
 import { AdminPage } from "./pages/AdminPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
@@ -108,6 +108,8 @@ function pageFor(path: string) {
   const route = parseProjectRoute(path);
   if (route.isIssue) return <IssueDetailPage />;
   if (route.isWorkItems) return <WorkItemsPage />;
+
+  if (parseReportScope(path).projectId !== null) return <ReportsPage />;
 
   if (path === "/app/home" || path === "/app" || path === "/") return <HomePage />;
   if (path === "/app/projects") return <ProjectsPage />;
