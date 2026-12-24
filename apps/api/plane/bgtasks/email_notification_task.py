@@ -4,7 +4,7 @@
 
 import logging
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 from bs4 import BeautifulSoup
 
@@ -17,11 +17,182 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 
 # Module imports
-from plane.db.models import EmailNotificationLog, Issue, User
+from plane.db.models import EmailNotificationLog, Issue, IssueAssignee, User
 from plane.license.utils.instance_value import get_email_configuration
 from plane.settings.redis import redis_instance
-from plane.utils.email import generate_plain_text_from_html
+from plane.utils.email import generate_plain_text_from_html, get_product_url
 from plane.utils.exception_logger import log_exception
+
+
+GARBAGE_VALUES = {"", "None", "null", "[]", "{}"}
+
+FIELD_LABELS = {
+    "name": "Title",
+    "state": "State",
+    "priority": "Priority",
+    "assignees": "Assignee(s)",
+    "labels": "Labels",
+    "target_date": "Due date",
+    "start_date": "Start date",
+    "link": "Link",
+    "blocking": "Blocked by",
+    "duplicate": "Duplicate of",
+    "cycle": "Cycle",
+    "module": "Module",
+    "type": "Type",
+    "parent": "Parent",
+    "description": "Description",
+    "attachment": "Attachment",
+}
+
+
+def _clean_values(values):
+    if values is None:
+        return []
+    if isinstance(values, str):
+        values = [values]
+    cleaned = []
+    for value in values:
+        if value is None:
+            continue
+        text = str(value).strip()
+        if not text or text in GARBAGE_VALUES:
+            continue
+        if text not in cleaned:
+            cleaned.append(text)
+    return cleaned
+
+
+def _field_label(field):
+    field = str(field or "")
+    if field in FIELD_LABELS:
+        return FIELD_LABELS[field]
+    if field == "estimate_point" or field.startswith("estimate_"):
+        return "Estimate"
+    return field.replace("_", " ").title()
+
+
+def _user_display_name(user):
+    return f"{user.first_name or ''} {user.last_name or ''}".strip() or user.display_name or user.email
+
+
+def _assignee_display_name(user):
+    if user is None:
+        return ""
+    return user.display_name or f"{user.first_name or ''} {user.last_name or ''}".strip() or user.email
+
+
+def _actor_initials(name):
+    parts = [part for part in re.split(r"\s+", (name or "").strip()) if part]
+    if not parts:
+        return ""
+    return "".join(part[0] for part in parts[:2]).upper()
+
+
+def _format_activity_time(value):
+    if not value:
+        return ""
+    raw = str(value).rstrip("Z")
+    try:
+        return datetime.fromisoformat(raw).strftime("%H:%M")
+    except ValueError:
+        try:
+            return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").strftime("%H:%M")
+        except ValueError:
+            return ""
+
+
+def _format_due_date(value):
+    if not value:
+        return None
+    if isinstance(value, str):
+        try:
+            value = date.fromisoformat(value)
+        except ValueError:
+            return value
+    return value.strftime("%d %b %Y")
+
+
+def _comment_body(values):
+    return "\n".join(_clean_values(values))
+
+
+def _join_names(names):
+    unique = []
+    for name in names:
+        if name and name not in unique:
+            unique.append(name)
+    if not unique:
+        return ""
+    if len(unique) == 1:
+        return unique[0]
+    if len(unique) == 2:
+        return f"{unique[0]} and {unique[1]}"
+    return f"{', '.join(unique[:-1])} and {unique[-1]}"
+
+
+def _pluralize(count, singular, plural):
+    return singular if count == 1 else plural
+
+
+def _build_summary(updates, comments):
+    change_count = sum(len(update["changes"]) for update in updates)
+    comment_count = len(comments)
+    change_names = _join_names([update["actor_name"] for update in updates])
+    comment_names = _join_names([comment["actor_name"] for comment in comments])
+    changes_text = f"{change_count} {_pluralize(change_count, 'change', 'changes')}"
+    comments_text = f"{comment_count} {_pluralize(comment_count, 'comment', 'comments')}"
+    if change_count and comment_count:
+        if change_names == comment_names:
+            return f"{change_names} made {changes_text} and added {comments_text} on this ticket."
+        return f"{change_names} made {changes_text} and {comment_names} added {comments_text} on this ticket."
+    if change_count:
+        return f"{change_names} made {changes_text} on this ticket."
+    if comment_count:
+        return f"{comment_names} added {comments_text} on this ticket."
+    return "Updates were made to this ticket."
+
+
+def _issue_url(issue, base_api):
+    base_api = (base_api or "").rstrip("/")
+    if base_api:
+        return f"{base_api}/{issue.project.identifier}-{issue.sequence_id}"
+    return f"{get_product_url()}/{issue.project.identifier}-{issue.sequence_id}"
+
+
+def build_issue_update_context(issue, receiver, updates, comments, base_api):
+    base_api = (base_api or "").rstrip("/")
+    origin = base_api or get_product_url()
+    project = issue.project
+    workspace = project.workspace
+    state = issue.state
+    assignees = [
+        _assignee_display_name(issue_assignee.assignee)
+        for issue_assignee in IssueAssignee.objects.filter(
+            issue=issue, deleted_at__isnull=True
+        ).select_related("assignee").order_by("created_at")
+        if issue_assignee.assignee_id
+    ]
+    return {
+        "workspace": workspace.name,
+        "project": project.name,
+        "project_identifier": project.identifier,
+        "issue_url": _issue_url(issue, base_api),
+        "issue": {
+            "issue_identifier": f"{project.identifier}-{issue.sequence_id}",
+            "name": issue.name,
+            "state_name": state.name if state else "No state",
+            "state_group": state.group if state else "backlog",
+            "priority": issue.priority or "none",
+            "assignees": assignees,
+            "due_date": _format_due_date(issue.target_date),
+        },
+        "summary": _build_summary(updates, comments),
+        "updates": updates,
+        "comments": comments,
+        "receiver": {"email": receiver.email},
+        "user_preference": f"{origin}/{workspace.slug}/settings/account/notifications/",
+    }
 
 
 def remove_unwanted_characters(input_text):
@@ -117,12 +288,16 @@ def create_payload(notification_data):
                         else None
                     )
 
-                if not data.get("actor_id", {}).get("activity_time", False):
-                    data[actor_id]["activity_time"] = str(
-                        datetime.fromisoformat(issue_activity.get("activity_time").rstrip("Z")).strftime(
-                            "%Y-%m-%d %H:%M:%S"
+                activity_time_value = issue_activity.get("activity_time")
+                if activity_time_value and not data.get(actor_id, {}).get("activity_time", False):
+                    try:
+                        data[actor_id]["activity_time"] = str(
+                            datetime.fromisoformat(str(activity_time_value).rstrip("Z")).strftime(
+                                "%Y-%m-%d %H:%M:%S"
+                            )
                         )
-                    )
+                    except (TypeError, ValueError):
+                        data[actor_id]["activity_time"] = str(activity_time_value)
 
     return data
 
@@ -141,7 +316,9 @@ def process_mention(mention_component):
 
 def process_html_content(content):
     if content is None:
-        return None
+        return []
+    if isinstance(content, str):
+        content = [content]
     processed_content_list = []
     for html_content in content:
         processed_content = process_mention(html_content)
@@ -161,11 +338,10 @@ def send_email_notification(issue_id, notification_data, receiver_id, email_noti
         if acquire_lock(lock_id=lock_id):
             # get the redis instance
             ri = redis_instance()
-            base_api = ri.get(str(issue_id)).decode() if ri.get(str(issue_id)) else None
-
-            # Skip if base api is not present
-            if not base_api:
-                return
+            raw_base_api = ri.get(str(issue_id))
+            if isinstance(raw_base_api, bytes):
+                raw_base_api = raw_base_api.decode()
+            base_api = (raw_base_api or "").rstrip("/")
 
             data = create_payload(notification_data=notification_data)
 
@@ -181,84 +357,80 @@ def send_email_notification(issue_id, notification_data, receiver_id, email_noti
             ) = get_email_configuration()
 
             receiver = User.objects.get(pk=receiver_id)
-            issue = Issue.objects.get(pk=issue_id)
-            template_data = []
-            total_changes = 0
+            issue = Issue.objects.select_related("state", "project", "project__workspace").get(pk=issue_id)
+            updates = []
             comments = []
-            actors_involved = []
             for actor_id, changes in data.items():
                 actor = User.objects.get(pk=actor_id)
-                total_changes = total_changes + len(changes)
-                comment = changes.pop("comment", False)
-                mention = changes.pop("mention", False)
-                actors_involved.append(actor_id)
+                actor_name = _user_display_name(actor)
+                actor_initials = _actor_initials(actor_name)
+                activity_time = _format_activity_time(changes.pop("activity_time", None))
+                comment = changes.pop("comment", None)
+                mention = changes.pop("mention", None)
                 if comment:
-                    comments.append(
-                        {
-                            "actor_comments": comment,
-                            "actor_detail": {
-                                "avatar_url": f"{base_api}{actor.avatar_url}",
-                                "first_name": actor.first_name,
-                                "last_name": actor.last_name,
-                            },
-                        }
-                    )
+                    body = _comment_body(comment.get("new_value"))
+                    if body:
+                        comments.append(
+                            {
+                                "actor_name": actor_name,
+                                "actor_initials": actor_initials,
+                                "activity_time": activity_time,
+                                "body": body,
+                            }
+                        )
                 if mention:
-                    mention["new_value"] = process_html_content(mention.get("new_value"))
-                    mention["old_value"] = process_html_content(mention.get("old_value"))
-                    comments.append(
+                    body = _comment_body(process_html_content(mention.get("new_value")))
+                    if body:
+                        comments.append(
+                            {
+                                "actor_name": actor_name,
+                                "actor_initials": actor_initials,
+                                "activity_time": activity_time,
+                                "body": body,
+                            }
+                        )
+
+                normalized_changes = []
+                for field, values in changes.items():
+                    if not isinstance(values, dict):
+                        continue
+                    old_value = ", ".join(_clean_values(values.get("old_value")))
+                    new_value = ", ".join(_clean_values(values.get("new_value")))
+                    if not old_value and not new_value:
+                        continue
+                    if new_value and not old_value:
+                        kind = "added"
+                    elif old_value and not new_value:
+                        kind = "removed"
+                    else:
+                        kind = "change"
+                    normalized_changes.append(
                         {
-                            "actor_comments": mention,
-                            "actor_detail": {
-                                "avatar_url": f"{base_api}{actor.avatar_url}",
-                                "first_name": actor.first_name,
-                                "last_name": actor.last_name,
-                            },
+                            "field_label": _field_label(field),
+                            "old_value": old_value,
+                            "new_value": new_value,
+                            "kind": kind,
                         }
                     )
-                activity_time = changes.pop("activity_time")
-                # Parse the input string into a datetime object
-                formatted_time = datetime.strptime(activity_time, "%Y-%m-%d %H:%M:%S").strftime("%H:%M %p")
-
-                if changes:
-                    template_data.append(
+                if normalized_changes:
+                    updates.append(
                         {
-                            "actor_detail": {
-                                "avatar_url": f"{base_api}{actor.avatar_url}",
-                                "first_name": actor.first_name,
-                                "last_name": actor.last_name,
-                            },
-                            "changes": changes,
-                            "issue_details": {
-                                "name": issue.name,
-                                "identifier": f"{issue.project.identifier}-{issue.sequence_id}",
-                            },
-                            "activity_time": str(formatted_time),
+                            "actor_name": actor_name,
+                            "actor_initials": actor_initials,
+                            "activity_time": activity_time,
+                            "changes": normalized_changes,
                         }
                     )
-
-            summary = "Updates were made to the issue by"
 
             # Send the mail
             subject = f"{issue.project.identifier}-{issue.sequence_id} {remove_unwanted_characters(issue.name)}"
-            context = {
-                "data": template_data,
-                "summary": summary,
-                "actors_involved": len(set(actors_involved)),
-                "issue": {
-                    "issue_identifier": f"{str(issue.project.identifier)}-{str(issue.sequence_id)}",
-                    "name": issue.name,
-                    "issue_url": f"{base_api}/{str(issue.project.workspace.slug)}/projects/{str(issue.project.id)}/issues/{str(issue.id)}",  # noqa: E501
-                },
-                "receiver": {"email": receiver.email},
-                "issue_url": f"{base_api}/{str(issue.project.workspace.slug)}/projects/{str(issue.project.id)}/issues/{str(issue.id)}",  # noqa: E501
-                "project_url": f"{base_api}/{str(issue.project.workspace.slug)}/projects/{str(issue.project.id)}/issues/",  # noqa: E501
-                "workspace": str(issue.project.workspace.slug),
-                "project": str(issue.project.name),
-                "user_preference": f"{base_api}/{str(issue.project.workspace.slug)}/settings/account/notifications/",
-                "comments": comments,
-                "entity_type": "issue",
-            }
+            context = build_issue_update_context(
+                issue=issue,
+                receiver=receiver,
+                updates=updates,
+                comments=comments,
+                base_api=base_api,
+            )
             html_content = render_to_string("emails/notifications/issue-updates.html", context)
             text_content = generate_plain_text_from_html(html_content)
 

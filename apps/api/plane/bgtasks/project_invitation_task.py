@@ -4,6 +4,7 @@
 
 # Python imports
 import logging
+from urllib.parse import quote
 
 # Third party imports
 from celery import shared_task
@@ -15,6 +16,7 @@ from django.template.loader import render_to_string
 
 # Module imports
 from plane.db.models import Project, ProjectMemberInvite, User
+from plane.db.models.workspace import ROLE_CHOICES
 from plane.license.utils.instance_value import get_email_configuration
 from plane.utils.email import generate_plain_text_from_html
 from plane.utils.exception_logger import log_exception
@@ -24,18 +26,23 @@ from plane.utils.exception_logger import log_exception
 def project_invitation(email, project_id, token, current_site, invitor):
     try:
         user = User.objects.get(email=invitor)
-        project = Project.objects.get(pk=project_id)
+        project = Project.objects.select_related("workspace").get(pk=project_id)
         project_member_invite = ProjectMemberInvite.objects.get(token=token, email=email)
 
-        relativelink = f"/project-invitations/?invitation_id={project_member_invite.id}&email={email}&slug={project.workspace.slug}&project_id={str(project_id)}"  # noqa: E501
+        relativelink = f"/project-invitations/?invitation_id={project_member_invite.id}&email={email}&slug={project.workspace.slug}&project_id={str(project_id)}&token={quote(token, safe='')}"  # noqa: E501
         abs_url = current_site + relativelink
 
-        subject = f"{user.first_name or user.display_name or user.email} invited you to join {project.name} on Plane"
+        inviter_name = user.first_name or user.display_name or user.email
+        subject = f"{inviter_name} invited you to join {project.name} on Plane"
 
         context = {
             "email": email,
-            "first_name": user.first_name,
+            "first_name": inviter_name,
             "project_name": project.name,
+            "project_identifier": project.identifier,
+            "workspace_name": project.workspace.name,
+            "inviter_email": user.email,
+            "role_label": dict(ROLE_CHOICES).get(project_member_invite.role, "Member"),
             "invitation_url": abs_url,
             "current_site": current_site,
         }

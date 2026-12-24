@@ -13,7 +13,17 @@
 import re
 
 # Django imports
+from django.conf import settings
 from django.utils.html import strip_tags
+
+
+DEFAULT_PRODUCT_URL = "https://plane.dhdtech.io"
+
+
+def get_product_url():
+    """Return the product base URL without a trailing slash."""
+    url = getattr(settings, "WEB_URL", None) or getattr(settings, "APP_BASE_URL", None) or DEFAULT_PRODUCT_URL
+    return url.rstrip("/")
 
 
 def generate_plain_text_from_html(html_content):

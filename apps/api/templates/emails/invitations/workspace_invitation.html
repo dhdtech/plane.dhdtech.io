@@ -1,301 +1,59 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>{{first_name}} invited you to {{workspace_name}} on Plane</title>
-
-    <style>
-      /* Basic resets for email clients */
-      body,
-      table,
-      td,
-      p {
-        margin: 0;
-        padding: 0;
-      }
-
-      img {
-        border: 0;
-        line-height: 100%;
-        text-decoration: none;
-        -ms-interpolation-mode: bicubic;
-      }
-
-      table {
-        border-collapse: collapse;
-      }
-
-      /* Mobile adjustments */
-      @media only screen and (max-width: 600px) {
-        .email-container {
-          width: 100% !important;
-        }
-
-        .email-content {
-          padding: 24px 20px !important;
-        }
-
-        .email-footer {
-          padding: 0 20px 16px 20px !important;
-        }
-      }
-    </style>
-  </head>
-
-  <body
-    bgcolor="#0a0a0a"
-    style="
-      margin: 0;
-      padding: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
-        sans-serif;
-      font-weight: 400;
-      color: #474747;
-      -webkit-font-smoothing: antialiased;
-      -webkit-text-size-adjust: none;
-      background-color: #0a0a0a;
-    "
-  >
-    <!-- Preheader (hidden) -->
-    <span
-      class="preheader"
-      style="
-        display: none;
-        font-size: 1px;
-        color: transparent;
-        line-height: 1px;
-        max-height: 0;
-        max-width: 0;
-        opacity: 0;
-        overflow: hidden;
-        mso-hide: all;
-        visibility: hidden;
-      "
-    >
-      {{first_name}} has invited you to join {{workspace_name}} on Plane.
-    </span>
-
-    <!-- Outer Wrapper -->
-    <center
-      class="email-body"
-      style="width: 100%; background-color: #0a0a0a; padding: 40px 0;"
-    >
-      <!-- HEADER -->
-      <table role="presentation" width="100%">
+{% extends "emails/base.html" %}
+{% block email_title %}You've been invited to {{ workspace_name }} · Plane{% endblock %}
+{% block preheader %}{{ first_name }} invited you to join {{ workspace_name }} on Plane.{% endblock %}
+{% block content %}
+<p class="eyebrow" style="margin:0 0 12px 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Workspace invitation</p>
+<h1 class="h1" style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#0a0a0a;">You've been invited to {{ workspace_name }}</h1>
+<p style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">{{ first_name }} invited you to join the {{ workspace_name }} workspace on Plane.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="panel" style="background-color:#fafaf9;border:1px solid #e7e5e4;border-radius:6px;margin:0 0 20px 0;">
+  <tr>
+    <td style="padding:16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td></td>
-
-          <td
-            class="email-container"
-            width="620"
-            style="width: 620px; max-width: 620px; margin: 0 auto;"
-          >
-            <table
-              role="presentation"
-              width="100%"
-              style="background-color: #0a0a0a;"
-            >
-              <tr>
-                <td style="padding: 24px 40px; text-align: center;">
-                  <img src="https://plane.dhdtech.io/static/logos/Logo.png" width="48" height="48" alt="DHDTech" style="display: block; width: 48px; height: 48px; margin: 0 auto;" />
-                </td>
-              </tr>
-            </table>
-          </td>
-
-          <td></td>
+          <td class="detail-label detail-first" width="150" valign="top" style="width:150px;padding:0 12px 0 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Workspace</td>
+          <td class="detail-value" valign="top" style="padding:0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a;">{{ workspace_name }}</td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding:12px 0 0 0;"><div style="border-top:1px solid #e7e5e4;height:1px;line-height:1px;font-size:1px;">&nbsp;</div></td>
+        </tr>
+        <tr>
+          <td class="detail-label" width="150" valign="top" style="width:150px;padding:12px 12px 0 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Invited by</td>
+          <td class="detail-value" valign="top" style="padding:12px 0 0 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a;">{{ first_name }}<br><span style="font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:12px;color:#57534e;">{{ inviter_email }}</span></td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding:12px 0 0 0;"><div style="border-top:1px solid #e7e5e4;height:1px;line-height:1px;font-size:1px;">&nbsp;</div></td>
+        </tr>
+        <tr>
+          <td class="detail-label" width="150" valign="top" style="width:150px;padding:12px 12px 0 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Role</td>
+          <td class="detail-value" valign="top" style="padding:12px 0 0 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.5;color:#1a1a1a;">{{ role_label }}</td>
+        </tr>
+        <tr>
+          <td colspan="2" style="padding:12px 0 0 0;"><div style="border-top:1px solid #e7e5e4;height:1px;line-height:1px;font-size:1px;">&nbsp;</div></td>
+        </tr>
+        <tr>
+          <td class="detail-label" width="150" valign="top" style="width:150px;padding:12px 12px 0 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Invited email</td>
+          <td class="detail-value" valign="top" style="padding:12px 0 0 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;line-height:1.5;color:#1a1a1a;word-break:break-word;">{{ email }}</td>
         </tr>
       </table>
-
-      <!-- BODY (card under header) -->
-      <table role="presentation" width="100%">
-        <tr>
-          <td></td>
-
-          <td
-            class="email-container"
-            width="620"
-            style="width: 620px; max-width: 620px; margin: 0 auto;"
-          >
-            <table
-              role="presentation"
-              width="100%"
-              class="email-content"
-              style="background-color: #ffffff; padding: 32px 40px 32px 40px;"
-            >
-              <tr>
-                <td
-                  style="
-                    font-size: 16px;
-                    line-height: 1.5;
-                    color: #474747;
-                    padding: 24px;
-                  "
-                >
-                  <!-- ========================================= -->
-                  <!--        PLANE WORKSPACE INVITE EMAIL       -->
-                  <!-- ========================================= -->
-
-                  <!-- Heading -->
-                  <h1
-                    style="
-                      margin: 0 0 12px;
-                      font-size: 22px;
-                      line-height: 1.35;
-                      font-weight: 600;
-                      color: #111111;
-                    "
-                  >
-                    Join {{workspace_name}} on Plane
-                  </h1>
-
-                  <!-- Intro copy -->
-                  <p style="margin: 0 0 12px;">
-                    {{first_name}} has invited you to collaborate with them in
-                    <strong>{{workspace_name}}</strong> workspace on Plane.
-                  </p>
-
-                  <!-- Primary button -->
-                  <table
-                    role="presentation"
-                    cellspacing="0"
-                    cellpadding="0"
-                    border="0"
-                    style="margin: 0 0 24px;"
-                  >
-                    <tr>
-                      <td>
-                        <a
-                          href="{{abs_url}}"
-                          target="_blank"
-                          style="
-                            background-color: #6366f1;
-                            border-radius: 0;
-                            color: #ffffff;
-                            padding: 12px 24px;
-                            text-align: center;
-                            text-decoration: none;
-                            display: inline-block;
-                            font-size: 16px;
-                            font-weight: 500;
-                            white-space: nowrap;
-                          "
-                        >
-                          Accept invite
-                        </a>
-                      </td>
-                    </tr>
-                  </table>
-
-                  <!-- Secondary info -->
-                  <p
-                    style="
-                      margin: 0;
-                      font-size: 13px;
-                      line-height: 1.6;
-                      color: #5f5e5e;
-                    "
-                  >
-                    If the button doesn’t work, copy and paste this link into
-                    your browser:
-                  </p>
-
-                  <p
-                    style="
-                      margin: 6px 0 0;
-                      font-size: 13px;
-                      line-height: 1.6;
-                      color: #5f5e5e;
-                    "
-                  >
-                    <span
-                      style="
-                        display: inline-block;
-                        font-family: 'Courier New', Courier, monospace;
-                        font-size: 12px;
-                        background-color: #f3f3f3;
-                        padding: 4px 6px;
-                        border-radius: 0;
-                        border: 1px solid #e9e9e9;
-                        word-break: break-all;
-                      "
-                      >{{abs_url}}</span
-                    >
-                  </p>
-
-                  <!-- Note -->
-                  <p
-                    style="
-                      margin: 16px 0 0;
-                      font-size: 13px;
-                      line-height: 1.6;
-                      color: #5f5e5e;
-                    "
-                  >
-                    Note: This invitation was intended for
-                    <span
-                      style="
-                        font-family: 'Courier New', Courier, monospace;
-                        font-size: 12px;
-                        background-color: #f3f3f3;
-                        padding: 2px 4px;
-                        border-radius: 0;
-                        border: 1px solid #e9e9e9;
-                      "
-                      >{{email}}</span
-                    >. If you were not expecting this invitation, you can ignore
-                    this email.
-                  </p>
-                </td>
-              </tr>
-            </table>
-          </td>
-
-          <td></td>
-        </tr>
-      </table>
-
-      <!-- FOOTER (simple, aligned with body) -->
-      <table role="presentation" width="100%">
-        <tr>
-          <td></td>
-
-          <td
-            class="email-container"
-            width="620"
-            style="width: 620px; max-width: 620px; margin: 0 auto;"
-          >
-            <table
-              role="presentation"
-              width="100%"
-              class="email-footer"
-              style="background-color: #ffffff; padding: 0 40px 16px 40px;"
-            >
-              <tr>
-                <td
-                  style="
-                    border-top: 1px solid #e9e9e9;
-                    padding: 24px;
-                    font-size: 12px;
-                    line-height: 1.6;
-                    color: #979797;
-                    text-align: left;
-                  "
-                >
-                  <p style="margin: 0;">
-                    DHDTech.io
-                  </p>
-                </td>
-              </tr>
-            </table>
-          </td>
-
-          <td></td>
-        </tr>
-      </table>
-    </center>
-
-    <base target="_blank" />
-  </body>
-</html>
+    </td>
+  </tr>
+</table>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0 0;">
+  <tr>
+    <td align="center" bgcolor="#4f46e5" style="border-radius:9999px;background-color:#4f46e5;">
+      <a href="{{ abs_url }}" target="_blank" class="btn" style="display:inline-block;min-height:44px;padding:13px 28px;border-radius:9999px;background-color:#4f46e5;color:#ffffff;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;text-align:center;box-sizing:border-box;">Accept invitation</a>
+    </td>
+  </tr>
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0 0;">
+  <tr>
+    <td style="padding:0 0 8px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:13px;line-height:1.5;color:#57534e;">Button not working? Paste this link into your browser:</td>
+  </tr>
+  <tr>
+    <td class="url-box" style="background-color:#f5f5f4;border:1px solid #e7e5e4;border-radius:6px;padding:12px 14px;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:12px;line-height:1.55;word-break:break-all;overflow-wrap:anywhere;">
+      <a href="{{ abs_url }}" target="_blank" style="color:#4338ca;text-decoration:underline;word-break:break-all;">{{ abs_url }}</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:20px 0 0 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:14px;line-height:1.6;color:#57534e;">If you weren't expecting this invitation, you can ignore this email — nothing changes unless you accept.</p>
+{% endblock %}

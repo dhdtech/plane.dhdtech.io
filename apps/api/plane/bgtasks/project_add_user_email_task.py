@@ -26,20 +26,24 @@ def project_add_user_email(current_site, project_member_id, invitor_id):
     try:
         # Get the invitor
         invitor = User.objects.get(pk=invitor_id)
-        inviter_first_name = invitor.first_name
+        inviter_first_name = invitor.first_name or invitor.display_name or invitor.email
         # Get the project member
-        project_member = ProjectMember.objects.get(pk=project_member_id)
+        project_member = ProjectMember.objects.select_related("project", "workspace", "member").get(
+            pk=project_member_id
+        )
         # Get the project member details
         project_name = project_member.project.name
         workspace_name = project_member.workspace.name
         member_email = project_member.member.email
-        project_url = f"{current_site}/{project_member.workspace.slug}/projects/{project_member.project_id}/issues"
+        project_url = f"{str(current_site).rstrip('/')}/{project_member.project.identifier}"
         # set the context
         context = {
             "project_name": project_name,
+            "project_identifier": project_member.project.identifier,
             "workspace_name": workspace_name,
             "email": member_email,
             "inviter_first_name": inviter_first_name,
+            "inviter_email": invitor.email,
             "project_url": project_url,
         }
 

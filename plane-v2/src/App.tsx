@@ -1,29 +1,48 @@
-import { Component, useCallback, useEffect, useMemo, useState, type ErrorInfo, type ReactNode } from 'react';
-import { AppContext, type PreviewState } from './app/context';
-import { legacyAuthPathFor, navigate, useHashPath } from './app/router';
-import { PlaneWorkspaceProvider, usePlane } from './app/workspace';
-import { parseProjectRoute } from './app/util';
-import { mapLegacyAnalyticsAddress } from './app/reporting';
-import { AppShell } from './components/AppShell';
-import { AdminPage } from './pages/AdminPage';
-import { AnalyticsPage } from './pages/AnalyticsPage';
-import { AuthPage } from './pages/AuthPage';
-import { BillingPage } from './pages/BillingPage';
-import { CyclesPage } from './pages/CyclesPage';
-import { HomePage } from './pages/HomePage';
-import { InboxPage } from './pages/InboxPage';
-import { IssueDetailPage } from './pages/IssueDetailPage';
-import { ModulesPage } from './pages/ModulesPage';
-import { NotificationsPage } from './pages/NotificationsPage';
-import { OnboardingPage } from './pages/OnboardingPage';
-import { PagesPage } from './pages/PagesPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { ReportsPage } from './pages/ReportsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SpacePage } from './pages/SpacePage';
-import { StickiesPage } from './pages/StickiesPage';
-import { WorkItemsPage } from './pages/WorkItemsPage';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { AppContext, type PreviewState } from "./app/context";
+import {
+  clearPendingShortPath,
+  navigate,
+  prettyKeyFromPathname,
+  prettyPathForInternalPath,
+  readPath,
+  readPendingShortPath,
+  registerProjectEntryResolver,
+  registerRouteProject,
+  registerRouteProjects,
+  rememberPendingShortPath,
+  useHashPath,
+  legacyAuthPathFor,
+  type PrettyKey,
+} from "./app/router";
+import { mostViewedProjectPath } from "./app/views";
+import { PlaneWorkspaceProvider, usePlane } from "./app/workspace";
+import { parseProjectRoute } from "./app/util";
+import { getIssueByKey } from "./api/data";
+import type { PlaneProject } from "./api/types";
+import { mapLegacyAnalyticsAddress } from "./app/reporting";
+import { AppShell } from "./components/AppShell";
+import { AdminPage } from "./pages/AdminPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { AuthPage } from "./pages/AuthPage";
+import { BillingPage } from "./pages/BillingPage";
+import { CyclesPage } from "./pages/CyclesPage";
+import { HomePage } from "./pages/HomePage";
+import { InboxPage } from "./pages/InboxPage";
+import { IssueDetailPage } from "./pages/IssueDetailPage";
+import { ModulesPage } from "./pages/ModulesPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
+import { OnboardingPage } from "./pages/OnboardingPage";
+import { PagesPage } from "./pages/PagesPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { ReportsPage } from "./pages/ReportsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { SpacePage } from "./pages/SpacePage";
+import { StickiesPage } from "./pages/StickiesPage";
+import { WorkItemsPage } from "./pages/WorkItemsPage";
+
+registerProjectEntryResolver((projectId) => mostViewedProjectPath(projectId));
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -31,7 +50,7 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
     return { error };
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Render error', error, info);
+    console.error("Render error", error, info);
   }
   componentDidUpdate(prevProps: { resetKey: string }) {
     if (prevProps.resetKey !== this.props.resetKey && this.state.error) {
@@ -43,8 +62,12 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
       return (
         <div className="page" style={{ padding: 24 }}>
           <div className="card stack" role="alert">
-            <h1 style={{ margin: 0, fontSize: 18, color: 'var(--color-text-heading)' }}>This view could not be rendered</h1>
-            <p className="muted" style={{ margin: 0 }}>{this.state.error.message}</p>
+            <h1 style={{ margin: 0, fontSize: 18, color: "var(--color-text-heading)" }}>
+              This view could not be rendered
+            </h1>
+            <p className="muted" style={{ margin: 0 }}>
+              {this.state.error.message}
+            </p>
             <div>
               <button type="button" className="btn-primary" onClick={() => this.setState({ error: null })}>
                 Try again
@@ -58,68 +81,191 @@ class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string },
   }
 }
 
-const AUTH_ROUTES = ['/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/accounts/forgot-password', '/accounts/reset-password', '/accounts/set-password', '/onboarding'];
+const AUTH_ROUTES = new Set([
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/accounts/forgot-password",
+  "/accounts/reset-password",
+  "/accounts/set-password",
+  "/onboarding",
+]);
 
 function isAuthRoute(path: string): boolean {
-  return AUTH_ROUTES.includes(path);
+  return AUTH_ROUTES.has(path);
 }
 
 function isPublicRoute(path: string): boolean {
-  return path.startsWith('/spaces/');
+  return path.startsWith("/spaces/");
 }
 
 function pageFor(path: string) {
   if (isAuthRoute(path)) return <AuthPage />;
-  if (path === '/admin' || path.startsWith('/admin/')) return <AdminPage />;
-  if (path.startsWith('/spaces/')) return <SpacePage />;
+  if (path === "/admin" || path.startsWith("/admin/")) return <AdminPage />;
+  if (path.startsWith("/spaces/")) return <SpacePage />;
 
   const route = parseProjectRoute(path);
   if (route.isIssue) return <IssueDetailPage />;
   if (route.isWorkItems) return <WorkItemsPage />;
 
-  if (path === '/app/home' || path === '/app' || path === '/') return <HomePage />;
-  if (path === '/app/projects') return <ProjectsPage />;
-  if (path === '/app/cycles') return <CyclesPage />;
-  if (path === '/app/modules') return <ModulesPage />;
-  if (path === '/app/pages') return <PagesPage />;
-  if (path === '/app/stickies') return <StickiesPage />;
-  if (path.startsWith('/app/reports')) return <ReportsPage />;
-  if (path === '/app/analytics' || path.startsWith('/app/analytics/')) return <ReportsPage />;
-  if (path === '/app/inbox') return <InboxPage />;
-  if (path === '/app/notifications') return <NotificationsPage />;
-  if (path === '/app/settings/workspace') return <SettingsPage />;
-  if (path === '/app/settings/project') return <SettingsPage />;
-  if (path === '/app/profile') return <ProfilePage />;
-  if (path === '/app/billing') return <BillingPage />;
+  if (path === "/app/home" || path === "/app" || path === "/") return <HomePage />;
+  if (path === "/app/projects") return <ProjectsPage />;
+  if (path === "/app/cycles") return <CyclesPage />;
+  if (path === "/app/modules") return <ModulesPage />;
+  if (path === "/app/pages") return <PagesPage />;
+  if (path === "/app/stickies") return <StickiesPage />;
+  if (path.startsWith("/app/reports")) return <ReportsPage />;
+  if (path === "/app/analytics" || path.startsWith("/app/analytics/")) return <ReportsPage />;
+  if (path === "/app/inbox") return <InboxPage />;
+  if (path === "/app/notifications") return <NotificationsPage />;
+  if (path === "/app/settings/workspace") return <SettingsPage />;
+  if (path === "/app/settings/project") return <SettingsPage />;
+  if (path === "/app/profile") return <ProfilePage />;
+  if (path === "/app/billing") return <BillingPage />;
   return <HomePage />;
 }
 
 function AppSplash() {
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface-default)' }}>
-      <div className="stack" style={{ alignItems: 'center', gap: 14 }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "var(--color-surface-default)",
+      }}
+    >
+      <div className="stack" style={{ alignItems: "center", gap: 14 }}>
         <div className="plane-lockup" style={{ padding: 0, minHeight: 0 }}>
           <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" style={{ height: 32 }} />
           <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" style={{ height: 32 }} />
         </div>
-        <span className="muted" role="status">Loading your workspace…</span>
+        <span className="muted" role="status">
+          Loading your workspace…
+        </span>
       </div>
     </div>
   );
 }
 
+function currentPrettyKey(): PrettyKey | null {
+  const hash = window.location.hash.replace(/^#/, "");
+  if (hash && hash !== "/") return null;
+  return prettyKeyFromPathname(window.location.pathname, window.location.search);
+}
+
+async function resolvePrettyTarget(slug: string, projects: PlaneProject[], key: PrettyKey): Promise<string> {
+  if (key.kind === "issue") {
+    const dash = key.raw.lastIndexOf("-");
+    const projectKey = key.raw.slice(0, dash);
+    const sequence = key.raw.slice(dash + 1);
+    const project = projects.find((entry) => entry.identifier.toLowerCase() === projectKey.toLowerCase());
+    if (project) {
+      return `/app/projects/${project.id}/issues/${encodeURIComponent(`${project.identifier}-${sequence}`)}`;
+    }
+    try {
+      const detail = await getIssueByKey(slug, key.raw);
+      if (detail?.project_id) {
+        const known = projects.find((entry) => entry.id === detail.project_id);
+        if (known) {
+          return `/app/projects/${detail.project_id}/issues/${encodeURIComponent(`${known.identifier}-${detail.sequence_id}`)}`;
+        }
+        registerRouteProject({ id: detail.project_id, identifier: projectKey });
+        return `/app/projects/${detail.project_id}/issues/${encodeURIComponent(key.raw)}`;
+      }
+    } catch {
+      /* fall through to home */
+    }
+    return "/app/home";
+  }
+  const project = projects.find((entry) => entry.identifier.toLowerCase() === key.raw.toLowerCase());
+  if (!project) return "/app/home";
+  if (key.search) return `/app/projects/${project.id}/work-items${key.search}`;
+  return mostViewedProjectPath(project.id);
+}
+
 function AuthenticatedApp() {
   const path = useHashPath();
-  const { sessionLoading, authenticated, user } = usePlane();
-  const [previewState, setPreviewState] = useState<PreviewState>('ready');
+  const { sessionLoading, authenticated, user, workspace, projects } = usePlane();
+  registerRouteProjects(projects);
+  const [previewState, setPreviewState] = useState<PreviewState>("ready");
   const [createSignal, setCreateSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [resolvingShortUrl, setResolvingShortUrl] = useState(() =>
+    Boolean(currentPrettyKey() ?? readPendingShortPath())
+  );
+  const resolvingShortRef = useRef(false);
 
   useEffect(() => {
-    if (!window.location.hash && !legacyAuthPathFor(window.location.pathname)) {
-      window.location.hash = '#/app/home';
+    const hash = window.location.hash;
+    const pretty = prettyKeyFromPathname(window.location.pathname, window.location.search);
+    if (!pretty) {
+      if (!hash && !legacyAuthPathFor(window.location.pathname)) {
+        navigate("/app/home", { replace: true });
+      }
+      return;
     }
+    if (hash && hash !== "#" && hash !== "#/") {
+      window.history.replaceState(window.history.state, "", `/${hash}`);
+      return;
+    }
+    rememberPendingShortPath(pretty);
   }, []);
+
+  useEffect(() => {
+    if (sessionLoading) return;
+    const fromPath = currentPrettyKey();
+    const pending = fromPath ?? readPendingShortPath();
+    if (!pending) {
+      setResolvingShortUrl(false);
+      return;
+    }
+    if (fromPath && path !== "/app/home" && readPath() === path) {
+      setResolvingShortUrl(false);
+      return;
+    }
+    if (!authenticated) {
+      rememberPendingShortPath(pending);
+      return;
+    }
+    if (resolvingShortRef.current) return;
+    if (!workspace) {
+      clearPendingShortPath();
+      navigate("/app/home", { replace: true });
+      setResolvingShortUrl(false);
+      return;
+    }
+    resolvingShortRef.current = true;
+    setResolvingShortUrl(true);
+    clearPendingShortPath();
+    let cancelled = false;
+    let completed = false;
+    (async () => {
+      let target = "/app/home";
+      try {
+        target = await resolvePrettyTarget(workspace.slug, projects, pending);
+      } catch {
+        target = "/app/home";
+      }
+      if (cancelled) return;
+      completed = true;
+      resolvingShortRef.current = false;
+      const targetHref = prettyPathForInternalPath(target);
+      const currentRel = `${window.location.pathname}${window.location.search}`;
+      if (targetHref !== null && targetHref === currentRel && path === target) {
+        setResolvingShortUrl(false);
+        return;
+      }
+      navigate(target, { replace: true });
+      setResolvingShortUrl(false);
+    })();
+    return () => {
+      cancelled = true;
+      if (!completed) resolvingShortRef.current = false;
+    };
+  }, [sessionLoading, authenticated, workspace, projects, path]);
 
   useEffect(() => {
     const mapping = mapLegacyAnalyticsAddress(path);
@@ -129,11 +275,11 @@ function AuthenticatedApp() {
   useEffect(() => {
     if (sessionLoading) return;
     if (isAuthRoute(path)) {
-      if (authenticated && path !== '/onboarding') navigate('/app/home');
+      if (authenticated && path !== "/onboarding") navigate("/app/home");
       return;
     }
     if (!isPublicRoute(path) && !authenticated) {
-      navigate('/sign-in');
+      navigate("/sign-in");
     }
   }, [sessionLoading, authenticated, path, user]);
 
@@ -145,8 +291,18 @@ function AuthenticatedApp() {
   const clearCreateSignal = useCallback(() => setCreateSignal(0), []);
 
   const value = useMemo(
-    () => ({ path, navigate, previewState, setPreviewState, createSignal, requestCreate, clearCreateSignal, paletteOpen, setPaletteOpen }),
-    [path, previewState, createSignal, requestCreate, clearCreateSignal, paletteOpen],
+    () => ({
+      path,
+      navigate,
+      previewState,
+      setPreviewState,
+      createSignal,
+      requestCreate,
+      clearCreateSignal,
+      paletteOpen,
+      setPaletteOpen,
+    }),
+    [path, previewState, createSignal, requestCreate, clearCreateSignal, paletteOpen]
   );
 
   if (sessionLoading) return <AppSplash />;
@@ -154,8 +310,8 @@ function AuthenticatedApp() {
   const authRoute = isAuthRoute(path);
   const publicRoute = isPublicRoute(path);
   if (authRoute) {
-    if (authenticated && path !== '/onboarding') return <AppSplash />;
-    if (path === '/onboarding') return <OnboardingPage />;
+    if (authenticated && path !== "/onboarding") return <AppSplash />;
+    if (path === "/onboarding") return <OnboardingPage />;
     return (
       <AppContext.Provider value={value}>
         <ErrorBoundary resetKey={path}>
@@ -173,6 +329,7 @@ function AuthenticatedApp() {
       </AppContext.Provider>
     );
   }
+  if (resolvingShortUrl) return <AppSplash />;
   if (!authenticated) return <AppSplash />;
 
   return (

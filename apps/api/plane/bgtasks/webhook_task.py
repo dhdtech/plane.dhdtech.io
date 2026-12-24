@@ -191,17 +191,18 @@ def send_webhook_deactivation_email(webhook_id: str, receiver_id: str, current_s
         ) = get_email_configuration()
 
         receiver = User.objects.get(pk=receiver_id)
-        webhook = Webhook.objects.get(pk=webhook_id)
+        webhook = Webhook.objects.select_related("workspace").get(pk=webhook_id)
 
         # Get the webhook payload
         subject = "Webhook Deactivated"
-        message = f"Webhook {webhook.url} has been deactivated due to failed requests."
 
         # Send the mail
         context = {
             "email": receiver.email,
-            "message": message,
             "webhook_url": f"{current_site}/{str(webhook.workspace.slug)}/settings/webhooks/{str(webhook.id)}",
+            "workspace_name": webhook.workspace.name,
+            "webhook_endpoint": webhook.url,
+            "reason": reason or "Repeated delivery failures.",
         }
         html_content = render_to_string("emails/notifications/webhook-deactivate.html", context)
         text_content = generate_plain_text_from_html(html_content)

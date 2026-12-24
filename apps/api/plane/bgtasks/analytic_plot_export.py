@@ -18,10 +18,10 @@ from django.db import models
 from django.db.models.functions import Cast, Concat
 
 # Module imports
-from plane.db.models import Issue
+from plane.db.models import Issue, Workspace
 from plane.license.utils.instance_value import get_email_configuration
 from plane.utils.analytics_plot import build_graph_plot
-from plane.utils.email import generate_plain_text_from_html
+from plane.utils.email import generate_plain_text_from_html, get_product_url
 from plane.utils.exception_logger import log_exception
 from plane.utils.issue_filters import issue_filters
 from plane.utils.csv_utils import sanitize_csv_row
@@ -52,7 +52,18 @@ MODULE_ID = "issue_module__module_id"
 def send_export_email(email, slug, csv_buffer, rows):
     """Helper function to send export email."""
     subject = "Your Export is ready"
-    html_content = render_to_string("emails/exports/analytics.html", {})
+    filename = f"{slug}-analytics.csv"
+    csv_buffer.seek(0)
+    row_count = max(sum(1 for _ in csv.reader(io.StringIO(csv_buffer.getvalue()))) - 1, 0)
+    workspace_name = Workspace.objects.filter(slug=slug).values_list("name", flat=True).first() or slug
+    context = {
+        "workspace_name": workspace_name,
+        "filename": filename,
+        "row_count": row_count,
+        "product_url": get_product_url(),
+        "email": email,
+    }
+    html_content = render_to_string("emails/exports/analytics.html", context)
     text_content = generate_plain_text_from_html(html_content)
 
     csv_buffer.seek(0)
@@ -83,7 +94,7 @@ def send_export_email(email, slug, csv_buffer, rows):
         to=[email],
         connection=connection,
     )
-    msg.attach(f"{slug}-analytics.csv", csv_buffer.getvalue())
+    msg.attach(filename, csv_buffer.getvalue())
     msg.send(fail_silently=False)
     return
 

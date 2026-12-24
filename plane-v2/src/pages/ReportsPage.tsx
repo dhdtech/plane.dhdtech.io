@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -9,11 +9,11 @@ import {
   RotateCcw,
   WifiOff,
   X,
-} from 'lucide-react';
-import { useApp } from '../app/context';
-import { memberName, priorityLabel } from '../app/util';
-import { usePlane } from '../app/workspace';
-import { PageHeader } from '../components/ui';
+} from "lucide-react";
+import { useApp } from "../app/context";
+import { memberName, priorityLabel } from "../app/util";
+import { usePlane } from "../app/workspace";
+import { PageHeader } from "../components/ui";
 import {
   DATE_BASIS_LABELS,
   DISTRIBUTION_DIMENSION_LABELS,
@@ -65,7 +65,7 @@ import {
   type SimpleOption,
   type StatusFilterOption,
   type VelocityView,
-} from '../app/reporting';
+} from "../app/reporting";
 
 // ── Small presentational components ────────────────────────────────────────
 
@@ -82,13 +82,13 @@ function SegmentedControl<T extends string>({
 }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     let nextIndex = index;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % options.length;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length;
-    if (event.key === 'Home') nextIndex = 0;
-    if (event.key === 'End') nextIndex = options.length - 1;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % options.length;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + options.length) % options.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = options.length - 1;
     onChange(options[nextIndex].value);
     refs.current[nextIndex]?.focus();
   };
@@ -97,13 +97,13 @@ function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={label}
       style={{
-        display: 'inline-flex',
-        flexWrap: 'wrap',
+        display: "inline-flex",
+        flexWrap: "wrap",
         gap: 2,
         padding: 3,
-        border: '1px solid var(--color-border-default)',
+        border: "1px solid var(--color-border-default)",
         borderRadius: 9,
-        background: 'var(--color-surface-raised)',
+        background: "var(--color-surface-raised)",
       }}
     >
       {options.map((option, index) => {
@@ -119,10 +119,10 @@ function SegmentedControl<T extends string>({
             aria-checked={selected}
             tabIndex={selected ? 0 : -1}
             className="view-tab"
-            data-active={selected ? 'true' : undefined}
+            data-active={selected ? "true" : undefined}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => handleKeyDown(event, index)}
-            style={{ minHeight: 44, padding: '0 12px' }}
+            style={{ minHeight: 44, padding: "0 12px" }}
           >
             {option.label}
           </button>
@@ -148,43 +148,47 @@ function MultiSelect({
   actions?: ReactNode;
 }) {
   return (
-    <details style={{ position: 'relative', minWidth: 0 }}>
+    <details style={{ position: "relative", minWidth: 0 }}>
       <summary
         className="state-select"
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
           gap: 8,
           minHeight: 44,
-          padding: '0 10px',
-          cursor: 'pointer',
-          listStyle: 'none',
-          width: '100%',
-          boxSizing: 'border-box',
+          padding: "0 10px",
+          cursor: "pointer",
+          listStyle: "none",
+          width: "100%",
+          boxSizing: "border-box",
         }}
       >
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {label}: {summary}
         </span>
-        <ChevronDown size={13} aria-hidden="true" style={{ flex: 'none' }} />
+        <ChevronDown size={13} aria-hidden="true" style={{ flex: "none" }} />
       </summary>
       <div
         style={{
           marginTop: 6,
-          border: '1px solid var(--color-border-default)',
+          border: "1px solid var(--color-border-default)",
           borderRadius: 8,
-          background: 'var(--color-surface-raised)',
+          background: "var(--color-surface-raised)",
           padding: 8,
-          display: 'flex',
-          flexDirection: 'column',
+          display: "flex",
+          flexDirection: "column",
           gap: 2,
           maxHeight: 240,
-          overflowY: 'auto',
-          boxShadow: '0 8px 20px rgba(0,0,0,.12)',
+          overflowY: "auto",
+          boxShadow: "0 8px 20px rgba(0,0,0,.12)",
         }}
       >
-        {actions ? <div className="row" style={{ gap: 8, marginBottom: 4 }}>{actions}</div> : null}
+        {actions ? (
+          <div className="row" style={{ gap: 8, marginBottom: 4 }}>
+            {actions}
+          </div>
+        ) : null}
         {options.length === 0 ? (
           <span className="muted">No options available</span>
         ) : (
@@ -192,20 +196,20 @@ function MultiSelect({
             <label
               key={option.id}
               style={{
-                display: 'flex',
-                alignItems: 'center',
+                display: "flex",
+                alignItems: "center",
                 gap: 8,
                 minHeight: 44,
                 fontSize: 12,
-                cursor: 'pointer',
-                color: 'var(--color-text-body)',
+                cursor: "pointer",
+                color: "var(--color-text-body)",
               }}
             >
               <input
                 type="checkbox"
                 checked={selected.has(option.id)}
                 onChange={(event) => onToggle(option.id, event.target.checked)}
-                style={{ width: 18, height: 18, flex: 'none' }}
+                style={{ width: 18, height: 18, flex: "none" }}
               />
               {option.color ? (
                 <span
@@ -215,12 +219,12 @@ function MultiSelect({
                     height: 10,
                     borderRadius: 99,
                     background: option.color,
-                    border: '1px solid var(--color-border-default)',
-                    flex: 'none',
+                    border: "1px solid var(--color-border-default)",
+                    flex: "none",
                   }}
                 />
               ) : null}
-              <span style={{ overflowWrap: 'anywhere' }}>{option.label}</span>
+              <span style={{ overflowWrap: "anywhere" }}>{option.label}</span>
             </label>
           ))
         )}
@@ -229,15 +233,15 @@ function MultiSelect({
   );
 }
 
-function summarizeSelected(options: SimpleOption[], selected: Set<string>, emptyLabel = 'All'): string {
+function summarizeSelected(options: SimpleOption[], selected: Set<string>, emptyLabel = "All"): string {
   if (options.length === 0) return emptyLabel;
   if (selected.size === 0) return emptyLabel;
-  if (selected.size === options.length) return 'All';
+  if (selected.size === options.length) return "All";
   if (selected.size <= 2) {
     return options
       .filter((option) => selected.has(option.id))
       .map((option) => option.label)
-      .join(', ');
+      .join(", ");
   }
   return `${selected.size} selected`;
 }
@@ -276,26 +280,35 @@ function FilterControls({
   onCustomDraftChange: (next: { start: string; end: string }) => void;
   onDateBasisChange: (basis: DateBasis) => void;
   onStatusToggle: (id: string, checked: boolean) => void;
-  onStatusesMode: (mode: 'default' | 'all') => void;
-  onListToggle: (key: 'assignees' | 'tags' | 'ticketTypes' | 'priorities', id: string, checked: boolean) => void;
+  onStatusesMode: (mode: "default" | "all") => void;
+  onListToggle: (key: "assignees" | "tags" | "ticketTypes" | "priorities", id: string, checked: boolean) => void;
 }) {
   const statusSummary =
-    filters.statuses === 'all'
-      ? 'All'
-      : filters.statuses === 'default'
+    filters.statuses === "all"
+      ? "All"
+      : filters.statuses === "default"
         ? selectedStatusIds.size === 0
-          ? 'None'
+          ? "None"
           : selectedStatusIds.size <= 2
             ? statusOptions
                 .filter((option) => selectedStatusIds.has(option.id))
                 .map((option) => option.label)
-                .join(', ')
+                .join(", ")
             : `${selectedStatusIds.size} selected`
-        : summarizeSelected(statusOptions, selectedStatusIds, 'None');
+        : summarizeSelected(statusOptions, selectedStatusIds, "None");
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, alignItems: 'start' }}>
-      <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+        gap: 12,
+        alignItems: "start",
+      }}
+    >
+      <label
+        style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" }}
+      >
         <span>Period</span>
         <select
           ref={periodSelectRef}
@@ -303,7 +316,7 @@ function FilterControls({
           aria-label="Period"
           value={filters.period}
           onChange={(event) => onPeriodChange(event.target.value as PeriodPreset)}
-          style={{ minHeight: 44, width: '100%' }}
+          style={{ minHeight: 44, width: "100%" }}
         >
           {PERIOD_PRESET_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
@@ -313,9 +326,11 @@ function FilterControls({
         </select>
       </label>
 
-      {filters.period === 'custom' ? (
+      {filters.period === "custom" ? (
         <>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>
+          <label
+            style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" }}
+          >
             <span>Custom start date</span>
             <input
               type="date"
@@ -323,10 +338,12 @@ function FilterControls({
               aria-label="Custom start date"
               value={customDraft.start}
               onChange={(event) => onCustomDraftChange({ start: event.target.value, end: customDraft.end })}
-              style={{ minHeight: 44, width: '100%' }}
+              style={{ minHeight: 44, width: "100%" }}
             />
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--color-text-muted)' }}>
+          <label
+            style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" }}
+          >
             <span>Custom end date</span>
             <input
               type="date"
@@ -336,21 +353,21 @@ function FilterControls({
               aria-describedby={customError ? `${idPrefix}-custom-error` : undefined}
               value={customDraft.end}
               onChange={(event) => onCustomDraftChange({ start: customDraft.start, end: event.target.value })}
-              style={{ minHeight: 44, width: '100%' }}
+              style={{ minHeight: 44, width: "100%" }}
             />
           </label>
         </>
       ) : null}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Date basis</span>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>Date basis</span>
         <SegmentedControl<DateBasis>
           label="Date basis"
           value={filters.dateBasis}
           onChange={onDateBasisChange}
           options={[
-            { value: 'status_entry', label: DATE_BASIS_LABELS.status_entry },
-            { value: 'created', label: DATE_BASIS_LABELS.created },
+            { value: "status_entry", label: DATE_BASIS_LABELS.status_entry },
+            { value: "created", label: DATE_BASIS_LABELS.created },
           ]}
         />
       </div>
@@ -363,10 +380,15 @@ function FilterControls({
         onToggle={onStatusToggle}
         actions={
           <>
-            <button type="button" className="link-btn" onClick={() => onStatusesMode('default')} style={{ minHeight: 44 }}>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => onStatusesMode("default")}
+              style={{ minHeight: 44 }}
+            >
               Completed statuses
             </button>
-            <button type="button" className="link-btn" onClick={() => onStatusesMode('all')} style={{ minHeight: 44 }}>
+            <button type="button" className="link-btn" onClick={() => onStatusesMode("all")} style={{ minHeight: 44 }}>
               All statuses
             </button>
           </>
@@ -378,31 +400,35 @@ function FilterControls({
         summary={summarizeSelected(assigneeOptions, new Set(filters.assignees))}
         options={assigneeOptions}
         selected={new Set(filters.assignees)}
-        onToggle={(id, checked) => onListToggle('assignees', id, checked)}
+        onToggle={(id, checked) => onListToggle("assignees", id, checked)}
       />
       <MultiSelect
         label="Tags"
         summary={summarizeSelected(tagOptions, new Set(filters.tags))}
         options={tagOptions}
         selected={new Set(filters.tags)}
-        onToggle={(id, checked) => onListToggle('tags', id, checked)}
+        onToggle={(id, checked) => onListToggle("tags", id, checked)}
       />
       <MultiSelect
         label="Ticket types"
         summary={summarizeSelected(ticketTypeOptions, new Set(filters.ticketTypes))}
         options={ticketTypeOptions}
         selected={new Set(filters.ticketTypes)}
-        onToggle={(id, checked) => onListToggle('ticketTypes', id, checked)}
+        onToggle={(id, checked) => onListToggle("ticketTypes", id, checked)}
       />
       <MultiSelect
         label="Priority"
         summary={summarizeSelected(priorityOptions, new Set(filters.priorities))}
         options={priorityOptions}
         selected={new Set(filters.priorities)}
-        onToggle={(id, checked) => onListToggle('priorities', id, checked)}
+        onToggle={(id, checked) => onListToggle("priorities", id, checked)}
       />
       {customError ? (
-        <p id={`${idPrefix}-custom-error`} role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--color-error)', gridColumn: '1 / -1' }}>
+        <p
+          id={`${idPrefix}-custom-error`}
+          role="alert"
+          style={{ margin: 0, fontSize: 12, color: "var(--color-error)", gridColumn: "1 / -1" }}
+        >
           {customError}
         </p>
       ) : null}
@@ -428,15 +454,15 @@ function FilterSheet({
   useEffect(() => {
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    document.body.style.overflow = "hidden";
     const panel = panelRef.current;
 
     const focusables = (): HTMLElement[] => {
       if (!panel) return [];
       return Array.from(
         panel.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
-        ),
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+        )
       ).filter((element) => element.offsetParent !== null);
     };
 
@@ -446,20 +472,20 @@ function FilterSheet({
     }, 0);
 
     const onDocumentKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
       }
     };
-    document.addEventListener('keydown', onDocumentKey);
+    document.addEventListener("keydown", onDocumentKey);
 
     const onPanelKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         event.preventDefault();
         onCloseRef.current();
         return;
       }
-      if (event.key !== 'Tab') return;
+      if (event.key !== "Tab") return;
       const list = focusables();
       if (list.length === 0) {
         event.preventDefault();
@@ -478,12 +504,12 @@ function FilterSheet({
       }
     };
 
-    panel?.addEventListener('keydown', onPanelKeyDown as unknown as EventListener);
+    panel?.addEventListener("keydown", onPanelKeyDown as unknown as EventListener);
     return () => {
       window.clearTimeout(timer);
       document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', onDocumentKey);
-      panel?.removeEventListener('keydown', onPanelKeyDown as unknown as EventListener);
+      document.removeEventListener("keydown", onDocumentKey);
+      panel?.removeEventListener("keydown", onPanelKeyDown as unknown as EventListener);
       triggerRef.current?.focus();
     };
   }, [open, triggerRef]);
@@ -505,7 +531,7 @@ function FilterSheet({
         tabIndex={-1}
       >
         <div className="sheet-head">
-          <h2 id="report-filters-title" style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}>
+          <h2 id="report-filters-title" style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}>
             Report filters
           </h2>
           <button
@@ -513,7 +539,7 @@ function FilterSheet({
             className="icon-btn"
             onClick={onClose}
             aria-label="Close"
-            style={{ marginLeft: 'auto', minHeight: 44, minWidth: 44 }}
+            style={{ marginLeft: "auto", minHeight: 44, minWidth: 44 }}
           >
             <X size={16} aria-hidden="true" />
           </button>
@@ -543,7 +569,7 @@ function ChartBar({
   return (
     <button
       type="button"
-      aria-label={`${datum.label}${datum.sublabel ? `, ${datum.sublabel}` : ''}: ${datum.displayValue}${datum.detail ? `, ${datum.detail}` : ''}`}
+      aria-label={`${datum.label}${datum.sublabel ? `, ${datum.sublabel}` : ""}: ${datum.displayValue}${datum.detail ? `, ${datum.detail}` : ""}`}
       aria-describedby={active ? tooltipId : undefined}
       onMouseEnter={() => setActive(datum.key)}
       onMouseLeave={() => setActive(null)}
@@ -551,51 +577,63 @@ function ChartBar({
       onBlur={() => setActive(null)}
       onClick={() => setActive(active ? null : datum.key)}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') setActive(null);
+        if (event.key === "Escape") setActive(null);
       }}
       style={{
         border: 0,
-        background: 'transparent',
+        background: "transparent",
         padding: 0,
-        cursor: 'pointer',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
+        cursor: "pointer",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "flex-end",
         gap: 4,
         minWidth: 52,
-        flex: '1 1 0',
+        flex: "1 1 0",
         minHeight: 190,
-        color: 'var(--color-text-body)',
+        color: "var(--color-text-body)",
       }}
     >
-      <span aria-hidden="true" style={{ fontSize: 10, color: 'var(--color-text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+      <span
+        aria-hidden="true"
+        style={{ fontSize: 10, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}
+      >
         {datum.displayValue}
       </span>
       <span
         aria-hidden="true"
         style={{
-          width: '100%',
+          width: "100%",
           maxWidth: 64,
           height,
-          borderRadius: '6px 6px 2px 2px',
+          borderRadius: "6px 6px 2px 2px",
           background: datum.pattern
-            ? 'repeating-linear-gradient(45deg, var(--color-brand-500), var(--color-brand-500) 5px, color-mix(in srgb, var(--color-brand-500) 45%, var(--color-surface-raised)) 5px, color-mix(in srgb, var(--color-brand-500) 45%, var(--color-surface-raised)) 10px)'
-            : 'var(--color-brand-500)',
-          border: '1px solid var(--color-border-default)',
+            ? "repeating-linear-gradient(45deg, var(--color-brand-500), var(--color-brand-500) 5px, color-mix(in srgb, var(--color-brand-500) 45%, var(--color-surface-raised)) 5px, color-mix(in srgb, var(--color-brand-500) 45%, var(--color-surface-raised)) 10px)"
+            : "var(--color-brand-500)",
+          border: "1px solid var(--color-border-default)",
           opacity: partial ? 0.82 : 1,
         }}
       />
-      <span aria-hidden="true" style={{ fontSize: 10, textAlign: 'center', overflowWrap: 'anywhere', lineHeight: 1.2, maxWidth: 92 }}>
+      <span
+        aria-hidden="true"
+        style={{ fontSize: 10, textAlign: "center", overflowWrap: "anywhere", lineHeight: 1.2, maxWidth: 92 }}
+      >
         {datum.label}
       </span>
       {datum.sublabel ? (
-        <span aria-hidden="true" style={{ fontSize: 9, textAlign: 'center', color: 'var(--color-text-muted)', lineHeight: 1.1 }}>
+        <span
+          aria-hidden="true"
+          style={{ fontSize: 9, textAlign: "center", color: "var(--color-text-muted)", lineHeight: 1.1 }}
+        >
           {datum.sublabel}
         </span>
       ) : null}
       {datum.note ? (
-        <span aria-hidden="true" style={{ fontSize: 9, textAlign: 'center', color: 'var(--color-text-muted)', lineHeight: 1.1 }}>
+        <span
+          aria-hidden="true"
+          style={{ fontSize: 9, textAlign: "center", color: "var(--color-text-muted)", lineHeight: 1.1 }}
+        >
           {datum.note}
         </span>
       ) : null}
@@ -637,7 +675,11 @@ function BarChart({
   const max = Math.max(1, ...data.map((datum) => datum.value));
   const active = data.find((datum) => datum.key === activeKey) ?? null;
   return (
-    <figure id={chartId} aria-describedby={`${summaryId} ${tableId}`} style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+    <figure
+      id={chartId}
+      aria-describedby={`${summaryId} ${tableId}`}
+      style={{ margin: 0, display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}
+    >
       <div>
         <h2 className="card-title">
           <BarChart3 size={15} aria-hidden="true" /> {title}
@@ -650,13 +692,13 @@ function BarChart({
         role="group"
         aria-label={ariaLabel}
         style={{
-          display: 'flex',
-          alignItems: 'flex-end',
+          display: "flex",
+          alignItems: "flex-end",
           gap: 8,
-          padding: '8px 2px 0',
-          overflowX: 'auto',
-          maxWidth: '100%',
-          borderBottom: '1px solid var(--color-border-default)',
+          padding: "8px 2px 0",
+          overflowX: "auto",
+          maxWidth: "100%",
+          borderBottom: "1px solid var(--color-border-default)",
         }}
       >
         {data.map((datum) => (
@@ -671,11 +713,11 @@ function BarChart({
           />
         ))}
       </div>
-      <div id={tooltipId} role="tooltip" style={{ minHeight: 20, fontSize: 12, color: 'var(--color-text-body)' }}>
+      <div id={tooltipId} role="tooltip" style={{ minHeight: 20, fontSize: 12, color: "var(--color-text-body)" }}>
         {active ? (
           <span>
             <strong>{active.label}</strong>: {active.displayValue}
-            {active.detail ? ` · ${active.detail}` : ''}
+            {active.detail ? ` · ${active.detail}` : ""}
           </span>
         ) : (
           <span className="muted">Focus or hover a bar for details. Press Escape to dismiss.</span>
@@ -713,19 +755,26 @@ function ReportTable({
       aria-labelledby={captionId}
       aria-describedby={describedByChart}
       tabIndex={0}
-      style={{ overflowX: 'auto', maxWidth: '100%' }}
+      style={{ overflowX: "auto", maxWidth: "100%" }}
     >
       <table className="wi-table" style={{ minWidth }}>
         <caption
           id={captionId}
-          style={{ captionSide: 'top', textAlign: 'left', padding: '10px 12px', fontSize: 12, fontWeight: 600, color: 'var(--color-text-body)' }}
+          style={{
+            captionSide: "top",
+            textAlign: "left",
+            padding: "10px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+            color: "var(--color-text-body)",
+          }}
         >
           {caption}
         </caption>
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} scope="col" style={{ textAlign: column.numeric ? 'right' : 'left' }}>
+              <th key={column.key} scope="col" style={{ textAlign: column.numeric ? "right" : "left" }}>
                 {column.label}
               </th>
             ))}
@@ -736,49 +785,53 @@ function ReportTable({
             <tr key={row.key}>
               {columns.map((column, index) =>
                 index === 0 ? (
-                  <th key={column.key} scope="row" style={{ fontWeight: 500, textAlign: 'left', overflowWrap: 'anywhere' }}>
+                  <th
+                    key={column.key}
+                    scope="row"
+                    style={{ fontWeight: 500, textAlign: "left", overflowWrap: "anywhere" }}
+                  >
                     {row.cells[column.key]}
                   </th>
                 ) : (
                   <td
                     key={column.key}
                     style={{
-                      textAlign: column.numeric ? 'right' : 'left',
-                      fontVariantNumeric: column.numeric ? 'tabular-nums' : undefined,
+                      textAlign: column.numeric ? "right" : "left",
+                      fontVariantNumeric: column.numeric ? "tabular-nums" : undefined,
                     }}
                   >
                     {row.cells[column.key]}
                   </td>
-                ),
+                )
               )}
             </tr>
           ))}
           {totalRow ? (
-            <tr style={{ background: 'var(--color-surface-sunken)' }}>
+            <tr style={{ background: "var(--color-surface-sunken)" }}>
               {columns.map((column, index) =>
                 index === 0 ? (
-                  <th key={column.key} scope="row" style={{ fontWeight: 700, textAlign: 'left' }}>
+                  <th key={column.key} scope="row" style={{ fontWeight: 700, textAlign: "left" }}>
                     {totalRow.cells[column.key]}
                   </th>
                 ) : (
                   <td
                     key={column.key}
                     style={{
-                      textAlign: column.numeric ? 'right' : 'left',
+                      textAlign: column.numeric ? "right" : "left",
                       fontWeight: 700,
-                      fontVariantNumeric: column.numeric ? 'tabular-nums' : undefined,
+                      fontVariantNumeric: column.numeric ? "tabular-nums" : undefined,
                     }}
                   >
                     {totalRow.cells[column.key]}
                   </td>
-                ),
+                )
               )}
             </tr>
           ) : null}
         </tbody>
       </table>
       {note ? (
-        <p className="muted" style={{ padding: '8px 12px', margin: 0 }}>
+        <p className="muted" style={{ padding: "8px 12px", margin: 0 }}>
           {note}
         </p>
       ) : null}
@@ -801,14 +854,14 @@ function StatCard({ label, value, help }: { label: string; value: string; help?:
 }
 
 const SR_ONLY: React.CSSProperties = {
-  position: 'absolute',
+  position: "absolute",
   width: 1,
   height: 1,
   padding: 0,
   margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0, 0, 0, 0)',
-  whiteSpace: 'nowrap',
+  overflow: "hidden",
+  clip: "rect(0, 0, 0, 0)",
+  whiteSpace: "nowrap",
   border: 0,
 };
 
@@ -824,38 +877,34 @@ function EmptyStatePanel({
   refEl?: RefObject<HTMLHeadingElement | null>;
 }) {
   return (
-    <section className="card stack" role="status" style={{ alignItems: 'flex-start', gap: 10 }}>
-      <h2 ref={refEl} tabIndex={-1} style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}>
+    <section className="card stack" role="status" style={{ alignItems: "flex-start", gap: 10 }}>
+      <h2 ref={refEl} tabIndex={-1} style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}>
         {title}
       </h2>
-      <p className="muted" style={{ margin: 0, maxWidth: '70ch', lineHeight: 1.5 }}>
+      <p className="muted" style={{ margin: 0, maxWidth: "70ch", lineHeight: 1.5 }}>
         {description}
       </p>
-      {children ? <div className="row" style={{ gap: 8 }}>{children}</div> : null}
+      {children ? (
+        <div className="row" style={{ gap: 8 }}>
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }
 
 // ── Main page ──────────────────────────────────────────────────────────────
 
-type EmptyKind = 'none' | 'no_cycles' | 'permission' | 'first_use' | 'default_filter' | 'filtered' | 'period';
+type EmptyKind = "none" | "no_cycles" | "permission" | "first_use" | "default_filter" | "filtered" | "period";
 
 interface PageError {
-  kind: 'generic' | 'timezone' | 'session' | 'access' | 'timeout';
+  kind: "generic" | "timezone" | "session" | "access" | "timeout";
   message: string;
 }
 
-type LoadMode = 'initial' | 'refresh' | 'retry' | 'reconnect';
+type LoadMode = "initial" | "refresh" | "retry" | "reconnect";
 
-type AnnounceIntent =
-  | 'initial'
-  | 'refresh'
-  | 'view'
-  | 'metric'
-  | 'dimension'
-  | 'filters'
-  | 'reset'
-  | 'clear';
+type AnnounceIntent = "initial" | "refresh" | "view" | "metric" | "dimension" | "filters" | "reset" | "clear";
 
 function snapshotKeyFor(slug: string): string {
   return `plane-v2:reports:${slug}`;
@@ -866,7 +915,7 @@ function readSnapshot(slug: string): ReportDataset | null {
     const raw = window.sessionStorage.getItem(snapshotKeyFor(slug));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ReportDataset;
-    if (!parsed || !Array.isArray(parsed.projects) || typeof parsed.loadedAt !== 'string') return null;
+    if (!parsed || !Array.isArray(parsed.projects) || typeof parsed.loadedAt !== "string") return null;
     return parsed;
   } catch {
     return null;
@@ -891,7 +940,7 @@ function clearSnapshot(slug: string): void {
 
 function isAbortableStatus(err: unknown): number | null {
   const status = (err as { status?: number } | null)?.status;
-  return typeof status === 'number' ? status : null;
+  return typeof status === "number" ? status : null;
 }
 
 function isTimeoutError(err: unknown): boolean {
@@ -902,7 +951,7 @@ export function ReportsPage() {
   const { path, navigate, previewState, setPreviewState } = useApp();
   const { workspace, projects, members, membersById, refresh: refreshWorkspace, signOut } = usePlane();
   const reportKind: ReportKind = reportKindFromPath(path);
-  const tz = workspace?.timezone ?? '';
+  const tz = workspace?.timezone ?? "";
   const tzValid = isValidTimeZone(tz);
 
   const initialParsed = useMemo(() => parseReportQuery(path), []);
@@ -928,21 +977,21 @@ export function ReportsPage() {
   const [error, setError] = useState<PageError | null>(null);
   const [stale, setStale] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [offline, setOffline] = useState<boolean>(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
+  const [offline, setOffline] = useState<boolean>(() => (typeof navigator !== "undefined" ? !navigator.onLine : false));
   const [clockNow, setClockNow] = useState(() => new Date());
   const [politeMessage, setPoliteMessage] = useState<{ id: number; text: string } | null>(null);
   const [alertMessage, setAlertMessage] = useState<{ id: number; text: string } | null>(null);
   const messageIdRef = useRef(0);
   const requestSeqRef = useRef(0);
-  const loadKeyRef = useRef<string>('');
+  const loadKeyRef = useRef<string>("");
   const announceIntentRef = useRef<AnnounceIntent | null>(null);
   const lastRetryTriggerRef = useRef<HTMLElement | null>(null);
   const pageErrorHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const cycleErrorHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const offlineHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const prevProjectsKeyRef = useRef<string>('');
-  const announcedCycleErrorRef = useRef<string>('');
-  const announcedPermissionRef = useRef<string>('');
+  const prevProjectsKeyRef = useRef<string>("");
+  const announcedCycleErrorRef = useRef<string>("");
+  const announcedPermissionRef = useRef<string>("");
   const announcedPreviewEmptyRef = useRef<boolean>(false);
 
   const announcePolite = useCallback((text: string) => {
@@ -983,27 +1032,31 @@ export function ReportsPage() {
 
   const memberNames = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const entry of members) map[entry.member.id] = memberName(entry, 'Unknown member');
+    for (const entry of members) map[entry.member.id] = memberName(entry, "Unknown member");
     for (const [id, entry] of Object.entries(membersById)) {
-      if (!map[id]) map[id] = memberName(entry, 'Unknown member');
+      if (!map[id]) map[id] = memberName(entry, "Unknown member");
     }
     return map;
   }, [members, membersById]);
 
-  const persistFingerprint = useMemo(() => JSON.stringify({
-    period: filters.period,
-    start: filters.customStart,
-    end: filters.customEnd,
-    dateBasis: filters.dateBasis,
-    statuses: filters.statuses,
-    assignees: filters.assignees,
-    tags: filters.tags,
-    ticketTypes: filters.ticketTypes,
-    priorities: filters.priorities,
-    metric: filters.metric,
-    velocityView: filters.velocityView,
-    distributionDimension: filters.distributionDimension,
-  }), [filters]);
+  const persistFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        period: filters.period,
+        start: filters.customStart,
+        end: filters.customEnd,
+        dateBasis: filters.dateBasis,
+        statuses: filters.statuses,
+        assignees: filters.assignees,
+        tags: filters.tags,
+        ticketTypes: filters.ticketTypes,
+        priorities: filters.priorities,
+        metric: filters.metric,
+        velocityView: filters.velocityView,
+        distributionDimension: filters.distributionDimension,
+      }),
+    [filters]
+  );
 
   // Keep the address in sync with filter state.
   useEffect(() => {
@@ -1011,20 +1064,20 @@ export function ReportsPage() {
     let finalQuery = qs;
     if (retiredNotice) {
       const params = new URLSearchParams(finalQuery);
-      if (!params.get('notice')) {
+      if (!params.get("notice")) {
         params.set(
-          'notice',
-          retiredNotice === RETIRED_VIEW_NOTICES.state_distribution ? 'state_distribution' : 'created_vs_resolved',
+          "notice",
+          retiredNotice === RETIRED_VIEW_NOTICES.state_distribution ? "state_distribution" : "created_vs_resolved"
         );
         finalQuery = params.toString();
       }
     }
     const base = REPORT_PATHS[reportKind];
-    const nextPath = `${base}${finalQuery ? `?${finalQuery}` : ''}`;
-    const currentHash = window.location.hash.replace(/^#/, '');
+    const nextPath = `${base}${finalQuery ? `?${finalQuery}` : ""}`;
+    const currentHash = window.location.hash.replace(/^#/, "");
     if (currentHash !== nextPath) {
       try {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${nextPath}`);
+        window.history.replaceState(null, "", `/#${nextPath}`);
         appliedQueryRef.current = finalQuery;
       } catch {
         /* ignore history errors */
@@ -1032,7 +1085,7 @@ export function ReportsPage() {
     }
   }, [persistFingerprint, filters, reportKind, retiredNotice]);
 
-  const projectsKey = useMemo(() => projects.map((project) => project.id).join(','), [projects]);
+  const projectsKey = useMemo(() => projects.map((project) => project.id).join(","), [projects]);
 
   // Restore any retained snapshot for offline/reload protection, only when it
   // matches the current accessible project scope.
@@ -1043,12 +1096,12 @@ export function ReportsPage() {
     const cachedIds = cached.projects
       .map((entry) => entry.project?.id)
       .filter(Boolean)
-      .sort()
-      .join(',');
+      .toSorted()
+      .join(",");
     const currentIds = projects
       .map((project) => project.id)
-      .sort()
-      .join(',');
+      .toSorted()
+      .join(",");
     if (cachedIds !== currentIds) {
       clearSnapshot(workspace.slug);
       return;
@@ -1063,17 +1116,17 @@ export function ReportsPage() {
       if (!workspace?.slug || !tzValid || projects.length === 0) return;
       const existing = datasetRef.current;
 
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
         setOffline(true);
         setLoading(false);
         setReady(true);
         if (existing) {
           setStale(true);
           announcePolite(
-            `You are offline. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace.timezone ?? 'UTC')}. Reconnect or retry.`,
+            `You are offline. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace.timezone ?? "UTC")}. Reconnect or retry.`
           );
         } else {
-          announcePolite('You are offline. No saved report data is available. Reconnect or retry.');
+          announcePolite("You are offline. No saved report data is available. Reconnect or retry.");
         }
         return;
       }
@@ -1083,13 +1136,13 @@ export function ReportsPage() {
       setLoading(true);
       setRefreshError(null);
       setOffline(false);
-      if (mode === 'initial' && !existing) announcePolite('Loading report.');
+      if (mode === "initial" && !existing) announcePolite("Loading report.");
 
       try {
         let timer: number | undefined;
         const timeoutPromise = new Promise<ReportDataset>((_, reject) => {
           timer = window.setTimeout(() => {
-            const timeoutError = new Error('Report took too long to load. Retry.');
+            const timeoutError = new Error("Report took too long to load. Retry.");
             (timeoutError as Error & { __reportTimeout?: boolean }).__reportTimeout = true;
             reject(timeoutError);
           }, 30_000);
@@ -1108,11 +1161,13 @@ export function ReportsPage() {
         setRefreshError(null);
         setOffline(false);
         writeSnapshot(workspace.slug, result);
-        announceIntentRef.current = mode === 'initial' ? 'initial' : 'refresh';
+        announceIntentRef.current = mode === "initial" ? "initial" : "refresh";
         if (result.partial) {
-          announceAlert('Some report data could not load. Partial results are marked and affected totals are withheld.');
+          announceAlert(
+            "Some report data could not load. Partial results are marked and affected totals are withheld."
+          );
         }
-        if (mode === 'retry' && lastRetryTriggerRef.current?.isConnected) {
+        if (mode === "retry" && lastRetryTriggerRef.current?.isConnected) {
           const target = lastRetryTriggerRef.current;
           window.setTimeout(() => {
             try {
@@ -1129,19 +1184,19 @@ export function ReportsPage() {
         const status = isAbortableStatus(err);
         const timedOut = isTimeoutError(err);
         const message = timedOut
-          ? 'Report took too long to load. Retry.'
+          ? "Report took too long to load. Retry."
           : err instanceof Error
             ? err.message
-            : 'Report could not load. Retry.';
+            : "Report could not load. Retry.";
 
         if (status === 401) {
           datasetRef.current = null;
           setDataset(null);
           clearSnapshot(workspace.slug);
           setStale(false);
-          const pageError: PageError = { kind: 'session', message: 'Your session expired. Sign in to continue.' };
+          const pageError: PageError = { kind: "session", message: "Your session expired. Sign in to continue." };
           setError(pageError);
-          announceAlert('Your session expired. Sign in to continue.');
+          announceAlert("Your session expired. Sign in to continue.");
           return;
         }
         if (status === 403) {
@@ -1149,8 +1204,11 @@ export function ReportsPage() {
           setDataset(null);
           clearSnapshot(workspace.slug);
           setStale(false);
-          setError({ kind: 'access', message: 'Your access to this report changed. Refresh to see accessible projects.' });
-          announcePolite('Your access changed. Report data has been refreshed.');
+          setError({
+            kind: "access",
+            message: "Your access to this report changed. Refresh to see accessible projects.",
+          });
+          announcePolite("Your access changed. Report data has been refreshed.");
           return;
         }
 
@@ -1158,26 +1216,26 @@ export function ReportsPage() {
           setStale(true);
           setRefreshError(message);
           announceAlert(
-            `Refresh failed. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace.timezone ?? 'UTC')}. Retry.`,
+            `Refresh failed. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace.timezone ?? "UTC")}. Retry.`
           );
           return;
         }
 
-        const pageError: PageError = { kind: timedOut ? 'timeout' : 'generic', message };
+        const pageError: PageError = { kind: timedOut ? "timeout" : "generic", message };
         setError(pageError);
-        announceAlert(timedOut ? 'Report took too long to load. Retry.' : 'Report could not load. Retry.');
+        announceAlert(timedOut ? "Report took too long to load. Retry." : "Report could not load. Retry.");
       }
     },
-    [workspace?.slug, workspace?.timezone, tzValid, projects, announcePolite, announceAlert],
+    [workspace?.slug, workspace?.timezone, tzValid, projects, announcePolite, announceAlert]
   );
 
   // Online/offline listeners.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
     const handleOnline = () => {
       setOffline(false);
       if (workspace?.slug && tzValid && projects.length > 0) {
-        void loadDataset('refresh');
+        void loadDataset("refresh");
       }
     };
     const handleOffline = () => {
@@ -1186,17 +1244,17 @@ export function ReportsPage() {
       if (existing) {
         setStale(true);
         announcePolite(
-          `You are offline. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace?.timezone ?? 'UTC')}. Reconnect or retry.`,
+          `You are offline. Showing data as of ${formatClockInTimeZone(existing.loadedAt, workspace?.timezone ?? "UTC")}. Reconnect or retry.`
         );
       } else {
-        announcePolite('You are offline. No saved report data is available. Reconnect or retry.');
+        announcePolite("You are offline. No saved report data is available. Reconnect or retry.");
       }
     };
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
     return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
     };
   }, [workspace?.slug, workspace?.timezone, tzValid, projects.length, loadDataset, announcePolite]);
 
@@ -1208,13 +1266,13 @@ export function ReportsPage() {
       const nowMs = Date.now();
       if (nowMs - lastFocusAt < 1000) return;
       lastFocusAt = nowMs;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
       if (loading) return;
       if (!datasetRef.current) return;
-      void loadDataset('refresh');
+      void loadDataset("refresh");
     };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [workspace?.slug, tzValid, projects.length, loadDataset, loading]);
 
   // Initial load / workspace or project-list change.
@@ -1222,9 +1280,9 @@ export function ReportsPage() {
     if (!workspace?.slug) return;
     if (!tzValid) {
       setReady(true);
-      const pageError: PageError = { kind: 'timezone', message: 'Workspace timezone is unavailable. Try again.' };
+      const pageError: PageError = { kind: "timezone", message: "Workspace timezone is unavailable. Try again." };
       setError(pageError);
-      announceAlert('Workspace timezone is unavailable. Try again.');
+      announceAlert("Workspace timezone is unavailable. Try again.");
       return;
     }
     if (projects.length === 0) {
@@ -1239,22 +1297,22 @@ export function ReportsPage() {
       datasetRef.current = null;
       setDataset(null);
       clearSnapshot(workspace.slug);
-      announcePolite('Your access changed. Report data has been refreshed.');
+      announcePolite("Your access changed. Report data has been refreshed.");
     }
     prevProjectsKeyRef.current = projectsKey;
     loadKeyRef.current = contextKey;
-    void loadDataset('initial');
+    void loadDataset("initial");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace?.slug, tzValid, tz, projectsKey, projects.length]);
 
   // Retry after timezone becomes valid.
   useEffect(() => {
-    if (error?.kind === 'timezone' && tzValid && workspace?.slug && projects.length > 0) {
+    if (error?.kind === "timezone" && tzValid && workspace?.slug && projects.length > 0) {
       setError(null);
       setReady(false);
-      loadKeyRef.current = '';
-      prevProjectsKeyRef.current = '';
-      void loadDataset('retry');
+      loadKeyRef.current = "";
+      prevProjectsKeyRef.current = "";
+      void loadDataset("retry");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tzValid]);
@@ -1266,18 +1324,15 @@ export function ReportsPage() {
   const assignedIds = useMemo(() => collectAccessibleAssigneeIds(dataset), [dataset]);
   const assigneeOptions = useMemo<SimpleOption[]>(() => {
     return assignedIds
-      .map((id) => ({ id, label: memberNames[id] ?? '' }))
+      .map((id) => ({ id, label: memberNames[id] ?? "" }))
       .filter((option) => Boolean(option.label))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .toSorted((a, b) => a.label.localeCompare(b.label));
   }, [assignedIds, memberNames]);
   const priorityOptions = useMemo<SimpleOption[]>(
     () => PRIORITY_VALUES.map((value) => ({ id: value, label: priorityLabel(value) })),
-    [],
+    []
   );
-  const selectedStatusIds = useMemo(
-    () => resolveSelectedStatusIds(filters, statusOptions),
-    [filters, statusOptions],
-  );
+  const selectedStatusIds = useMemo(() => resolveSelectedStatusIds(filters, statusOptions), [filters, statusOptions]);
 
   // Validate query-provided filter ids once the dataset options are known.
   useEffect(() => {
@@ -1295,7 +1350,7 @@ export function ReportsPage() {
       const kept = filters.statuses.filter((id) => statusIds.has(id));
       if (kept.length !== filters.statuses.length) {
         changed = true;
-        next.statuses = kept.length ? kept : 'default';
+        next.statuses = kept.length ? kept : "default";
       }
     }
     if (filters.assignees.length) {
@@ -1327,7 +1382,7 @@ export function ReportsPage() {
       }
     }
     if (changed) {
-      announceIntentRef.current = 'filters';
+      announceIntentRef.current = "filters";
       setFilters(next);
       announcePolite(NOTICE_FILTERS_REMOVED);
     }
@@ -1337,9 +1392,9 @@ export function ReportsPage() {
   // Report computation (one consistent snapshot per render).
   const reportResult = useMemo<SeriesReportResult | DistributionReportResult | null>(() => {
     if (!dataset || !tzValid) return null;
-    if (reportKind === 'developed') return computeDevelopedReport(dataset, filters, tz, clockNow);
-    if (reportKind === 'velocity') {
-      return filters.velocityView === 'cycle'
+    if (reportKind === "developed") return computeDevelopedReport(dataset, filters, tz, clockNow);
+    if (reportKind === "velocity") {
+      return filters.velocityView === "cycle"
         ? computeVelocityCycleReport(dataset, filters, tz, clockNow)
         : computeVelocityPeriodReport(dataset, filters, tz, clockNow);
     }
@@ -1348,68 +1403,65 @@ export function ReportsPage() {
 
   const currentRange = useMemo(() => {
     if (reportResult) return reportResult.range;
-    if (!tzValid) return { start: '', end: '' };
+    if (!tzValid) return { start: "", end: "" };
     return resolvePeriod(filters.period, filters.customStart, filters.customEnd, tz, clockNow);
   }, [reportResult, tzValid, tz, filters.period, filters.customStart, filters.customEnd, clockNow]);
 
-  const isCycleView = reportKind === 'velocity' && filters.velocityView === 'cycle';
+  const isCycleView = reportKind === "velocity" && filters.velocityView === "cycle";
   const cycleDataFailed = Boolean(isCycleView && dataset && dataset.cyclesFailedCount > 0);
   const withheld = Boolean(dataset?.partial);
 
   const emptyKind = useMemo<EmptyKind>(() => {
-    if (projects.length === 0) return 'permission';
-    if (isCycleView && reportResult && reportResult.kind === 'velocity-cycle' && reportResult.noDatedCycles) {
-      return 'no_cycles';
+    if (projects.length === 0) return "permission";
+    if (isCycleView && reportResult && reportResult.kind === "velocity-cycle" && reportResult.noDatedCycles) {
+      return "no_cycles";
     }
-    if (!reportResult) return 'none';
-    if (reportResult.totalItems > 0) return 'none';
-    if (reportResult.totalAccessibleIssues === 0) return 'first_use';
-    if (filtersAreDefaults(filters)) return 'default_filter';
-    if (hasNarrowingFilters(filters)) return 'filtered';
-    return 'period';
+    if (!reportResult) return "none";
+    if (reportResult.totalItems > 0) return "none";
+    if (reportResult.totalAccessibleIssues === 0) return "first_use";
+    if (filtersAreDefaults(filters)) return "default_filter";
+    if (hasNarrowingFilters(filters)) return "filtered";
+    return "period";
   }, [projects.length, isCycleView, reportResult, filters]);
 
-  const effectiveEmptyKind: EmptyKind = dataset?.partial ? 'none' : emptyKind;
+  const effectiveEmptyKind: EmptyKind = dataset?.partial ? "none" : emptyKind;
 
-  const summaryForResult = useCallback(
-    (result: SeriesReportResult | DistributionReportResult | null): string => {
-      if (!result) return '';
-      const rangeLabel = formatRangeLabel(result.range);
-      if (result.kind === 'distribution') {
-        return `${pluralize(result.totalItems, 'work item')} in ${rangeLabel}`;
-      }
-      if (result.metric === 'points') {
-        return `${pluralize(result.totalItems, 'work item')}, ${pluralize(result.totalPoints, 'point')} in ${rangeLabel}`;
-      }
-      return `${pluralize(result.totalItems, 'work item')}, ${pluralize(result.totalTickets, 'ticket')} in ${rangeLabel}`;
-    },
-    [],
-  );
+  const summaryForResult = useCallback((result: SeriesReportResult | DistributionReportResult | null): string => {
+    if (!result) return "";
+    const rangeLabel = formatRangeLabel(result.range);
+    if (result.kind === "distribution") {
+      return `${pluralize(result.totalItems, "work item")} in ${rangeLabel}`;
+    }
+    if (result.metric === "points") {
+      return `${pluralize(result.totalItems, "work item")}, ${pluralize(result.totalPoints, "point")} in ${rangeLabel}`;
+    }
+    return `${pluralize(result.totalItems, "work item")}, ${pluralize(result.totalTickets, "ticket")} in ${rangeLabel}`;
+  }, []);
 
   const buildCompletionAnnouncement = useCallback(
     (intent: AnnounceIntent): string => {
       const result = reportResult;
-      if (!result) return '';
+      if (!result) return "";
       const rangeLabel = formatRangeLabel(result.range);
 
-      if (isCycleView && result.kind === 'velocity-cycle' && result.noDatedCycles) {
-        return 'No cycles with a start and end date to plot. Switch to By period.';
+      if (isCycleView && result.kind === "velocity-cycle" && result.noDatedCycles) {
+        return "No cycles with a start and end date to plot. Switch to By period.";
       }
-      if (emptyKind !== 'none' && !withheld) {
+      if (emptyKind !== "none" && !withheld) {
         switch (emptyKind) {
-          case 'permission':
-            return 'You do not have access to report data in this workspace.';
-          case 'first_use':
-            return 'No work items yet.';
-          case 'default_filter':
-            return 'No work items in the selected period match the default statuses.';
-          case 'filtered':
-            return reportKind === 'developed'
-              ? 'No work items match the current filters.'
-              : 'No work items match the selected filters. Use Clear filters to broaden the range.';
-          case 'period':
+          case "permission":
+            return "You do not have access to report data in this workspace.";
+          case "first_use":
+            return "No work items yet.";
+          case "default_filter":
+            return "No work items in the selected period match the default statuses.";
+          case "filtered":
+            return reportKind === "developed"
+              ? "No work items match the current filters."
+              : "No work items match the selected filters. Use Clear filters to broaden the range.";
+          case "period":
           default:
-            return 'No work items in this period.';
+            return "No work items in this period.";
         }
       }
 
@@ -1417,50 +1469,48 @@ export function ReportsPage() {
       const rangeSummary = `${rangeLabel}, workspace time ${tz}`;
       const metricLabel = METRIC_LABELS[filters.metric];
 
-      if (intent === 'reset') {
+      if (intent === "reset") {
         return `Filters reset to defaults. ${summary}.`;
       }
-      if (intent === 'clear') {
-        if (reportKind === 'developed') {
+      if (intent === "clear") {
+        if (reportKind === "developed") {
           const pointsText =
-            result.kind === 'distribution'
-              ? pluralize(0, 'point')
-              : pluralize(result.totalPoints, 'point');
-          return `Filters cleared. ${pluralize(result.totalItems, 'work item')}, ${pointsText} in ${rangeLabel}.`;
+            result.kind === "distribution" ? pluralize(0, "point") : pluralize(result.totalPoints, "point");
+          return `Filters cleared. ${pluralize(result.totalItems, "work item")}, ${pointsText} in ${rangeLabel}.`;
         }
         return `Filters cleared. ${summary}.`;
       }
 
-      if (reportKind === 'developed') {
-        const series = result.kind === 'distribution' ? null : result;
+      if (reportKind === "developed") {
+        const series = result.kind === "distribution" ? null : result;
         const points = series ? series.totalPoints : 0;
         const tickets = series ? series.totalTickets : 0;
         const developedMetric = series ? series.metric : filters.metric;
         const developedResult =
-          developedMetric === 'points'
-            ? `${pluralize(points, 'point')} in Developed`
-            : `${pluralize(tickets, 'ticket')} in Developed`;
-        if (intent === 'refresh') {
+          developedMetric === "points"
+            ? `${pluralize(points, "point")} in Developed`
+            : `${pluralize(tickets, "ticket")} in Developed`;
+        if (intent === "refresh") {
           return `Report refreshed. ${summary}.`;
         }
-        if (intent === 'filters' || intent === 'initial' || intent === 'metric' || intent === 'view') {
+        if (intent === "filters" || intent === "initial" || intent === "metric" || intent === "view") {
           return `Report updated. ${rangeSummary}. ${developedResult}.`;
         }
         return `Report updated. ${rangeSummary}. ${developedResult}.`;
       }
 
-      if (reportKind === 'velocity') {
-        if (intent === 'refresh') return `Report refreshed. ${summary}.`;
-        if (intent === 'metric') return `Metric: ${metricLabel}. ${summary}.`;
-        if (intent === 'view' || intent === 'initial') {
-          return `Velocity view: ${VELOCITY_VIEW_LABELS[filters.velocityView]}. ${pluralize(result.buckets.length, 'bucket')}, ${rangeLabel}.`;
+      if (reportKind === "velocity") {
+        if (intent === "refresh") return `Report refreshed. ${summary}.`;
+        if (intent === "metric") return `Metric: ${metricLabel}. ${summary}.`;
+        if (intent === "view" || intent === "initial") {
+          return `Velocity view: ${VELOCITY_VIEW_LABELS[filters.velocityView]}. ${pluralize(result.buckets.length, "bucket")}, ${rangeLabel}.`;
         }
         return `Filters updated. ${summary}.`;
       }
 
       // Distribution
-      if (intent === 'refresh') return `Report refreshed. ${summary}.`;
-      if (intent === 'dimension' || intent === 'initial' || intent === 'view') {
+      if (intent === "refresh") return `Report refreshed. ${summary}.`;
+      if (intent === "dimension" || intent === "initial" || intent === "view") {
         return `Distribution: ${DISTRIBUTION_DIMENSION_LABELS[filters.distributionDimension]}. ${summary}.`;
       }
       return `Filters updated. ${summary}.`;
@@ -1476,7 +1526,7 @@ export function ReportsPage() {
       filters.distributionDimension,
       summaryForResult,
       tz,
-    ],
+    ]
   );
 
   // Announce completion once per latest event.
@@ -1491,17 +1541,17 @@ export function ReportsPage() {
 
   // Focus management for full-page errors, cycle error, offline empty.
   useEffect(() => {
-    if (error && (!dataset || error.kind === 'timezone' || error.kind === 'session' || error.kind === 'access')) {
+    if (error && (!dataset || error.kind === "timezone" || error.kind === "session" || error.kind === "access")) {
       window.setTimeout(() => pageErrorHeadingRef.current?.focus(), 0);
     }
   }, [error, dataset]);
 
   useEffect(() => {
     if (cycleDataFailed) {
-      const key = `${dataset?.loadedAt ?? ''}:${filters.period}:${filters.dateBasis}`;
+      const key = `${dataset?.loadedAt ?? ""}:${filters.period}:${filters.dateBasis}`;
       if (announcedCycleErrorRef.current !== key) {
         announcedCycleErrorRef.current = key;
-        announceAlert('Report could not load. Retry.');
+        announceAlert("Report could not load. Retry.");
       }
       window.setTimeout(() => cycleErrorHeadingRef.current?.focus(), 0);
     }
@@ -1518,46 +1568,43 @@ export function ReportsPage() {
       const key = workspace.slug;
       if (announcedPermissionRef.current !== key) {
         announcedPermissionRef.current = key;
-        announcePolite('You do not have access to report data in this workspace.');
+        announcePolite("You do not have access to report data in this workspace.");
       }
     }
   }, [projects.length, workspace?.slug, tzValid, ready, announcePolite]);
 
   useEffect(() => {
-    if (previewState === 'empty' && !announcedPreviewEmptyRef.current) {
+    if (previewState === "empty" && !announcedPreviewEmptyRef.current) {
       announcedPreviewEmptyRef.current = true;
-      announcePolite('No work items in this period.');
+      announcePolite("No work items in this period.");
     }
-    if (previewState !== 'empty') announcedPreviewEmptyRef.current = false;
+    if (previewState !== "empty") announcedPreviewEmptyRef.current = false;
   }, [previewState, announcePolite]);
 
   // ── Filter handlers ──────────────────────────────────────────────────────
 
-  const applyFilterPatch = useCallback(
-    (patch: Partial<ReportFilters>, intent: AnnounceIntent = 'filters') => {
-      announceIntentRef.current = intent;
-      setFilters((previous) => ({ ...previous, ...patch }));
-    },
-    [],
-  );
+  const applyFilterPatch = useCallback((patch: Partial<ReportFilters>, intent: AnnounceIntent = "filters") => {
+    announceIntentRef.current = intent;
+    setFilters((previous) => ({ ...previous, ...patch }));
+  }, []);
 
   const handlePeriodChange = useCallback(
     (preset: PeriodPreset) => {
-      if (preset === 'custom') {
+      if (preset === "custom") {
         const fallback = tzValid
           ? resolvePeriod(filters.period, filters.customStart, filters.customEnd, tz, clockNow)
-          : { start: '', end: '' };
+          : { start: "", end: "" };
         const start = filters.customStart || fallback.start;
         const end = filters.customEnd || fallback.end;
         setCustomDraft({ start, end });
         setCustomError(null);
-        applyFilterPatch({ period: 'custom', customStart: start, customEnd: end });
+        applyFilterPatch({ period: "custom", customStart: start, customEnd: end });
         return;
       }
       setCustomError(null);
       applyFilterPatch({ period: preset });
     },
-    [applyFilterPatch, clockNow, filters.customEnd, filters.customStart, filters.period, tz, tzValid],
+    [applyFilterPatch, clockNow, filters.customEnd, filters.customStart, filters.period, tz, tzValid]
   );
 
   const handleCustomDraftChange = useCallback(
@@ -1565,18 +1612,18 @@ export function ReportsPage() {
       setCustomDraft(next);
       const check = validateCustomRange(next.start, next.end);
       if (!check.valid) {
-        setCustomError(check.message ?? 'End date must be on or after start date.');
+        setCustomError(check.message ?? "End date must be on or after start date.");
         return;
       }
       setCustomError(null);
-      applyFilterPatch({ period: 'custom', customStart: next.start, customEnd: next.end });
+      applyFilterPatch({ period: "custom", customStart: next.start, customEnd: next.end });
     },
-    [applyFilterPatch],
+    [applyFilterPatch]
   );
 
   const handleDateBasisChange = useCallback(
     (basis: DateBasis) => applyFilterPatch({ dateBasis: basis }),
-    [applyFilterPatch],
+    [applyFilterPatch]
   );
 
   const handleStatusToggle = useCallback(
@@ -1586,36 +1633,36 @@ export function ReportsPage() {
       else next.delete(id);
       applyFilterPatch({ statuses: Array.from(next) });
     },
-    [applyFilterPatch, selectedStatusIds],
+    [applyFilterPatch, selectedStatusIds]
   );
 
   const handleStatusesMode = useCallback(
-    (mode: 'default' | 'all') => applyFilterPatch({ statuses: mode }),
-    [applyFilterPatch],
+    (mode: "default" | "all") => applyFilterPatch({ statuses: mode }),
+    [applyFilterPatch]
   );
 
   const handleListToggle = useCallback(
-    (key: 'assignees' | 'tags' | 'ticketTypes' | 'priorities', id: string, checked: boolean) => {
+    (key: "assignees" | "tags" | "ticketTypes" | "priorities", id: string, checked: boolean) => {
       const current = new Set(filters[key]);
       if (checked) current.add(id);
       else current.delete(id);
       applyFilterPatch({ [key]: Array.from(current) } as Partial<ReportFilters>);
     },
-    [applyFilterPatch, filters],
+    [applyFilterPatch, filters]
   );
 
   const handleReset = useCallback(() => {
-    setCustomDraft({ start: '', end: '' });
+    setCustomDraft({ start: "", end: "" });
     setCustomError(null);
-    announceIntentRef.current = 'reset';
+    announceIntentRef.current = "reset";
     setFilters(defaultReportFilters());
   }, []);
 
   const handleClearFilters = useCallback(() => {
-    announceIntentRef.current = 'clear';
+    announceIntentRef.current = "clear";
     setFilters((previous) => ({
       ...previous,
-      statuses: 'all',
+      statuses: "all",
       assignees: [],
       tags: [],
       ticketTypes: [],
@@ -1624,43 +1671,43 @@ export function ReportsPage() {
   }, []);
 
   const handleVelocityViewChange = useCallback(
-    (view: VelocityView) => applyFilterPatch({ velocityView: view }, 'view'),
-    [applyFilterPatch],
+    (view: VelocityView) => applyFilterPatch({ velocityView: view }, "view"),
+    [applyFilterPatch]
   );
 
   const handleMetricChange = useCallback(
-    (metric: Metric) => applyFilterPatch({ metric }, 'metric'),
-    [applyFilterPatch],
+    (metric: Metric) => applyFilterPatch({ metric }, "metric"),
+    [applyFilterPatch]
   );
 
   const handleDimensionChange = useCallback(
-    (dimension: DistributionDimension) => applyFilterPatch({ distributionDimension: dimension }, 'dimension'),
-    [applyFilterPatch],
+    (dimension: DistributionDimension) => applyFilterPatch({ distributionDimension: dimension }, "dimension"),
+    [applyFilterPatch]
   );
 
   const removeChip = useCallback(
     (kind: string, value?: string) => {
-      if (kind === 'period') {
+      if (kind === "period") {
         setCustomError(null);
-        applyFilterPatch({ period: 'last_30_days', customStart: '', customEnd: '' });
-      } else if (kind === 'dateBasis') {
-        applyFilterPatch({ dateBasis: 'status_entry' });
-      } else if (kind === 'status' && value) {
+        applyFilterPatch({ period: "last_30_days", customStart: "", customEnd: "" });
+      } else if (kind === "dateBasis") {
+        applyFilterPatch({ dateBasis: "status_entry" });
+      } else if (kind === "status" && value) {
         const next = Array.from(selectedStatusIds).filter((id) => id !== value);
-        applyFilterPatch({ statuses: next.length ? next : 'default' });
-      } else if (kind === 'assignee' && value) {
+        applyFilterPatch({ statuses: next.length ? next : "default" });
+      } else if (kind === "assignee" && value) {
         applyFilterPatch({ assignees: filters.assignees.filter((id) => id !== value) });
-      } else if (kind === 'tag' && value) {
+      } else if (kind === "tag" && value) {
         applyFilterPatch({ tags: filters.tags.filter((id) => id !== value) });
-      } else if (kind === 'ticketType' && value) {
+      } else if (kind === "ticketType" && value) {
         applyFilterPatch({ ticketTypes: filters.ticketTypes.filter((id) => id !== value) });
-      } else if (kind === 'priority' && value) {
+      } else if (kind === "priority" && value) {
         applyFilterPatch({ priorities: filters.priorities.filter((id) => id !== value) });
-      } else if (kind === 'metric') {
-        applyFilterPatch({ metric: 'points' });
+      } else if (kind === "metric") {
+        applyFilterPatch({ metric: "points" });
       }
     },
-    [applyFilterPatch, filters, selectedStatusIds],
+    [applyFilterPatch, filters, selectedStatusIds]
   );
 
   const goReport = useCallback(
@@ -1670,23 +1717,23 @@ export function ReportsPage() {
       let finalQuery = qs;
       if (retiredNotice) {
         const params = new URLSearchParams(finalQuery);
-        if (!params.get('notice')) {
+        if (!params.get("notice")) {
           params.set(
-            'notice',
-            retiredNotice === RETIRED_VIEW_NOTICES.state_distribution ? 'state_distribution' : 'created_vs_resolved',
+            "notice",
+            retiredNotice === RETIRED_VIEW_NOTICES.state_distribution ? "state_distribution" : "created_vs_resolved"
           );
           finalQuery = params.toString();
         }
       }
-      announceIntentRef.current = 'view';
-      navigate(`${REPORT_PATHS[target]}${finalQuery ? `?${finalQuery}` : ''}`);
+      announceIntentRef.current = "view";
+      navigate(`${REPORT_PATHS[target]}${finalQuery ? `?${finalQuery}` : ""}`);
     },
-    [filters, navigate, reportKind, retiredNotice],
+    [filters, navigate, reportKind, retiredNotice]
   );
 
   const focusPeriodControl = useCallback(() => {
     const mobile =
-      typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 960px)').matches;
+      typeof window !== "undefined" && window.matchMedia && window.matchMedia("(max-width: 960px)").matches;
     if (mobile) {
       setFiltersOpen(true);
       window.setTimeout(() => sheetPeriodRef.current?.focus(), 80);
@@ -1697,35 +1744,35 @@ export function ReportsPage() {
 
   const handleRefresh = useCallback(() => {
     lastRetryTriggerRef.current = document.activeElement as HTMLElement | null;
-    void loadDataset('refresh');
+    void loadDataset("refresh");
   }, [loadDataset]);
 
   const handleRetry = useCallback(() => {
     lastRetryTriggerRef.current = document.activeElement as HTMLElement | null;
-    setPreviewState('ready');
-    if (error?.kind === 'timezone') {
+    setPreviewState("ready");
+    if (error?.kind === "timezone") {
       void refreshWorkspace();
-      announceAlert('Workspace timezone is unavailable. Try again.');
+      announceAlert("Workspace timezone is unavailable. Try again.");
       return;
     }
-    if (error?.kind === 'session') {
+    if (error?.kind === "session") {
       return;
     }
-    if (error?.kind === 'access') {
+    if (error?.kind === "access") {
       void refreshWorkspace();
     }
     setError(null);
-    void loadDataset('retry');
+    void loadDataset("retry");
   }, [announceAlert, error?.kind, loadDataset, refreshWorkspace, setPreviewState]);
 
   const handleRetryOffline = useCallback(() => {
     lastRetryTriggerRef.current = document.activeElement as HTMLElement | null;
-    void loadDataset('refresh');
+    void loadDataset("refresh");
   }, [loadDataset]);
 
   const handleSignIn = useCallback(async () => {
     await signOut();
-    navigate('/sign-in');
+    navigate("/sign-in");
   }, [navigate, signOut]);
 
   const filterProps = {
@@ -1748,15 +1795,15 @@ export function ReportsPage() {
   // ── Header / navigation ──────────────────────────────────────────────────
 
   const reportSubtitle =
-    reportKind === 'developed'
-      ? 'Work items completed across all accessible projects, counted once at the latest qualifying status entry or creation date.'
-      : reportKind === 'velocity'
-        ? 'Delivery pace by cycle or period across all accessible projects, measured in points or tickets.'
-        : 'Work item counts by ticket type, assignee, or tags across all accessible projects.';
+    reportKind === "developed"
+      ? "Work items completed across all accessible projects, counted once at the latest qualifying status entry or creation date."
+      : reportKind === "velocity"
+        ? "Delivery pace by cycle or period across all accessible projects, measured in points or tickets."
+        : "Work item counts by ticket type, assignee, or tags across all accessible projects.";
 
   const header = (
     <PageHeader
-      eyebrow={workspace?.name ? `${workspace.name} · Reports` : 'Reports'}
+      eyebrow={workspace?.name ? `${workspace.name} · Reports` : "Reports"}
       title={REPORT_TITLES[reportKind]}
       subtitle={reportSubtitle}
       actions={
@@ -1768,25 +1815,29 @@ export function ReportsPage() {
           aria-busy={loading ? true : undefined}
           style={{ minHeight: 44 }}
         >
-          <RefreshCw size={14} aria-hidden="true" /> {loading && dataset ? 'Refreshing…' : 'Refresh'}
+          <RefreshCw size={14} aria-hidden="true" /> {loading && dataset ? "Refreshing…" : "Refresh"}
         </button>
       }
     />
   );
 
   const nav = (
-    <nav aria-label="Reports" className="view-tabs" style={{ flexWrap: 'wrap', alignSelf: 'flex-start', maxWidth: '100%' }}>
-      {(['developed', 'velocity', 'distribution'] as ReportKind[]).map((kind) => {
+    <nav
+      aria-label="Reports"
+      className="view-tabs"
+      style={{ flexWrap: "wrap", alignSelf: "flex-start", maxWidth: "100%" }}
+    >
+      {(["developed", "velocity", "distribution"] as ReportKind[]).map((kind) => {
         const current = kind === reportKind;
         return (
           <button
             key={kind}
             type="button"
             className="view-tab"
-            data-active={current ? 'true' : undefined}
-            aria-current={current ? 'page' : undefined}
+            data-active={current ? "true" : undefined}
+            aria-current={current ? "page" : undefined}
             onClick={() => goReport(kind)}
-            style={{ minHeight: 44, padding: '0 12px' }}
+            style={{ minHeight: 44, padding: "0 12px" }}
           >
             {REPORT_TITLES[kind]}
           </button>
@@ -1813,7 +1864,7 @@ export function ReportsPage() {
       <div className="page">
         {header}
         {nav}
-        <div role="status" aria-busy="true" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div role="status" aria-busy="true" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <span className="muted">Loading report.</span>
           <div className="card stack" style={{ gap: 10 }}>
             {Array.from({ length: 5 }, (_, index) => (
@@ -1823,7 +1874,7 @@ export function ReportsPage() {
                   height: index === 0 ? 18 : 12,
                   width: `${index === 0 ? 38 : 100 - index * 9}%`,
                   borderRadius: 6,
-                  background: 'var(--color-surface-sunken)',
+                  background: "var(--color-surface-sunken)",
                 }}
               />
             ))}
@@ -1836,32 +1887,32 @@ export function ReportsPage() {
 
   if (error && !dataset) {
     const heading =
-      error.kind === 'timezone'
-        ? 'Workspace timezone is unavailable'
-        : error.kind === 'session'
-          ? 'Your session expired'
-          : error.kind === 'access'
-            ? 'Access changed'
-            : error.kind === 'timeout'
-              ? 'Report took too long to load'
-              : 'Report could not load';
+      error.kind === "timezone"
+        ? "Workspace timezone is unavailable"
+        : error.kind === "session"
+          ? "Your session expired"
+          : error.kind === "access"
+            ? "Access changed"
+            : error.kind === "timeout"
+              ? "Report took too long to load"
+              : "Report could not load";
     return (
       <div className="page">
         {header}
         {nav}
-        <section className="card stack" role="alert" style={{ alignItems: 'flex-start', gap: 10 }}>
+        <section className="card stack" role="alert" style={{ alignItems: "flex-start", gap: 10 }}>
           <h2
             ref={pageErrorHeadingRef}
             tabIndex={-1}
-            style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}
+            style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}
           >
             {heading}
           </h2>
-          <p className="muted" style={{ margin: 0, maxWidth: '70ch', lineHeight: 1.5 }}>
-            {error.kind === 'session' ? 'Your session expired. Sign in to continue.' : error.message}
+          <p className="muted" style={{ margin: 0, maxWidth: "70ch", lineHeight: 1.5 }}>
+            {error.kind === "session" ? "Your session expired. Sign in to continue." : error.message}
           </p>
           <div className="row" style={{ gap: 8 }}>
-            {error.kind === 'session' ? (
+            {error.kind === "session" ? (
               <button
                 type="button"
                 className="btn-primary"
@@ -1915,95 +1966,86 @@ export function ReportsPage() {
   // ── Active chips ─────────────────────────────────────────────────────────
 
   const chips: Array<{ key: string; label: string; kind: string; value?: string; color?: string }> = [];
-  if (filters.period !== 'last_30_days') {
+  if (filters.period !== "last_30_days") {
     const periodLabel =
-      filters.period === 'custom'
+      filters.period === "custom"
         ? `Custom: ${formatCalendarDate(filters.customStart)} – ${formatCalendarDate(filters.customEnd)}`
         : PERIOD_LABELS[filters.period];
-    chips.push({ key: 'period', label: periodLabel, kind: 'period' });
+    chips.push({ key: "period", label: periodLabel, kind: "period" });
   }
-  if (filters.dateBasis !== 'status_entry') {
-    chips.push({ key: 'dateBasis', label: DATE_BASIS_LABELS[filters.dateBasis], kind: 'dateBasis' });
+  if (filters.dateBasis !== "status_entry") {
+    chips.push({ key: "dateBasis", label: DATE_BASIS_LABELS[filters.dateBasis], kind: "dateBasis" });
   }
   if (Array.isArray(filters.statuses)) {
     for (const id of filters.statuses) {
       const option = statusOptions.find((entry) => entry.id === id);
-      if (option) chips.push({ key: `status:${id}`, label: option.label, kind: 'status', value: id, color: option.color });
+      if (option)
+        chips.push({ key: `status:${id}`, label: option.label, kind: "status", value: id, color: option.color });
     }
   }
   for (const id of filters.assignees) {
     const option = assigneeOptions.find((entry) => entry.id === id);
-    if (option) chips.push({ key: `assignee:${id}`, label: option.label, kind: 'assignee', value: id });
+    if (option) chips.push({ key: `assignee:${id}`, label: option.label, kind: "assignee", value: id });
   }
   for (const id of filters.tags) {
     const option = tagOptions.find((entry) => entry.id === id);
-    if (option) chips.push({ key: `tag:${id}`, label: option.label, kind: 'tag', value: id, color: option.color });
+    if (option) chips.push({ key: `tag:${id}`, label: option.label, kind: "tag", value: id, color: option.color });
   }
   for (const id of filters.ticketTypes) {
     const option = ticketTypeOptions.find((entry) => entry.id === id);
-    if (option) chips.push({ key: `ticketType:${id}`, label: option.label, kind: 'ticketType', value: id });
+    if (option) chips.push({ key: `ticketType:${id}`, label: option.label, kind: "ticketType", value: id });
   }
   for (const id of filters.priorities) {
-    chips.push({ key: `priority:${id}`, label: priorityLabel(id), kind: 'priority', value: id });
+    chips.push({ key: `priority:${id}`, label: priorityLabel(id), kind: "priority", value: id });
   }
-  if (reportKind !== 'distribution' && filters.metric !== 'points') {
-    chips.push({ key: 'metric', label: METRIC_LABELS[filters.metric], kind: 'metric' });
+  if (reportKind !== "distribution" && filters.metric !== "points") {
+    chips.push({ key: "metric", label: METRIC_LABELS[filters.metric], kind: "metric" });
   }
 
   const desktopFilterControls = (
-    <FilterControls
-      idPrefix="report-desktop"
-      {...filterProps}
-      filters={filters}
-      periodSelectRef={desktopPeriodRef}
-    />
+    <FilterControls idPrefix="report-desktop" {...filterProps} filters={filters} periodSelectRef={desktopPeriodRef} />
   );
   const sheetFilterControls = (
-    <FilterControls
-      idPrefix="report-sheet"
-      {...filterProps}
-      filters={filters}
-      periodSelectRef={sheetPeriodRef}
-    />
+    <FilterControls idPrefix="report-sheet" {...filterProps} filters={filters} periodSelectRef={sheetPeriodRef} />
   );
 
   // ── Shared controls / notices ────────────────────────────────────────────
 
   const controls = (
     <section className="card stack" style={{ gap: 12 }}>
-      <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 10 }}>
         <div className="row" style={{ gap: 10, minWidth: 0 }}>
-          {reportKind === 'velocity' ? (
+          {reportKind === "velocity" ? (
             <SegmentedControl<VelocityView>
               label="Velocity view"
               value={filters.velocityView}
               onChange={handleVelocityViewChange}
               options={[
-                { value: 'cycle', label: VELOCITY_VIEW_LABELS.cycle },
-                { value: 'period', label: VELOCITY_VIEW_LABELS.period },
+                { value: "cycle", label: VELOCITY_VIEW_LABELS.cycle },
+                { value: "period", label: VELOCITY_VIEW_LABELS.period },
               ]}
             />
           ) : null}
-          {reportKind === 'distribution' ? (
+          {reportKind === "distribution" ? (
             <SegmentedControl<DistributionDimension>
               label="Distribution dimension"
               value={filters.distributionDimension}
               onChange={handleDimensionChange}
               options={[
-                { value: 'ticket_type', label: DISTRIBUTION_DIMENSION_LABELS.ticket_type },
-                { value: 'assignee', label: DISTRIBUTION_DIMENSION_LABELS.assignee },
-                { value: 'tags', label: DISTRIBUTION_DIMENSION_LABELS.tags },
+                { value: "ticket_type", label: DISTRIBUTION_DIMENSION_LABELS.ticket_type },
+                { value: "assignee", label: DISTRIBUTION_DIMENSION_LABELS.assignee },
+                { value: "tags", label: DISTRIBUTION_DIMENSION_LABELS.tags },
               ]}
             />
           ) : null}
-          {reportKind !== 'distribution' ? (
+          {reportKind !== "distribution" ? (
             <SegmentedControl<Metric>
               label="Metric"
               value={filters.metric}
               onChange={handleMetricChange}
               options={[
-                { value: 'points', label: METRIC_LABELS.points },
-                { value: 'tickets', label: METRIC_LABELS.tickets },
+                { value: "points", label: METRIC_LABELS.points },
+                { value: "tickets", label: METRIC_LABELS.tickets },
               ]}
             />
           ) : null}
@@ -2026,7 +2068,7 @@ export function ReportsPage() {
         </div>
       </div>
 
-      <div className="desktop-only card" style={{ padding: 12, background: 'var(--color-surface-default)' }}>
+      <div className="desktop-only card" style={{ padding: 12, background: "var(--color-surface-default)" }}>
         {desktopFilterControls}
       </div>
 
@@ -2039,7 +2081,13 @@ export function ReportsPage() {
               {chip.color ? (
                 <span
                   aria-hidden="true"
-                  style={{ width: 9, height: 9, borderRadius: 99, background: chip.color, border: '1px solid var(--color-border-default)' }}
+                  style={{
+                    width: 9,
+                    height: 9,
+                    borderRadius: 99,
+                    background: chip.color,
+                    border: "1px solid var(--color-border-default)",
+                  }}
                 />
               ) : null}
               {chip.label}
@@ -2047,7 +2095,7 @@ export function ReportsPage() {
                 type="button"
                 aria-label={`Remove ${chip.label}`}
                 onClick={() => removeChip(chip.kind, chip.value)}
-                style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}
+                style={{ minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" }}
               >
                 <X size={12} aria-hidden="true" />
               </button>
@@ -2057,15 +2105,15 @@ export function ReportsPage() {
       </div>
 
       <p className="muted" style={{ margin: 0 }}>
-        <CalendarRange size={12} aria-hidden="true" style={{ verticalAlign: '-2px', marginRight: 4 }} />
+        <CalendarRange size={12} aria-hidden="true" style={{ verticalAlign: "-2px", marginRight: 4 }} />
         {currentRange.start && currentRange.end
           ? `${formatRangeLabel(currentRange)} · workspace time ${tz}`
-          : 'Select a period'}
-        {' · '}
-        {reportKind === 'distribution'
+          : "Select a period"}
+        {" · "}
+        {reportKind === "distribution"
           ? DISTRIBUTION_DIMENSION_LABELS[filters.distributionDimension]
           : METRIC_LABELS[filters.metric]}
-        {' · '}
+        {" · "}
         {PERIOD_LABELS[filters.period]}
       </p>
     </section>
@@ -2077,9 +2125,14 @@ export function ReportsPage() {
         <div
           className="card row"
           role="status"
-          style={{ alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, borderColor: 'var(--color-border-strong)' }}
+          style={{
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            gap: 10,
+            borderColor: "var(--color-border-strong)",
+          }}
         >
-          <span style={{ fontSize: 12, color: 'var(--color-text-body)', lineHeight: 1.5 }}>{retiredNotice}</span>
+          <span style={{ fontSize: 12, color: "var(--color-text-body)", lineHeight: 1.5 }}>{retiredNotice}</span>
           <button
             type="button"
             className="icon-btn"
@@ -2093,18 +2146,35 @@ export function ReportsPage() {
       ) : null}
 
       {withheld ? (
-        <div className="card stack" role="alert" style={{ gap: 8, borderColor: 'var(--color-warning, var(--color-border-strong))' }}>
-          <div className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
-            <AlertTriangle size={16} aria-hidden="true" style={{ color: 'var(--color-warning, var(--color-text-muted))', flex: 'none', marginTop: 2 }} />
+        <div
+          className="card stack"
+          role="alert"
+          style={{ gap: 8, borderColor: "var(--color-warning, var(--color-border-strong))" }}
+        >
+          <div className="row" style={{ alignItems: "flex-start", gap: 8 }}>
+            <AlertTriangle
+              size={16}
+              aria-hidden="true"
+              style={{ color: "var(--color-warning, var(--color-text-muted))", flex: "none", marginTop: 2 }}
+            />
             <div>
-              <strong style={{ fontSize: 13, color: 'var(--color-text-heading)' }}>Partial report data</strong>
-              <p className="muted" style={{ margin: '4px 0 0', lineHeight: 1.5 }}>
-                Some report data could not load. Partial results are marked and affected totals are withheld. {pluralize(dataset?.failedProjectCount ?? 0, 'project')} could not be loaded; data from {pluralize(dataset?.projects.length ?? 0, 'accessible project')} is shown.
+              <strong style={{ fontSize: 13, color: "var(--color-text-heading)" }}>Partial report data</strong>
+              <p className="muted" style={{ margin: "4px 0 0", lineHeight: 1.5 }}>
+                Some report data could not load. Partial results are marked and affected totals are withheld.{" "}
+                {pluralize(dataset?.failedProjectCount ?? 0, "project")} could not be loaded; data from{" "}
+                {pluralize(dataset?.projects.length ?? 0, "accessible project")} is shown.
               </p>
             </div>
           </div>
           <div>
-            <button type="button" className="btn-secondary" onClick={handleRetry} disabled={loading} aria-busy={loading ? true : undefined} style={{ minHeight: 44 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleRetry}
+              disabled={loading}
+              aria-busy={loading ? true : undefined}
+              style={{ minHeight: 44 }}
+            >
               <RotateCcw size={14} aria-hidden="true" /> Retry
             </button>
           </div>
@@ -2113,9 +2183,13 @@ export function ReportsPage() {
 
       {(offline || stale) && dataset ? (
         <div className="card stack" role="status" style={{ gap: 8 }}>
-          <div className="row" style={{ alignItems: 'flex-start', gap: 8 }}>
-            {offline ? <WifiOff size={16} aria-hidden="true" style={{ marginTop: 2, flex: 'none' }} /> : <AlertTriangle size={16} aria-hidden="true" style={{ marginTop: 2, flex: 'none' }} />}
-            <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-body)', lineHeight: 1.5 }}>
+          <div className="row" style={{ alignItems: "flex-start", gap: 8 }}>
+            {offline ? (
+              <WifiOff size={16} aria-hidden="true" style={{ marginTop: 2, flex: "none" }} />
+            ) : (
+              <AlertTriangle size={16} aria-hidden="true" style={{ marginTop: 2, flex: "none" }} />
+            )}
+            <p style={{ margin: 0, fontSize: 12, color: "var(--color-text-body)", lineHeight: 1.5 }}>
               {offline
                 ? `You are offline. Showing data as of ${formatClockInTimeZone(dataset.loadedAt, tz)}. Reconnect or retry.`
                 : refreshError
@@ -2124,7 +2198,14 @@ export function ReportsPage() {
             </p>
           </div>
           <div>
-            <button type="button" className="btn-secondary" onClick={handleRetryOffline} disabled={loading} aria-busy={loading ? true : undefined} style={{ minHeight: 44 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleRetryOffline}
+              disabled={loading}
+              aria-busy={loading ? true : undefined}
+              style={{ minHeight: 44 }}
+            >
               <RotateCcw size={14} aria-hidden="true" /> Retry
             </button>
           </div>
@@ -2138,11 +2219,11 @@ export function ReportsPage() {
     dataset?.statusHistory !== null &&
     dataset?.statusHistoryError === null &&
     (dataset?.projects ?? []).every((projectData) =>
-      projectData.core.issues.every((issue) => (dataset?.statusHistory?.[issue.id]?.length ?? 0) > 0),
+      projectData.core.issues.every((issue) => (dataset?.statusHistory?.[issue.id]?.length ?? 0) > 0)
     );
   const approximationNote = (
     <p className="muted" role="note" style={{ margin: 0, lineHeight: 1.5 }}>
-      <strong style={{ color: 'var(--color-text-body)' }}>Data availability:</strong>{' '}
+      <strong style={{ color: "var(--color-text-body)" }}>Data availability:</strong>{" "}
       {historyComplete ? STATUS_HISTORY_NOTE : STATUS_HISTORY_APPROXIMATION_NOTE}
     </p>
   );
@@ -2155,11 +2236,15 @@ export function ReportsPage() {
         {header}
         {nav}
         {controls}
-        <section className="card stack" role="alert" style={{ alignItems: 'flex-start', gap: 10 }}>
-          <h2 ref={offlineHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}>
+        <section className="card stack" role="alert" style={{ alignItems: "flex-start", gap: 10 }}>
+          <h2
+            ref={offlineHeadingRef}
+            tabIndex={-1}
+            style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}
+          >
             You are offline
           </h2>
-          <p className="muted" style={{ margin: 0, maxWidth: '70ch', lineHeight: 1.5 }}>
+          <p className="muted" style={{ margin: 0, maxWidth: "70ch", lineHeight: 1.5 }}>
             You are offline. No saved report data is available. Reconnect or retry.
           </p>
           <button type="button" className="btn-secondary" onClick={handleRetryOffline} style={{ minHeight: 44 }}>
@@ -2175,28 +2260,38 @@ export function ReportsPage() {
 
   let content: ReactNode = null;
 
-  if (previewState === 'loading') {
+  if (previewState === "loading") {
     content = (
       <div className="card stack" role="status" aria-busy="true" style={{ gap: 10 }}>
         <span className="muted">Loading report.</span>
         {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} style={{ height: index === 0 ? 18 : 12, width: `${index === 0 ? 42 : 100 - index * 8}%`, borderRadius: 6, background: 'var(--color-surface-sunken)' }} />
+          <div
+            key={index}
+            style={{
+              height: index === 0 ? 18 : 12,
+              width: `${index === 0 ? 42 : 100 - index * 8}%`,
+              borderRadius: 6,
+              background: "var(--color-surface-sunken)",
+            }}
+          />
         ))}
       </div>
     );
-  } else if (previewState === 'error') {
+  } else if (previewState === "error") {
     content = (
-      <section className="card stack" role="alert" style={{ alignItems: 'flex-start', gap: 10 }}>
-        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}>
+      <section className="card stack" role="alert" style={{ alignItems: "flex-start", gap: 10 }}>
+        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}>
           Report could not load
         </h2>
-        <p className="muted" style={{ margin: 0 }}>Report could not load. Retry.</p>
+        <p className="muted" style={{ margin: 0 }}>
+          Report could not load. Retry.
+        </p>
         <button
           type="button"
           className="btn-secondary"
           onClick={() => {
-            setPreviewState('ready');
-            void loadDataset('retry');
+            setPreviewState("ready");
+            void loadDataset("retry");
           }}
           style={{ minHeight: 44 }}
         >
@@ -2204,11 +2299,14 @@ export function ReportsPage() {
         </button>
       </section>
     );
-  } else if (previewState === 'empty') {
+  } else if (previewState === "empty") {
     content = (
       <>
         {approximationNote}
-        <EmptyStatePanel title="No work items in this period" description="No work items were found in the selected period.">
+        <EmptyStatePanel
+          title="No work items in this period"
+          description="No work items were found in the selected period."
+        >
           <button type="button" className="btn-secondary" onClick={focusPeriodControl} style={{ minHeight: 44 }}>
             Change period
           </button>
@@ -2220,25 +2318,41 @@ export function ReportsPage() {
     );
   } else if (cycleDataFailed) {
     content = (
-      <section className="card stack" role="alert" style={{ alignItems: 'flex-start', gap: 10 }}>
-        <h2 ref={cycleErrorHeadingRef} tabIndex={-1} style={{ margin: 0, fontSize: 16, color: 'var(--color-text-heading)' }}>
+      <section className="card stack" role="alert" style={{ alignItems: "flex-start", gap: 10 }}>
+        <h2
+          ref={cycleErrorHeadingRef}
+          tabIndex={-1}
+          style={{ margin: 0, fontSize: 16, color: "var(--color-text-heading)" }}
+        >
           Cycle data could not be loaded
         </h2>
-        <p className="muted" style={{ margin: 0, maxWidth: '70ch', lineHeight: 1.5 }}>
+        <p className="muted" style={{ margin: 0, maxWidth: "70ch", lineHeight: 1.5 }}>
           Report could not load. Retry. By period remains available with the current filters.
         </p>
         <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn-secondary" onClick={handleRetry} disabled={loading} aria-busy={loading ? true : undefined} style={{ minHeight: 44 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleRetry}
+            disabled={loading}
+            aria-busy={loading ? true : undefined}
+            style={{ minHeight: 44 }}
+          >
             <RotateCcw size={14} aria-hidden="true" /> Retry
           </button>
-          <button type="button" className="btn-secondary" onClick={() => handleVelocityViewChange('period')} style={{ minHeight: 44 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => handleVelocityViewChange("period")}
+            style={{ minHeight: 44 }}
+          >
             Switch to By period
           </button>
         </div>
       </section>
     );
-  } else if (effectiveEmptyKind !== 'none') {
-    if (effectiveEmptyKind === 'first_use') {
+  } else if (effectiveEmptyKind !== "none") {
+    if (effectiveEmptyKind === "first_use") {
       const targetProject = projects[0];
       content = (
         <>
@@ -2250,7 +2364,7 @@ export function ReportsPage() {
             <button
               type="button"
               className="btn-secondary"
-              onClick={() => navigate(targetProject ? `/app/projects/${targetProject.id}/work-items` : '/app/projects')}
+              onClick={() => navigate(targetProject ? `/app/projects/${targetProject.id}/work-items` : "/app/projects")}
               style={{ minHeight: 44 }}
             >
               Open work items
@@ -2258,7 +2372,7 @@ export function ReportsPage() {
           </EmptyStatePanel>
         </>
       );
-    } else if (effectiveEmptyKind === 'no_cycles') {
+    } else if (effectiveEmptyKind === "no_cycles") {
       content = (
         <>
           {approximationNote}
@@ -2266,13 +2380,18 @@ export function ReportsPage() {
             title="No cycles with a start and end date to plot"
             description="No cycles with a start and end date to plot. Switch to By period to see Velocity by week or month."
           >
-            <button type="button" className="btn-secondary" onClick={() => handleVelocityViewChange('period')} style={{ minHeight: 44 }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => handleVelocityViewChange("period")}
+              style={{ minHeight: 44 }}
+            >
               Switch to By period
             </button>
           </EmptyStatePanel>
         </>
       );
-    } else if (effectiveEmptyKind === 'default_filter') {
+    } else if (effectiveEmptyKind === "default_filter") {
       content = (
         <>
           {approximationNote}
@@ -2289,7 +2408,7 @@ export function ReportsPage() {
           </EmptyStatePanel>
         </>
       );
-    } else if (effectiveEmptyKind === 'filtered') {
+    } else if (effectiveEmptyKind === "filtered") {
       content = (
         <>
           {approximationNote}
@@ -2326,28 +2445,35 @@ export function ReportsPage() {
           title="No matching work items in the loaded projects"
           description="Some report data could not load. Results and totals are withheld. Retry to load all accessible projects."
         >
-          <button type="button" className="btn-secondary" onClick={handleRetry} disabled={loading} style={{ minHeight: 44 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleRetry}
+            disabled={loading}
+            style={{ minHeight: 44 }}
+          >
             <RotateCcw size={14} aria-hidden="true" /> Retry
           </button>
         </EmptyStatePanel>
       </>
     );
   } else if (dataset && reportResult) {
-    content = reportKind === 'distribution' ? (
-      <DistributionContent
-        result={reportResult as DistributionReportResult}
-        withheld={withheld}
-        approximationNote={approximationNote}
-      />
-    ) : (
-      <SeriesContent
-        result={reportResult as SeriesReportResult}
-        reportKind={reportKind}
-        filters={filters}
-        withheld={withheld}
-        approximationNote={approximationNote}
-      />
-    );
+    content =
+      reportKind === "distribution" ? (
+        <DistributionContent
+          result={reportResult as DistributionReportResult}
+          withheld={withheld}
+          approximationNote={approximationNote}
+        />
+      ) : (
+        <SeriesContent
+          result={reportResult as SeriesReportResult}
+          reportKind={reportKind}
+          filters={filters}
+          withheld={withheld}
+          approximationNote={approximationNote}
+        />
+      );
   }
 
   return (
@@ -2357,11 +2483,7 @@ export function ReportsPage() {
       {controls}
       {noticeCards}
       {content}
-      <FilterSheet
-        open={filtersOpen}
-        onClose={() => setFiltersOpen(false)}
-        triggerRef={filtersTriggerRef}
-      >
+      <FilterSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} triggerRef={filtersTriggerRef}>
         {sheetFilterControls}
         <div className="row" style={{ gap: 8 }}>
           <button
@@ -2400,62 +2522,60 @@ function SeriesContent({
   withheld: boolean;
   approximationNote: ReactNode;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const chartId = `report-chart-${id}`;
   const tableId = `report-table-${id}`;
   const metric = result.metric;
   const metricLabel = METRIC_LABELS[metric];
-  const unitWord = metric === 'points' ? 'point' : 'ticket';
+  const unitWord = metric === "points" ? "point" : "ticket";
   const valueText = (value: number) => pluralize(value, unitWord);
-  const totalText = withheld ? 'Withheld' : valueText(result.totalValue);
+  const totalText = withheld ? "Withheld" : valueText(result.totalValue);
   const rangeCaption = formatRangeCaption(result.range);
   const viewLabel =
-    reportKind === 'developed'
-      ? 'Developed'
-      : result.kind === 'velocity-cycle'
+    reportKind === "developed"
+      ? "Developed"
+      : result.kind === "velocity-cycle"
         ? VELOCITY_VIEW_LABELS.cycle
         : VELOCITY_VIEW_LABELS.period;
 
   const chartData: ChartDatum[] = result.buckets.map((bucket) => {
     const isSpecial =
-      bucket.kind === 'outside' ||
-      bucket.key === '__untyped__' ||
-      bucket.key === '__unassigned__' ||
-      bucket.key === '__untagged__';
+      bucket.kind === "outside" ||
+      bucket.key === "__untyped__" ||
+      bucket.key === "__unassigned__" ||
+      bucket.key === "__untagged__";
     return {
       key: bucket.key,
       label: bucket.label,
       sublabel: bucket.sublabel,
       value: bucket.value,
       displayValue: valueText(bucket.value),
-      detail: `${pluralize(bucket.itemCount, 'work item')}${metric === 'points' && bucket.notEstimated > 0 ? `, ${bucket.notEstimated} not estimated` : ''}`,
-      note: metric === 'points' && bucket.notEstimated > 0 ? `${bucket.notEstimated} Not estimated` : undefined,
+      detail: `${pluralize(bucket.itemCount, "work item")}${metric === "points" && bucket.notEstimated > 0 ? `, ${bucket.notEstimated} not estimated` : ""}`,
+      note: metric === "points" && bucket.notEstimated > 0 ? `${bucket.notEstimated} Not estimated` : undefined,
       pattern: isSpecial,
     };
   });
 
   const chartTitle =
-    reportKind === 'developed'
+    reportKind === "developed"
       ? `Work items developed by period (${metricLabel})`
-      : result.kind === 'velocity-cycle'
+      : result.kind === "velocity-cycle"
         ? `Velocity by cycle (${metricLabel})`
         : `Velocity by period (${metricLabel})`;
 
-  const partialText = withheld
-    ? ' Partial data — affected totals are withheld.'
-    : '';
+  const partialText = withheld ? " Partial data — affected totals are withheld." : "";
   const chartSummary =
-    reportKind === 'developed'
-      ? `Developed from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}${metric === 'points' && result.totalNotEstimated > 0 ? `, ${result.totalNotEstimated} not estimated` : ''}${result.totalNotEstimated > 0 && withheld ? '' : ''}.${partialText}`
-      : `Velocity ${viewLabel} from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}, ${pluralize(result.buckets.length, 'bucket')}${result.outsideDisclosure ? `. ${result.outsideDisclosure}` : ''}.${partialText}`;
+    reportKind === "developed"
+      ? `Developed from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}${metric === "points" && result.totalNotEstimated > 0 ? `, ${result.totalNotEstimated} not estimated` : ""}${result.totalNotEstimated > 0 && withheld ? "" : ""}.${partialText}`
+      : `Velocity ${viewLabel} from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}, ${pluralize(result.buckets.length, "bucket")}${result.outsideDisclosure ? `. ${result.outsideDisclosure}` : ""}.${partialText}`;
 
   const ariaLabel = `${chartTitle} chart for ${formatRangeLabel(result.range)}`;
 
   const columns = [
-    { key: 'bucket', label: result.kind === 'velocity-cycle' ? 'Cycle' : 'Period' },
-    { key: 'items', label: 'Work items', numeric: true },
-    { key: 'value', label: metricLabel, numeric: true },
-    ...(metric === 'points' ? [{ key: 'notEstimated', label: 'Not estimated', numeric: true }] : []),
+    { key: "bucket", label: result.kind === "velocity-cycle" ? "Cycle" : "Period" },
+    { key: "items", label: "Work items", numeric: true },
+    { key: "value", label: metricLabel, numeric: true },
+    ...(metric === "points" ? [{ key: "notEstimated", label: "Not estimated", numeric: true }] : []),
   ];
 
   const rows = result.buckets.map((bucket) => ({
@@ -2476,31 +2596,31 @@ function SeriesContent({
       ),
       items: formatNumber(bucket.itemCount),
       value: valueText(bucket.value),
-      notEstimated: bucket.notEstimated > 0 ? `${formatNumber(bucket.notEstimated)} Not estimated` : '0',
+      notEstimated: bucket.notEstimated > 0 ? `${formatNumber(bucket.notEstimated)} Not estimated` : "0",
     },
   }));
 
   const totalRow = {
     cells: {
-      bucket: 'Total',
-      items: withheld ? 'Withheld' : formatNumber(result.totalItems),
+      bucket: "Total",
+      items: withheld ? "Withheld" : formatNumber(result.totalItems),
       value: totalText,
       notEstimated: withheld
-        ? 'Withheld'
+        ? "Withheld"
         : result.totalNotEstimated > 0
           ? `${formatNumber(result.totalNotEstimated)} Not estimated`
-          : '0',
+          : "0",
     },
   };
 
   const tableCaption =
-    reportKind === 'developed'
+    reportKind === "developed"
       ? `Developed, ${rangeCaption}, ${metricLabel}`
       : `Velocity, ${viewLabel}, ${metricLabel}, ${rangeCaption}`;
 
   const tableNoteParts: string[] = [];
-  if (metric === 'points' && result.totalNotEstimated > 0) {
-    tableNoteParts.push('Unestimated work items contribute 0 points and appear as Not estimated.');
+  if (metric === "points" && result.totalNotEstimated > 0) {
+    tableNoteParts.push("Unestimated work items contribute 0 points and appear as Not estimated.");
   }
   if (result.omittedDisclosure) tableNoteParts.push(result.omittedDisclosure);
   if (result.outsideDisclosure) tableNoteParts.push(result.outsideDisclosure);
@@ -2509,19 +2629,19 @@ function SeriesContent({
     <>
       {approximationNote}
       <div className="grid-4">
-        <StatCard label="Work items" value={withheld ? 'Withheld' : formatNumber(result.totalItems)} />
+        <StatCard label="Work items" value={withheld ? "Withheld" : formatNumber(result.totalItems)} />
         <StatCard label={metricLabel} value={totalText} />
-        {metric === 'points' ? (
+        {metric === "points" ? (
           <StatCard
             label="Not estimated"
-            value={withheld ? 'Withheld' : formatNumber(result.totalNotEstimated)}
+            value={withheld ? "Withheld" : formatNumber(result.totalNotEstimated)}
             help="Contribute 0 points"
           />
         ) : null}
         <StatCard
           label="Buckets"
           value={formatNumber(result.buckets.length)}
-          help={result.kind === 'velocity-cycle' ? 'Includes Outside cycles when present' : undefined}
+          help={result.kind === "velocity-cycle" ? "Includes Outside cycles when present" : undefined}
         />
       </div>
 
@@ -2552,9 +2672,9 @@ function SeriesContent({
           columns={columns}
           rows={rows}
           totalRow={totalRow}
-          note={tableNoteParts.length ? tableNoteParts.join(' ') : undefined}
+          note={tableNoteParts.length ? tableNoteParts.join(" ") : undefined}
           describedByChart={chartId}
-          minWidth={metric === 'points' ? 620 : 540}
+          minWidth={metric === "points" ? 620 : 540}
         />
         {withheld ? (
           <p className="muted" role="note" style={{ margin: 0 }}>
@@ -2575,24 +2695,21 @@ function DistributionContent({
   withheld: boolean;
   approximationNote: ReactNode;
 }) {
-  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const chartId = `report-chart-${id}`;
   const tableId = `report-table-${id}`;
   const dimensionLabel = DISTRIBUTION_DIMENSION_LABELS[result.dimension];
   const rangeCaption = formatRangeCaption(result.range);
   const rangeLabel = formatRangeLabel(result.range);
-  const partialText = withheld ? ' Partial data — affected totals are withheld.' : '';
+  const partialText = withheld ? " Partial data — affected totals are withheld." : "";
 
   const chartData: ChartDatum[] = result.buckets.map((bucket) => {
-    const isSpecial =
-      bucket.key === '__untyped__' ||
-      bucket.key === '__unassigned__' ||
-      bucket.key === '__untagged__';
+    const isSpecial = bucket.key === "__untyped__" || bucket.key === "__unassigned__" || bucket.key === "__untagged__";
     return {
       key: bucket.key,
       label: bucket.label,
       value: bucket.value,
-      displayValue: pluralize(bucket.value, 'work item'),
+      displayValue: pluralize(bucket.value, "work item"),
       detail: result.multiplicityNote ?? undefined,
       pattern: isSpecial,
     };
@@ -2600,27 +2717,27 @@ function DistributionContent({
 
   const summaryLead = result.multiplicityNote
     ? `${result.multiplicityNote}.`
-    : `${pluralize(result.totalCounts, 'work item')} across ${pluralize(result.buckets.length, 'bucket')}.`;
+    : `${pluralize(result.totalCounts, "work item")} across ${pluralize(result.buckets.length, "bucket")}.`;
   const chartSummary = `Distribution by ${dimensionLabel} from ${rangeLabel}: ${summaryLead}${partialText}`;
   const ariaLabel = `Distribution by ${dimensionLabel} chart for ${rangeLabel}`;
 
   const columns = [
-    { key: 'bucket', label: dimensionLabel },
-    { key: 'value', label: 'Work items', numeric: true },
+    { key: "bucket", label: dimensionLabel },
+    { key: "value", label: "Work items", numeric: true },
   ];
 
   const rows = result.buckets.map((bucket) => ({
     key: bucket.key,
     cells: {
       bucket: bucket.label,
-      value: withheld ? 'Withheld' : pluralize(bucket.value, 'work item'),
+      value: withheld ? "Withheld" : pluralize(bucket.value, "work item"),
     },
   }));
 
   const totalRow = {
     cells: {
-      bucket: result.multiplicityNote ? 'Total (multiplicity)' : 'Total',
-      value: withheld ? 'Withheld' : pluralize(result.totalCounts, 'work item'),
+      bucket: result.multiplicityNote ? "Total (multiplicity)" : "Total",
+      value: withheld ? "Withheld" : pluralize(result.totalCounts, "work item"),
     },
   };
 
@@ -2630,11 +2747,13 @@ function DistributionContent({
     <>
       {approximationNote}
       <div className="grid-3">
-        <StatCard label="Work items" value={withheld ? 'Withheld' : formatNumber(result.totalItems)} />
+        <StatCard label="Work items" value={withheld ? "Withheld" : formatNumber(result.totalItems)} />
         <StatCard
-          label={result.multiplicityNote ? 'Total counts' : 'Buckets'}
-          value={withheld ? 'Withheld' : formatNumber(result.multiplicityNote ? result.totalCounts : result.buckets.length)}
-          help={result.multiplicityNote ? 'Can exceed work item count' : undefined}
+          label={result.multiplicityNote ? "Total counts" : "Buckets"}
+          value={
+            withheld ? "Withheld" : formatNumber(result.multiplicityNote ? result.totalCounts : result.buckets.length)
+          }
+          help={result.multiplicityNote ? "Can exceed work item count" : undefined}
         />
         <StatCard label="Dimension" value={dimensionLabel} />
       </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,11 +20,11 @@ import {
   Trash2,
   User,
   X,
-} from 'lucide-react';
-import { useApp } from '../app/context';
-import { readWorkItemsPath } from '../app/router';
-import { formatDate, formatRelative, issueKey, parseProjectRoute, priorityLabel, stripScripts } from '../app/util';
-import { usePlane } from '../app/workspace';
+} from "lucide-react";
+import { useApp } from "../app/context";
+import { readWorkItemsPath } from "../app/router";
+import { formatDate, formatRelative, issueKey, parseProjectRoute, priorityLabel, stripScripts } from "../app/util";
+import { usePlane } from "../app/workspace";
 import {
   createIssue,
   createIssueComment,
@@ -42,24 +42,38 @@ import {
   removeIssueRelation,
   textToHtml,
   uploadIssueAttachment,
-} from '../api/data';
-import type { PlaneComment, PlaneEstimate, PlaneEstimatePoint, PlaneIssue, PlaneIssueAttachment, PlaneIssueDetail, PlaneLabel, PlaneProjectMember, PlaneRelations, PlaneState } from '../api/types';
-import {
-  AvatarChip,
-  EmptyBlock,
-  ErrorBlock,
-  LoadingBlock,
-  PriorityBadge,
-  StatusBadge,
-} from '../components/ui';
+} from "../api/data";
+import type {
+  PlaneComment,
+  PlaneEstimate,
+  PlaneEstimatePoint,
+  PlaneIssue,
+  PlaneIssueAttachment,
+  PlaneIssueDetail,
+  PlaneLabel,
+  PlaneProjectMember,
+  PlaneRelations,
+  PlaneState,
+} from "../api/types";
+import { AvatarChip, EmptyBlock, ErrorBlock, LoadingBlock, PriorityBadge, StatusBadge } from "../components/ui";
 
-const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'];
+const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
 
-export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onStateChanged }: { issueKeyOverride?: string; peek?: boolean; onClose?: () => void; onStateChanged?: (issueId: string, stateId: string, group?: string) => void } = {}) {
+export function IssueDetailPage({
+  issueKeyOverride,
+  peek = false,
+  onClose,
+  onStateChanged,
+}: {
+  issueKeyOverride?: string;
+  peek?: boolean;
+  onClose?: () => void;
+  onStateChanged?: (issueId: string, stateId: string, group?: string) => void;
+} = {}) {
   const { path, navigate, previewState, setPreviewState } = useApp();
   const { workspace, projects, membersById } = usePlane();
   const route = parseProjectRoute(path);
-  const keyValue = issueKeyOverride ?? route.issueKeyValue ?? '';
+  const keyValue = issueKeyOverride ?? route.issueKeyValue ?? "";
   const projectFromRoute = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
 
   const [projectId, setProjectId] = useState<string | null>(route.projectId);
@@ -77,35 +91,35 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   const [failure, setFailure] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [commentDraft, setCommentDraft] = useState('');
+  const [commentDraft, setCommentDraft] = useState("");
   const [commentError, setCommentError] = useState(false);
   const [postingComment, setPostingComment] = useState(false);
-  const [titleDraft, setTitleDraft] = useState('');
-  const [descriptionDraft, setDescriptionDraft] = useState('');
-  const [descriptionHtmlDraft, setDescriptionHtmlDraft] = useState('');
-  const [descriptionInitialHtml, setDescriptionInitialHtml] = useState('');
+  const [titleDraft, setTitleDraft] = useState("");
+  const [descriptionDraft, setDescriptionDraft] = useState("");
+  const [descriptionHtmlDraft, setDescriptionHtmlDraft] = useState("");
+  const [descriptionInitialHtml, setDescriptionInitialHtml] = useState("");
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [descriptionDirty, setDescriptionDirty] = useState(false);
   const [descriptionDraftAvailable, setDescriptionDraftAvailable] = useState(false);
   const [editingDescription, setEditingDescription] = useState(false);
   const [savingField, setSavingField] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [relationOpen, setRelationOpen] = useState(false);
-  const [relationType, setRelationType] = useState('blocking');
-  const [relationTargetId, setRelationTargetId] = useState('');
+  const [relationType, setRelationType] = useState("blocking");
+  const [relationTargetId, setRelationTargetId] = useState("");
   const [relationBusy, setRelationBusy] = useState(false);
-  const [subIssueTitle, setSubIssueTitle] = useState('');
+  const [subIssueTitle, setSubIssueTitle] = useState("");
   const [subIssueBusy, setSubIssueBusy] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [estimateUndo, setEstimateUndo] = useState<string | number | null | undefined>(undefined);
   const descriptionEditorRef = useRef<HTMLDivElement | null>(null);
 
   const project = projects.find((p) => p.id === (issue?.project_id ?? projectId)) ?? projectFromRoute;
-  const workItemsFallback = project ? `/app/projects/${project.id}/work-items` : '/app/projects';
-  const workItemsPath = project ? readWorkItemsPath(project.id) ?? workItemsFallback : '/app/projects';
+  const workItemsFallback = project ? `/app/projects/${project.id}/work-items` : "/app/projects";
+  const workItemsPath = project ? (readWorkItemsPath(project.id) ?? workItemsFallback) : "/app/projects";
   const backToWorkItems = () => {
     const historyState = window.history.state as { planeReturnTo?: string } | null;
-    if (historyState?.planeReturnTo && historyState.planeReturnTo.includes('/work-items')) {
+    if (historyState?.planeReturnTo && historyState.planeReturnTo.includes("/work-items")) {
       window.history.back();
       return;
     }
@@ -113,9 +127,11 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   };
   const openRelatedWorkItem = (target: string) => {
     const historyState = window.history.state as { planeReturnTo?: string } | null;
-    navigate(target, historyState?.planeReturnTo ? { state: { planeReturnTo: historyState.planeReturnTo } } : undefined);
+    navigate(
+      target,
+      historyState?.planeReturnTo ? { state: { planeReturnTo: historyState.planeReturnTo } } : undefined
+    );
   };
-
 
   useEffect(() => {
     if (!notice) return;
@@ -126,28 +142,28 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   useEffect(() => {
     if (!peek || !onClose) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !editingDescription) onClose();
+      if (event.key === "Escape" && !editingDescription) onClose();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [peek, onClose, editingDescription]);
 
   useEffect(() => {
     if (!editingDescription && !descriptionDirty && !commentDraft.trim()) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
-      event.returnValue = '';
+      event.returnValue = "";
     };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [editingDescription, descriptionDirty, commentDraft]);
 
   const storedDescriptionDraft = useCallback(() => {
-    if (!issue) return '';
+    if (!issue) return "";
     try {
-      return localStorage.getItem(`plane:desc-draft:${issue.id}`) ?? '';
+      return localStorage.getItem(`plane:desc-draft:${issue.id}`) ?? "";
     } catch {
-      return '';
+      return "";
     }
   }, [issue]);
 
@@ -171,7 +187,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   };
 
   const beginDescriptionEdit = (html?: string) => {
-    const next = stripScripts(html ?? (issue?.description_html || ''));
+    const next = stripScripts(html ?? (issue?.description_html || ""));
     setDescriptionHtmlDraft(next);
     setDescriptionInitialHtml(next);
     setDescriptionDirty(false);
@@ -182,16 +198,16 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   };
 
   const cancelDescriptionEdit = () => {
-    if (descriptionDirty && !window.confirm('Discard unsaved description changes?')) return;
+    if (descriptionDirty && !window.confirm("Discard unsaved description changes?")) return;
     setEditingDescription(false);
     setDescriptionDirty(false);
-    if (issue) setDescriptionHtmlDraft(stripScripts(issue.description_html || ''));
+    if (issue) setDescriptionHtmlDraft(stripScripts(issue.description_html || ""));
   };
 
   const load = useCallback(async () => {
     if (!workspace || !keyValue) {
       setLoading(false);
-      setFailure('Work item key is missing from the URL.');
+      setFailure("Work item key is missing from the URL.");
       return;
     }
     setLoading(true);
@@ -202,8 +218,8 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       setIssue(detail);
       setTitleDraft(detail.name);
       setDescriptionExpanded(false);
-      setDescriptionDraft(htmlToText(detail.description_html || '').replace(/\n\n+/g, '\n\n'));
-      const safeDescription = stripScripts(detail.description_html || '');
+      setDescriptionDraft(htmlToText(detail.description_html || "").replace(/\n\n+/g, "\n\n"));
+      const safeDescription = stripScripts(detail.description_html || "");
       setDescriptionHtmlDraft(safeDescription);
       setDescriptionInitialHtml(safeDescription);
       try {
@@ -214,7 +230,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       }
       try {
         const savedDraft = localStorage.getItem(`plane:desc-draft:${detail.id}`);
-        setDescriptionDraftAvailable(Boolean(savedDraft && savedDraft !== stripScripts(detail.description_html || '')));
+        setDescriptionDraftAvailable(Boolean(savedDraft && savedDraft !== stripScripts(detail.description_html || "")));
       } catch {
         setDescriptionDraftAvailable(false);
       }
@@ -241,7 +257,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
     } catch (err) {
       const status = (err as { status?: number } | null)?.status;
       if (status === 404) setNotFound(true);
-      else setFailure(err instanceof Error ? err.message : 'Could not load this work item.');
+      else setFailure(err instanceof Error ? err.message : "Could not load this work item.");
     } finally {
       setLoading(false);
     }
@@ -257,19 +273,40 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
     return () => window.clearTimeout(t);
   }, [copied]);
 
-  const updateIssue = async (field: string, patch: Partial<PlaneIssue>, optimistic: Partial<PlaneIssueDetail>, successText: string): Promise<boolean> => {
+  const updateIssue = async (
+    field: string,
+    patch: Partial<PlaneIssue>,
+    optimistic: Partial<PlaneIssueDetail>,
+    successText: string
+  ): Promise<boolean> => {
     if (!workspace || !issue) return false;
     setSavingField(field);
     setIssue((prev) => (prev ? { ...prev, ...optimistic } : prev));
     try {
       await patchIssue(workspace.slug, issue.project_id, issue.id, patch);
       invalidateProjectCache(issue.project_id);
-      setNotice({ tone: 'ok', text: successText });
+      setNotice({ tone: "ok", text: successText });
       return true;
     } catch (err) {
-      setIssue((prev) => (prev ? { ...prev, ...( { name: issue.name, state_id: issue.state_id, state__group: issue.state__group, priority: issue.priority, assignee_ids: issue.assignee_ids, target_date: issue.target_date, description_html: issue.description_html, estimate_point: issue.estimate_point } as Partial<PlaneIssueDetail>) } : prev));
+      setIssue((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...({
+                name: issue.name,
+                state_id: issue.state_id,
+                state__group: issue.state__group,
+                priority: issue.priority,
+                assignee_ids: issue.assignee_ids,
+                target_date: issue.target_date,
+                description_html: issue.description_html,
+                estimate_point: issue.estimate_point,
+              } as Partial<PlaneIssueDetail>),
+            }
+          : prev
+      );
       setTitleDraft(issue.name);
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Update failed.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Update failed." });
       return false;
     } finally {
       setSavingField(null);
@@ -279,32 +316,40 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   const state = useMemo(() => states.find((s) => s.id === issue?.state_id), [states, issue?.state_id]);
   const assigneeId = (issue?.assignee_ids ?? [])[0];
   const assigneeMember = assigneeId ? membersById[assigneeId] : undefined;
-  const assigneeName = assigneeMember ? (assigneeMember.member.display_name || `${assigneeMember.member.first_name ?? ''} ${assigneeMember.member.last_name ?? ''}`.trim() || assigneeMember.member.email || '') : '';
+  const assigneeName = assigneeMember
+    ? assigneeMember.member.display_name ||
+      `${assigneeMember.member.first_name ?? ""} ${assigneeMember.member.last_name ?? ""}`.trim() ||
+      assigneeMember.member.email ||
+      ""
+    : "";
   const projectMemberEntries = useMemo(() => {
     const ids = new Set(projectMembers.map((m) => m.member));
     const list = Object.values(membersById).filter((m) => ids.has(m.member.id));
     return list.length ? list : Object.values(membersById);
   }, [projectMembers, membersById]);
   const labelMap = useMemo(() => new Map(labels.map((label) => [label.id, label.name])), [labels]);
-  const estimatePoints = useMemo<PlaneEstimatePoint[]>(() => estimates.flatMap((estimate) => estimate.points ?? []), [estimates]);
+  const estimatePoints = useMemo<PlaneEstimatePoint[]>(
+    () => estimates.flatMap((estimate) => estimate.points ?? []),
+    [estimates]
+  );
   const estimatePointById = useMemo(() => new Map(estimatePoints.map((point) => [point.id, point])), [estimatePoints]);
   const estimateLabel = (value: string | number | null | undefined) => {
-    if (value === null || value === undefined || value === '') return 'Not estimated';
-    const point = typeof value === 'string' ? estimatePointById.get(value) : undefined;
+    if (value === null || value === undefined || value === "") return "Not estimated";
+    const point = typeof value === "string" ? estimatePointById.get(value) : undefined;
     return `${point?.value ?? String(value)} pts`;
   };
 
   const relationsList = useMemo(() => {
     const labels: Array<[string, string]> = [
-      ['blocking', 'blocks'],
-      ['blocked_by', 'blocked by'],
-      ['relates_to', 'relates to'],
-      ['duplicate', 'duplicates'],
-      ['duplicated_by', 'duplicated by'],
+      ["blocking", "blocks"],
+      ["blocked_by", "blocked by"],
+      ["relates_to", "relates to"],
+      ["duplicate", "duplicates"],
+      ["duplicated_by", "duplicated by"],
     ];
     const rows: Array<{ typeKey: string; type: string; issue: PlaneIssue }> = [];
     for (const [key, label] of labels) {
-      for (const item of ((relations as Record<string, PlaneIssue[] | undefined>)[key] ?? [])) {
+      for (const item of (relations as Record<string, PlaneIssue[] | undefined>)[key] ?? []) {
         if (item && item.id) rows.push({ typeKey: key, type: label, issue: item });
       }
     }
@@ -312,7 +357,9 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   }, [relations]);
 
   const copyLink = () => {
-    navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
+    const shortKey = project && issue ? issueKey(project, issue) : keyValue;
+    const url = shortKey ? `${window.location.origin}/${shortKey}` : window.location.origin;
+    navigator.clipboard?.writeText(url).catch(() => undefined);
     setCopied(true);
   };
 
@@ -328,15 +375,15 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       await createIssueComment(workspace.slug, issue.project_id, issue.id, textToHtml(commentDraft.trim()));
       const fresh = await getIssueComments(workspace.slug, issue.project_id, issue.id);
       setComments(fresh);
-      setCommentDraft('');
+      setCommentDraft("");
       try {
         localStorage.removeItem(`plane:comment-draft:${issue.id}`);
       } catch {
         /* storage unavailable */
       }
-      setNotice({ tone: 'ok', text: 'Comment posted.' });
+      setNotice({ tone: "ok", text: "Comment posted." });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not post comment.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not post comment." });
     } finally {
       setPostingComment(false);
     }
@@ -350,10 +397,10 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       const fresh = await getIssueRelations(workspace.slug, issue.project_id, issue.id);
       setRelations(fresh);
       setRelationOpen(false);
-      setRelationTargetId('');
-      setNotice({ tone: 'ok', text: 'Relation added.' });
+      setRelationTargetId("");
+      setNotice({ tone: "ok", text: "Relation added." });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not add relation.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not add relation." });
     } finally {
       setRelationBusy(false);
     }
@@ -366,9 +413,9 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       await removeIssueRelation(workspace.slug, issue.project_id, issue.id, typeKey, relatedIssueId);
       const fresh = await getIssueRelations(workspace.slug, issue.project_id, issue.id);
       setRelations(fresh);
-      setNotice({ tone: 'ok', text: 'Relation removed.' });
+      setNotice({ tone: "ok", text: "Relation removed." });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not remove relation.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not remove relation." });
     } finally {
       setRelationBusy(false);
     }
@@ -384,11 +431,11 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
         state_id: issue.state_id,
       });
       setSubIssues((prev) => [...prev, created]);
-      setSubIssueTitle('');
+      setSubIssueTitle("");
       invalidateProjectCache(issue.project_id);
-      setNotice({ tone: 'ok', text: 'Sub-issue created.' });
+      setNotice({ tone: "ok", text: "Sub-issue created." });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not create sub-issue.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not create sub-issue." });
     } finally {
       setSubIssueBusy(false);
     }
@@ -401,9 +448,9 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
       const uploaded = await uploadIssueAttachment(workspace.slug, issue.project_id, issue.id, file);
       const fresh = await getIssueAttachments(workspace.slug, issue.project_id, issue.id);
       setAttachments(fresh.length ? fresh : [...attachments, uploaded]);
-      setNotice({ tone: 'ok', text: 'Attachment uploaded.' });
+      setNotice({ tone: "ok", text: "Attachment uploaded." });
     } catch (err) {
-      setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not upload attachment.' });
+      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Could not upload attachment." });
     } finally {
       setAttachmentBusy(false);
     }
@@ -413,10 +460,10 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
     if (!workspace || !issue) return;
     const previous = issue.estimate_point ?? null;
     await updateIssue(
-      'estimate',
+      "estimate",
       { estimate_point: nextEstimate || null },
       { estimate_point: nextEstimate || null },
-      nextEstimate ? `Estimate set to ${estimateLabel(nextEstimate)}.` : 'Estimate cleared.',
+      nextEstimate ? `Estimate set to ${estimateLabel(nextEstimate)}.` : "Estimate cleared."
     );
     if (trackUndo) setEstimateUndo(previous);
   };
@@ -432,7 +479,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
     return `/app/projects/${targetProject.id}/issues/${issueKey(targetProject, sub)}`;
   };
 
-  if (previewState === 'loading' || loading) {
+  if (previewState === "loading" || loading) {
     return (
       <div className="page">
         <button type="button" className="link-btn" onClick={backToWorkItems}>
@@ -443,30 +490,41 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
     );
   }
 
-  if (notFound || previewState === 'empty') {
+  if (notFound || previewState === "empty") {
     return (
       <div className="page">
         <button type="button" className="link-btn" onClick={backToWorkItems}>
           <ArrowLeft size={13} aria-hidden="true" /> Work items
         </button>
-        <EmptyBlock title="Work item not found" description={`The work item ${keyValue} does not exist or you do not have access to it.`} actionLabel="Back to work items" onAction={backToWorkItems} />
+        <EmptyBlock
+          title="Work item not found"
+          description={`The work item ${keyValue} does not exist or you do not have access to it.`}
+          actionLabel="Back to work items"
+          onAction={backToWorkItems}
+        />
       </div>
     );
   }
 
-  if (previewState === 'error' || failure || !issue) {
+  if (previewState === "error" || failure || !issue) {
     return (
       <div className="page">
         <button type="button" className="link-btn" onClick={backToWorkItems}>
           <ArrowLeft size={13} aria-hidden="true" /> Work items
         </button>
-        <ErrorBlock message={failure ?? 'Could not load this work item.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
+        <ErrorBlock
+          message={failure ?? "Could not load this work item."}
+          onRetry={() => {
+            setPreviewState("ready");
+            void load();
+          }}
+        />
       </div>
     );
   }
 
   const displayProject = project;
-  const descriptionHtml = stripScripts(issue.description_html || '');
+  const descriptionHtml = stripScripts(issue.description_html || "");
   const descriptionText = htmlToText(descriptionHtml);
   const descriptionLong = descriptionText.length > 500;
   const relationsTargets = projectIssues.filter((candidate) => {
@@ -482,20 +540,43 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
             <ArrowLeft size={13} aria-hidden="true" /> Back
           </button>
         ) : null}
-        <button type="button" className="link-btn" onClick={() => navigate('/app/projects')}>{displayProject?.name ?? 'Projects'}</button>
+        <button type="button" className="link-btn" onClick={() => navigate("/app/projects")}>
+          {displayProject?.name ?? "Projects"}
+        </button>
         <span aria-hidden="true">/</span>
-        <button type="button" className="link-btn" onClick={backToWorkItems}>Work items</button>
+        <button type="button" className="link-btn" onClick={backToWorkItems}>
+          Work items
+        </button>
         <span aria-hidden="true">/</span>
-        <span className="mono" style={{ fontSize: 12 }}>{keyValue}</span>
+        <span className="mono" style={{ fontSize: 12 }}>
+          {keyValue}
+        </span>
         {peek && onClose ? (
-          <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} aria-label="Close work item detail" onClick={onClose}>
+          <button
+            type="button"
+            className="icon-btn"
+            style={{ marginLeft: "auto" }}
+            aria-label="Close work item detail"
+            onClick={onClose}
+          >
             <X size={16} aria-hidden="true" />
           </button>
         ) : null}
       </div>
 
       {notice ? (
-        <div className="notice-bar" role="status" style={notice.tone === 'error' ? { borderColor: 'var(--color-error)', background: 'color-mix(in srgb, var(--color-error) 10%, transparent)' } : undefined}>
+        <div
+          className="notice-bar"
+          role="status"
+          style={
+            notice.tone === "error"
+              ? {
+                  borderColor: "var(--color-error)",
+                  background: "color-mix(in srgb, var(--color-error) 10%, transparent)",
+                }
+              : undefined
+          }
+        >
           <span>{notice.text}</span>
         </div>
       ) : null}
@@ -504,8 +585,10 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
           <header className="card issue-head">
             <div className="row" style={{ gap: 8 }}>
-              <span className="mono muted" style={{ fontSize: 12 }}>{keyValue}</span>
-              <StatusBadge status={state?.name ?? 'Backlog'} />
+              <span className="mono muted" style={{ fontSize: 12 }}>
+                {keyValue}
+              </span>
+              <StatusBadge status={state?.name ?? "Backlog"} />
               <PriorityBadge priority={priorityLabel(issue.priority)} />
               {savingField ? <span className="muted">Saving…</span> : null}
             </div>
@@ -516,36 +599,66 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
               onChange={(e) => setTitleDraft(e.target.value)}
               onBlur={() => {
                 const next = titleDraft.trim();
-                if (next && next !== issue.name) void updateIssue('name', { name: next }, { name: next }, 'Title updated.');
+                if (next && next !== issue.name)
+                  void updateIssue("name", { name: next }, { name: next }, "Title updated.");
                 else setTitleDraft(issue.name);
               }}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              }}
             />
             <div className="row" style={{ gap: 8 }}>
               <button type="button" className="btn-secondary" onClick={copyLink}>
                 {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                {copied ? 'Link copied' : 'Copy link'}
+                {copied ? "Link copied" : "Copy link"}
               </button>
-              <button type="button" className="btn-secondary" onClick={() => { navigator.clipboard?.writeText(`${issueKey(displayProject ?? undefined, issue)} ${issue.name}`).catch(() => undefined); setNotice({ tone: 'ok', text: 'Copied work item reference.' }); }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  navigator.clipboard
+                    ?.writeText(`${issueKey(displayProject ?? undefined, issue)} ${issue.name}`)
+                    .catch(() => undefined);
+                  setNotice({ tone: "ok", text: "Copied work item reference." });
+                }}
+              >
                 <Share2 size={14} aria-hidden="true" /> Share
               </button>
-              <button type="button" className="icon-btn" aria-label="More actions"><MoreHorizontal size={16} aria-hidden="true" /></button>
+              <button type="button" className="icon-btn" aria-label="More actions">
+                <MoreHorizontal size={16} aria-hidden="true" />
+              </button>
             </div>
           </header>
 
           <section className="card">
             <div className="section-row">
               <h2 className="card-title">Description</h2>
-              <button type="button" className="link-btn" onClick={() => (editingDescription ? cancelDescriptionEdit() : beginDescriptionEdit())}>
-                {editingDescription ? 'Cancel' : 'Edit'}
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => (editingDescription ? cancelDescriptionEdit() : beginDescriptionEdit())}
+              >
+                {editingDescription ? "Cancel" : "Edit"}
               </button>
             </div>
             {descriptionDraftAvailable && !editingDescription ? (
               <div className="notice-bar" role="status" style={{ marginBottom: 10 }}>
                 <span>Saved draft found for this description.</span>
                 <span className="row" style={{ gap: 6 }}>
-                  <button type="button" className="link-btn" onClick={() => { const saved = storedDescriptionDraft(); beginDescriptionEdit(saved); setDescriptionDraftAvailable(false); }}>Restore draft</button>
-                  <button type="button" className="link-btn" onClick={clearDescriptionLocalDraft}>Discard draft</button>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      const saved = storedDescriptionDraft();
+                      beginDescriptionEdit(saved);
+                      setDescriptionDraftAvailable(false);
+                    }}
+                  >
+                    Restore draft
+                  </button>
+                  <button type="button" className="link-btn" onClick={clearDescriptionLocalDraft}>
+                    Discard draft
+                  </button>
                 </span>
               </div>
             ) : null}
@@ -572,10 +685,16 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                   <button
                     type="button"
                     className="btn-primary"
-                    disabled={savingField === 'description'}
+                    disabled={savingField === "description"}
                     onClick={async () => {
-                      const html = stripScripts(descriptionEditorRef.current?.innerHTML ?? descriptionHtmlDraft) || '<p></p>';
-                      const saved = await updateIssue('description', { description_html: html }, { description_html: html }, 'Description updated.');
+                      const html =
+                        stripScripts(descriptionEditorRef.current?.innerHTML ?? descriptionHtmlDraft) || "<p></p>";
+                      const saved = await updateIssue(
+                        "description",
+                        { description_html: html },
+                        { description_html: html },
+                        "Description updated."
+                      );
                       if (!saved) return;
                       setDescriptionHtmlDraft(html);
                       setDescriptionInitialHtml(html);
@@ -584,76 +703,149 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                       clearDescriptionLocalDraft();
                     }}
                   >
-                    {savingField === 'description' ? 'Saving…' : 'Save description'}
+                    {savingField === "description" ? "Saving…" : "Save description"}
                   </button>
-                  <button type="button" className="btn-secondary" onClick={cancelDescriptionEdit}>Cancel</button>
+                  <button type="button" className="btn-secondary" onClick={cancelDescriptionEdit}>
+                    Cancel
+                  </button>
                 </div>
               </div>
             ) : descriptionText ? (
               <>
-                <div className="description-clamp" data-collapsed={descriptionLong && !descriptionExpanded ? 'true' : 'false'} style={{ maxHeight: descriptionLong && !descriptionExpanded ? '80dvh' : undefined }}>
+                <div
+                  className="description-clamp"
+                  data-collapsed={descriptionLong && !descriptionExpanded ? "true" : "false"}
+                  style={{ maxHeight: descriptionLong && !descriptionExpanded ? "80dvh" : undefined }}
+                >
                   <div className="doc-content" dangerouslySetInnerHTML={{ __html: descriptionHtml }} />
                 </div>
                 {descriptionLong ? (
-                  <button type="button" className="link-btn description-toggle" aria-expanded={descriptionExpanded} onClick={() => setDescriptionExpanded((v) => !v)}>
-                    {descriptionExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-                    {descriptionExpanded ? 'Show less' : 'Read more'}
+                  <button
+                    type="button"
+                    className="link-btn description-toggle"
+                    aria-expanded={descriptionExpanded}
+                    onClick={() => setDescriptionExpanded((v) => !v)}
+                  >
+                    {descriptionExpanded ? (
+                      <ChevronUp size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    )}
+                    {descriptionExpanded ? "Show less" : "Read more"}
                   </button>
                 ) : null}
               </>
             ) : (
-              <p className="muted" style={{ margin: 0 }}>No description yet. Click Edit to add context and acceptance criteria.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                No description yet. Click Edit to add context and acceptance criteria.
+              </p>
             )}
           </section>
 
           <section className="card">
             <div className="section-row">
-              <h2 className="card-title">Sub-issues <span className="muted">{subIssues.length}</span></h2>
-              {displayProject ? <button type="button" className="link-btn" onClick={backToWorkItems}>Open project board</button> : null}
+              <h2 className="card-title">
+                Sub-issues <span className="muted">{subIssues.length}</span>
+              </h2>
+              {displayProject ? (
+                <button type="button" className="link-btn" onClick={backToWorkItems}>
+                  Open project board
+                </button>
+              ) : null}
             </div>
             {subIssues.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>No sub-issues. Break this item down when the scope grows.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                No sub-issues. Break this item down when the scope grows.
+              </p>
             ) : (
               <div className="stack" style={{ gap: 2 }}>
                 {subIssues.map((sub) => {
                   const target = subIssueTarget(sub);
                   return (
-                    <button key={sub.id} type="button" className="list-row" onClick={() => target && openRelatedWorkItem(target)}>
-                      <span className="mono muted" style={{ fontSize: 11, width: 78, flex: 'none' }}>{displayProject?.identifier}-{sub.sequence_id}</span>
-                      <span className="row-main"><span className="row-title">{sub.name}</span></span>
-                      <StatusBadge status={states.find((s) => s.id === sub.state_id)?.name ?? 'Backlog'} />
+                    <button
+                      key={sub.id}
+                      type="button"
+                      className="list-row"
+                      onClick={() => target && openRelatedWorkItem(target)}
+                    >
+                      <span className="mono muted" style={{ fontSize: 11, width: 78, flex: "none" }}>
+                        {displayProject?.identifier}-{sub.sequence_id}
+                      </span>
+                      <span className="row-main">
+                        <span className="row-title">{sub.name}</span>
+                      </span>
+                      <StatusBadge status={states.find((s) => s.id === sub.state_id)?.name ?? "Backlog"} />
                     </button>
                   );
                 })}
               </div>
             )}
             <div className="row" style={{ gap: 8, marginTop: 10 }}>
-              <input className="field-input" aria-label="New sub-issue title" placeholder="Add a sub-issue…" value={subIssueTitle} onChange={(e) => setSubIssueTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addSubIssue(); } }} />
-              <button type="button" className="btn-secondary" disabled={subIssueBusy || !subIssueTitle.trim()} onClick={() => { void addSubIssue(); }}>
-                <Plus size={14} aria-hidden="true" /> {subIssueBusy ? 'Adding…' : 'Add sub-issue'}
+              <input
+                className="field-input"
+                aria-label="New sub-issue title"
+                placeholder="Add a sub-issue…"
+                value={subIssueTitle}
+                onChange={(e) => setSubIssueTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void addSubIssue();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={subIssueBusy || !subIssueTitle.trim()}
+                onClick={() => {
+                  void addSubIssue();
+                }}
+              >
+                <Plus size={14} aria-hidden="true" /> {subIssueBusy ? "Adding…" : "Add sub-issue"}
               </button>
             </div>
           </section>
 
           <section className="card">
             <div className="section-row">
-              <h2 className="card-title"><Paperclip size={14} aria-hidden="true" /> Attachments <span className="muted">{attachments.length}</span></h2>
-              <label className="btn-secondary" style={{ cursor: attachmentBusy ? 'wait' : 'pointer' }}>
-                <Paperclip size={14} aria-hidden="true" /> {attachmentBusy ? 'Uploading…' : 'Attach file'}
-                <input type="file" hidden disabled={attachmentBusy} onChange={(e) => { const file = e.target.files?.[0]; void uploadAttachment(file); e.currentTarget.value = ''; }} />
+              <h2 className="card-title">
+                <Paperclip size={14} aria-hidden="true" /> Attachments{" "}
+                <span className="muted">{attachments.length}</span>
+              </h2>
+              <label className="btn-secondary" style={{ cursor: attachmentBusy ? "wait" : "pointer" }}>
+                <Paperclip size={14} aria-hidden="true" /> {attachmentBusy ? "Uploading…" : "Attach file"}
+                <input
+                  type="file"
+                  hidden
+                  disabled={attachmentBusy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    void uploadAttachment(file);
+                    e.currentTarget.value = "";
+                  }}
+                />
               </label>
             </div>
             {attachments.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>No attachments on this work item yet.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                No attachments on this work item yet.
+              </p>
             ) : (
               <div className="stack" style={{ gap: 6 }}>
                 {attachments.map((attachment) => {
                   const name = attachment.attributes?.name || attachment.asset || attachment.id;
                   return (
-                    <div key={attachment.id} className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+                    <div key={attachment.id} className="row" style={{ justifyContent: "space-between", gap: 8 }}>
                       <span className="row" style={{ gap: 6, minWidth: 0 }}>
                         <Paperclip size={13} aria-hidden="true" />
-                        {attachment.asset_url ? <a href={attachment.asset_url} target="_blank" rel="noreferrer" className="link-btn">{name}</a> : <span>{name}</span>}
+                        {attachment.asset_url ? (
+                          <a href={attachment.asset_url} target="_blank" rel="noreferrer" className="link-btn">
+                            {name}
+                          </a>
+                        ) : (
+                          <span>{name}</span>
+                        )}
                       </span>
                     </div>
                   );
@@ -664,12 +856,20 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
 
           <section className="card">
             <div className="section-row">
-              <h2 className="card-title"><MessageSquare size={14} aria-hidden="true" /> Activity <span className="muted">{comments.length}</span></h2>
+              <h2 className="card-title">
+                <MessageSquare size={14} aria-hidden="true" /> Activity <span className="muted">{comments.length}</span>
+              </h2>
             </div>
             <div className="comment-composer">
               <AvatarChip name={assigneeName || userDisplayName(membersById)} size="md" />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <label htmlFor="comment-box" className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Add a comment</label>
+                <label
+                  htmlFor="comment-box"
+                  className="sr-only"
+                  style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}
+                >
+                  Add a comment
+                </label>
                 <textarea
                   id="comment-box"
                   className="field-input"
@@ -691,35 +891,52 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                   placeholder="Leave a comment or update the team…"
                 />
                 {commentError ? <span className="field-error">Write a comment before posting.</span> : null}
-                <div className="row" style={{ marginTop: 8, justifyContent: 'space-between' }}>
+                <div className="row" style={{ marginTop: 8, justifyContent: "space-between" }}>
                   <span className="muted">Markdown supported</span>
-                  <button type="button" className="btn-primary" onClick={() => { void submitComment(); }} disabled={postingComment}>
-                    <Send size={13} aria-hidden="true" /> {postingComment ? 'Posting…' : 'Comment'}
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      void submitComment();
+                    }}
+                    disabled={postingComment}
+                  >
+                    <Send size={13} aria-hidden="true" /> {postingComment ? "Posting…" : "Comment"}
                   </button>
                 </div>
               </div>
             </div>
-            <div className="divider" style={{ margin: '14px 0' }} />
+            <div className="divider" style={{ margin: "14px 0" }} />
             <div className="stack" style={{ gap: 14 }}>
               {comments.length === 0 ? (
-                <p className="muted" style={{ margin: 0 }}>No comments yet. Start the conversation above.</p>
+                <p className="muted" style={{ margin: 0 }}>
+                  No comments yet. Start the conversation above.
+                </p>
               ) : (
                 comments.map((comment) => {
                   const actor = comment.actor_detail;
-                  const name = actor ? (actor.display_name || `${actor.first_name ?? ''} ${actor.last_name ?? ''}`.trim() || 'Member') : 'Member';
+                  const name = actor
+                    ? actor.display_name || `${actor.first_name ?? ""} ${actor.last_name ?? ""}`.trim() || "Member"
+                    : "Member";
                   return (
                     <div key={comment.id} className="comment">
                       <AvatarChip name={name} />
                       <div className="row-main">
                         <div className="row" style={{ gap: 8 }}>
-                          <strong style={{ fontSize: 13, color: 'var(--color-text-heading)' }}>{name}</strong>
+                          <strong style={{ fontSize: 13, color: "var(--color-text-heading)" }}>{name}</strong>
                           <span className="muted">{formatRelative(comment.created_at)}</span>
                           {comment.edited_at ? <span className="muted">· edited</span> : null}
                         </div>
                         {comment.comment_html ? (
-                          <div className="doc-content" style={{ marginTop: 4 }} dangerouslySetInnerHTML={{ __html: stripScripts(comment.comment_html) }} />
+                          <div
+                            className="doc-content"
+                            style={{ marginTop: 4 }}
+                            dangerouslySetInnerHTML={{ __html: stripScripts(comment.comment_html) }}
+                          />
                         ) : (
-                          <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.55 }}>{comment.comment_stripped}</p>
+                          <p style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.55 }}>
+                            {comment.comment_stripped}
+                          </p>
                         )}
                       </div>
                     </div>
@@ -729,11 +946,15 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
               <div className="activity-list">
                 <div className="activity-item">
                   <span className="activity-dot ok" aria-hidden="true" />
-                  <span>Created <span className="muted">· {formatDate(issue.created_at)}</span></span>
+                  <span>
+                    Created <span className="muted">· {formatDate(issue.created_at)}</span>
+                  </span>
                 </div>
                 <div className="activity-item">
                   <span className="activity-dot" aria-hidden="true" />
-                  <span>Last updated <span className="muted">· {formatRelative(issue.updated_at)}</span></span>
+                  <span>
+                    Last updated <span className="muted">· {formatRelative(issue.updated_at)}</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -742,91 +963,134 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
 
         <aside className="issue-side stack" aria-label="Work item properties">
           <section className="card">
-            <h2 className="card-title" style={{ marginBottom: 10 }}>Properties</h2>
+            <h2 className="card-title" style={{ marginBottom: 10 }}>
+              Properties
+            </h2>
             <div className="prop-row">
-              <span className="prop-label"><StatusBadge status={state?.name ?? 'Backlog'} /></span>
+              <span className="prop-label">
+                <StatusBadge status={state?.name ?? "Backlog"} />
+              </span>
               <select
                 className="prop-select"
                 aria-label="State"
                 value={issue.state_id}
-                disabled={savingField === 'state'}
+                disabled={savingField === "state"}
                 onChange={(e) => {
                   const nextState = states.find((s) => s.id === e.target.value);
                   if (!nextState || !issue) return;
                   void (async () => {
                     const saved = await updateIssue(
-                      'state',
+                      "state",
                       { state_id: nextState.id },
                       { state_id: nextState.id, state__group: nextState.group },
-                      `State changed to ${nextState.name}.`,
+                      `State changed to ${nextState.name}.`
                     );
                     if (saved) {
                       setSubIssues((prev) =>
                         prev.map((sub) =>
                           sub.parent_id === issue.id
                             ? { ...sub, state_id: nextState.id, state__group: nextState.group }
-                            : sub,
-                        ),
+                            : sub
+                        )
                       );
                       onStateChanged?.(issue.id, nextState.id, nextState.group);
                     }
                   })();
                 }}
               >
-                {states.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {states.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="prop-row">
-              <span className="prop-label"><Flag size={14} aria-hidden="true" /><span>Priority</span></span>
+              <span className="prop-label">
+                <Flag size={14} aria-hidden="true" />
+                <span>Priority</span>
+              </span>
               <select
                 className="prop-select"
                 aria-label="Priority"
-                value={(issue.priority || 'none').toLowerCase()}
-                disabled={savingField === 'priority'}
+                value={(issue.priority || "none").toLowerCase()}
+                disabled={savingField === "priority"}
                 onChange={(e) => {
                   const next = e.target.value;
-                  void updateIssue('priority', { priority: next }, { priority: next }, `Priority set to ${priorityLabel(next)}.`);
+                  void updateIssue(
+                    "priority",
+                    { priority: next },
+                    { priority: next },
+                    `Priority set to ${priorityLabel(next)}.`
+                  );
                 }}
               >
-                {PRIORITIES.map((p) => <option key={p} value={p}>{priorityLabel(p)}</option>)}
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {priorityLabel(p)}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="prop-row">
-              <span className="prop-label"><User size={14} aria-hidden="true" /><span>Assignee</span></span>
+              <span className="prop-label">
+                <User size={14} aria-hidden="true" />
+                <span>Assignee</span>
+              </span>
               <select
                 className="prop-select"
                 aria-label="Assignee"
-                value={assigneeId ?? ''}
-                disabled={savingField === 'assignee'}
+                value={assigneeId ?? ""}
+                disabled={savingField === "assignee"}
                 onChange={(e) => {
                   const next = e.target.value || null;
-                  void updateIssue('assignee', { assignee_ids: next ? [next] : [] }, { assignee_ids: next ? [next] : [] }, next ? 'Assignee updated.' : 'Work item unassigned.');
+                  void updateIssue(
+                    "assignee",
+                    { assignee_ids: next ? [next] : [] },
+                    { assignee_ids: next ? [next] : [] },
+                    next ? "Assignee updated." : "Work item unassigned."
+                  );
                 }}
               >
                 <option value="">Unassigned</option>
                 {projectMemberEntries.map((entry) => {
                   const m = entry.member;
-                  const name = m.display_name || `${m.first_name ?? ''} ${m.last_name ?? ''}`.trim() || m.email || m.id;
-                  return <option key={m.id} value={m.id}>{name}</option>;
+                  const name = m.display_name || `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || m.email || m.id;
+                  return (
+                    <option key={m.id} value={m.id}>
+                      {name}
+                    </option>
+                  );
                 })}
               </select>
             </div>
             <div className="prop-row">
-              <span className="prop-label"><CalendarDays size={14} aria-hidden="true" /><span>Target date</span></span>
+              <span className="prop-label">
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>Target date</span>
+              </span>
               <input
                 type="date"
                 className="prop-date"
                 aria-label="Target date"
-                value={issue.target_date ? issue.target_date.slice(0, 10) : ''}
-                disabled={savingField === 'target_date'}
+                value={issue.target_date ? issue.target_date.slice(0, 10) : ""}
+                disabled={savingField === "target_date"}
                 onChange={(e) => {
                   const next = e.target.value || null;
-                  void updateIssue('target_date', { target_date: next }, { target_date: next }, next ? 'Target date updated.' : 'Target date cleared.');
+                  void updateIssue(
+                    "target_date",
+                    { target_date: next },
+                    { target_date: next },
+                    next ? "Target date updated." : "Target date cleared."
+                  );
                 }}
               />
             </div>
-            <div className="prop-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <span className="prop-label"><Clock size={14} aria-hidden="true" /><span>Estimate</span></span>
+            <div className="prop-row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <span className="prop-label">
+                <Clock size={14} aria-hidden="true" />
+                <span>Estimate</span>
+              </span>
               <span className="row" style={{ gap: 6 }}>
                 {estimateUndo !== undefined ? (
                   <button
@@ -835,7 +1099,7 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                     onClick={() => {
                       const restore = estimateUndo;
                       setEstimateUndo(undefined);
-                      void changeEstimate(restore ?? '', false);
+                      void changeEstimate(restore ?? "", false);
                     }}
                   >
                     Undo
@@ -844,26 +1108,42 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                 <select
                   className="prop-select"
                   aria-label="Estimate points"
-                  value={issue.estimate_point ?? ''}
-                  disabled={savingField === 'estimate' || estimatePoints.length === 0}
+                  value={issue.estimate_point ?? ""}
+                  disabled={savingField === "estimate" || estimatePoints.length === 0}
                   onChange={(e) => {
                     const next = e.target.value;
-                    if (!next && issue.estimate_point !== null && issue.estimate_point !== undefined && issue.estimate_point !== '') {
-                      if (!window.confirm('Clear estimate points from this work item?')) return;
+                    if (
+                      !next &&
+                      issue.estimate_point !== null &&
+                      issue.estimate_point !== undefined &&
+                      issue.estimate_point !== ""
+                    ) {
+                      if (!window.confirm("Clear estimate points from this work item?")) return;
                     }
                     void changeEstimate(next);
                   }}
                 >
                   <option value="">Not estimated</option>
-                  {estimatePoints.map((point) => <option key={point.id} value={point.id}>{point.value} pts</option>)}
+                  {estimatePoints.map((point) => (
+                    <option key={point.id} value={point.id}>
+                      {point.value} pts
+                    </option>
+                  ))}
                 </select>
               </span>
             </div>
             <div className="prop-row">
-              <span className="prop-label"><Tag size={14} aria-hidden="true" /><span>Labels</span></span>
+              <span className="prop-label">
+                <Tag size={14} aria-hidden="true" />
+                <span>Labels</span>
+              </span>
               <span className="row" style={{ gap: 4 }}>
                 {(issue.label_ids ?? []).length ? (
-                  (issue.label_ids ?? []).map((labelId) => <span key={labelId} className="label-chip">{labelMap.get(labelId) ?? 'Unavailable label'}</span>)
+                  (issue.label_ids ?? []).map((labelId) => (
+                    <span key={labelId} className="label-chip">
+                      {labelMap.get(labelId) ?? "Unavailable label"}
+                    </span>
+                  ))
                 ) : (
                   <span className="muted">None</span>
                 )}
@@ -872,22 +1152,40 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
           </section>
 
           <section className="card">
-            <h2 className="card-title" style={{ marginBottom: 10 }}>Context</h2>
-            <div className="prop-row"><span className="prop-label">Project</span><span className="prop-value">{displayProject?.name ?? 'Project'}</span></div>
-            <div className="prop-row"><span className="prop-label">Work item</span><span className="prop-value mono">{keyValue}</span></div>
-            <div className="prop-row"><span className="prop-label">Created</span><span className="prop-value">{formatDate(issue.created_at)}</span></div>
-            <div className="prop-row"><span className="prop-label">Updated</span><span className="prop-value">{formatRelative(issue.updated_at)}</span></div>
+            <h2 className="card-title" style={{ marginBottom: 10 }}>
+              Context
+            </h2>
+            <div className="prop-row">
+              <span className="prop-label">Project</span>
+              <span className="prop-value">{displayProject?.name ?? "Project"}</span>
+            </div>
+            <div className="prop-row">
+              <span className="prop-label">Work item</span>
+              <span className="prop-value mono">{keyValue}</span>
+            </div>
+            <div className="prop-row">
+              <span className="prop-label">Created</span>
+              <span className="prop-value">{formatDate(issue.created_at)}</span>
+            </div>
+            <div className="prop-row">
+              <span className="prop-label">Updated</span>
+              <span className="prop-value">{formatRelative(issue.updated_at)}</span>
+            </div>
           </section>
 
           <section className="card">
             <div className="section-row">
-              <h2 className="card-title"><Link2 size={14} aria-hidden="true" /> Relations</h2>
+              <h2 className="card-title">
+                <Link2 size={14} aria-hidden="true" /> Relations
+              </h2>
               <button type="button" className="link-btn" onClick={() => setRelationOpen((v) => !v)}>
                 <Plus size={13} aria-hidden="true" /> Add relation
               </button>
             </div>
             {relationsList.length === 0 ? (
-              <p className="muted" style={{ margin: 0 }}>No linked work items yet.</p>
+              <p className="muted" style={{ margin: 0 }}>
+                No linked work items yet.
+              </p>
             ) : (
               <div className="stack" style={{ gap: 8 }}>
                 {relationsList.map(({ typeKey, type, issue: rel }) => {
@@ -902,13 +1200,32 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
                         disabled={!target}
                       >
                         <span className="relation-type">
-                          {type === 'blocks' ? <ArrowRight size={12} aria-hidden="true" /> : type === 'blocked by' ? <ArrowLeft size={12} aria-hidden="true" /> : <Link2 size={12} aria-hidden="true" />}
+                          {type === "blocks" ? (
+                            <ArrowRight size={12} aria-hidden="true" />
+                          ) : type === "blocked by" ? (
+                            <ArrowLeft size={12} aria-hidden="true" />
+                          ) : (
+                            <Link2 size={12} aria-hidden="true" />
+                          )}
                           {type}
                         </span>
-                        <span className="mono muted" style={{ fontSize: 11 }}>{issueKey(projects.find((p) => p.id === rel.project_id), rel)}</span>
+                        <span className="mono muted" style={{ fontSize: 11 }}>
+                          {issueKey(
+                            projects.find((p) => p.id === rel.project_id),
+                            rel
+                          )}
+                        </span>
                         <span className="relation-title">{rel.name}</span>
                       </button>
-                      <button type="button" className="icon-btn" aria-label={`Remove relation to ${rel.name}`} disabled={relationBusy} onClick={() => { void removeRelation(typeKey, rel.id); }}>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`Remove relation to ${rel.name}`}
+                        disabled={relationBusy}
+                        onClick={() => {
+                          void removeRelation(typeKey, rel.id);
+                        }}
+                      >
                         <Trash2 size={13} aria-hidden="true" />
                       </button>
                     </div>
@@ -918,22 +1235,45 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
             )}
             {relationOpen ? (
               <div className="stack" style={{ gap: 8, marginTop: 10 }}>
-                <select className="state-select" aria-label="Relation type" value={relationType} onChange={(e) => setRelationType(e.target.value)}>
+                <select
+                  className="state-select"
+                  aria-label="Relation type"
+                  value={relationType}
+                  onChange={(e) => setRelationType(e.target.value)}
+                >
                   <option value="blocking">blocks</option>
                   <option value="blocked_by">blocked by</option>
                   <option value="relates_to">relates to</option>
                   <option value="duplicate">duplicates</option>
                   <option value="duplicated_by">duplicated by</option>
                 </select>
-                <select className="state-select" aria-label="Related work item" value={relationTargetId} onChange={(e) => setRelationTargetId(e.target.value)}>
+                <select
+                  className="state-select"
+                  aria-label="Related work item"
+                  value={relationTargetId}
+                  onChange={(e) => setRelationTargetId(e.target.value)}
+                >
                   <option value="">Select work item…</option>
                   {relationsTargets.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>{displayProject?.identifier}-{candidate.sequence_id} {candidate.name}</option>
+                    <option key={candidate.id} value={candidate.id}>
+                      {displayProject?.identifier}-{candidate.sequence_id} {candidate.name}
+                    </option>
                   ))}
                 </select>
                 <div className="row" style={{ gap: 6 }}>
-                  <button type="button" className="btn-primary" disabled={relationBusy || !relationTargetId} onClick={() => { void addRelation(); }}>{relationBusy ? 'Adding…' : 'Add relation'}</button>
-                  <button type="button" className="btn-secondary" onClick={() => setRelationOpen(false)}>Cancel</button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={relationBusy || !relationTargetId}
+                    onClick={() => {
+                      void addRelation();
+                    }}
+                  >
+                    {relationBusy ? "Adding…" : "Add relation"}
+                  </button>
+                  <button type="button" className="btn-secondary" onClick={() => setRelationOpen(false)}>
+                    Cancel
+                  </button>
                 </div>
               </div>
             ) : null}
@@ -944,8 +1284,18 @@ export function IssueDetailPage({ issueKeyOverride, peek = false, onClose, onSta
   );
 }
 
-function userDisplayName(membersById: Record<string, { member: { display_name?: string; first_name?: string; last_name?: string; email?: string } }>): string {
+function userDisplayName(
+  membersById: Record<
+    string,
+    { member: { display_name?: string; first_name?: string; last_name?: string; email?: string } }
+  >
+): string {
   const first = Object.values(membersById)[0];
-  if (!first) return 'You';
-  return first.member.display_name || `${first.member.first_name ?? ''} ${first.member.last_name ?? ''}`.trim() || first.member.email || 'You';
+  if (!first) return "You";
+  return (
+    first.member.display_name ||
+    `${first.member.first_name ?? ""} ${first.member.last_name ?? ""}`.trim() ||
+    first.member.email ||
+    "You"
+  );
 }

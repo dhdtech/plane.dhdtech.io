@@ -241,9 +241,9 @@ class UserEndpoint(BaseViewSet):
         logout(request)
 
         # Send confirmation email to the new email address
-        send_email_update_confirmation.delay(new_email)
+        send_email_update_confirmation.delay(new_email, old_email, new_email)
         # send the email to the old email address
-        send_email_update_confirmation.delay(old_email)
+        send_email_update_confirmation.delay(old_email, old_email, new_email)
 
         # Return updated user data
         serialized_data = UserMeSerializer(user).data

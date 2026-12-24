@@ -1,6 +1,15 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"> 
-<html>
-    <p>This is a test email sent to verify if email configuration is working as expected in your Plane instance.</p>
-
-<p>Regards,</br> DHDTech </p>
-</html>
+{% extends "emails/base.html" %}
+{% block email_title %}Email configuration is working · Plane{% endblock %}
+{% block preheader %}This is a test email from Plane.{% endblock %}
+{% block content %}
+<p class="eyebrow" style="margin:0 0 12px 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Email test</p>
+<h1 class="h1" style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#0a0a0a;">Email configuration is working</h1>
+<p style="margin:0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">This is a test email from Plane. If you're reading it, this instance can send transactional email through its configured mail server.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0 0;">
+  <tr>
+    <td align="center" bgcolor="#4f46e5" style="border-radius:9999px;background-color:#4f46e5;">
+      <a href="{% firstof product_url 'https://plane.dhdtech.io' %}" target="_blank" class="btn" style="display:inline-block;min-height:44px;padding:13px 28px;border-radius:9999px;background-color:#4f46e5;color:#ffffff;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:16px;line-height:1.25;font-weight:600;text-decoration:none;text-align:center;box-sizing:border-box;">Open Plane</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}
