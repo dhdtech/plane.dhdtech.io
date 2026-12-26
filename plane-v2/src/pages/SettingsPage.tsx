@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProjectSettings } from '@ds/project-settings/ProjectSettings';
 import { WorkspaceSettings } from '@ds/workspace-settings/WorkspaceSettings';
 import { useApp } from '../app/context';
+import type { NavigateOptions } from '../app/router';
 import { usePlane } from '../app/workspace';
 import {
   getInvitations,
@@ -13,6 +14,7 @@ import {
 } from '../api/data';
 import type { PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
 import { ErrorBlock } from '../components/ui';
+import { GitHubIntegrationPanel } from '../components/GitHubIntegrationPanel';
 
 const STATUS_PALETTE: Array<{ name: string; value: string }> = [
   { name: 'Slate', value: '#64748b' },
@@ -83,6 +85,27 @@ const PROJECT_BASE = {
   onDeleteAutomation: () => undefined,
 };
 
+const PROJECT_CATEGORIES = [
+  { id: 'general', label: 'General' },
+  { id: 'features', label: 'Features' },
+  { id: 'labels', label: 'Labels' },
+  { id: 'states', label: 'States' },
+  { id: 'estimates', label: 'Estimates' },
+  { id: 'automation', label: 'Automation' },
+  { id: 'integrations', label: 'Integrations' },
+];
+const PROJECT_CATEGORY_IDS = new Set(PROJECT_CATEGORIES.map((category) => category.id));
+
+function queryParam(path: string, name: string): string | null {
+  const index = path.indexOf('?');
+  if (index < 0) return null;
+  try {
+    return new URLSearchParams(path.slice(index + 1)).get(name);
+  } catch {
+    return null;
+  }
+}
+
 const ROLE_LABEL: Record<number, string> = { 20: 'Owner', 15: 'Admin', 5: 'Member' };
 
 function roleForWorkspace(role: number): string {
@@ -107,6 +130,8 @@ export function SettingsPage() {
   return isProject ? (
     <ProjectSettingsPage
       workspaceSlug={workspace.slug}
+      workspaceRole={workspace.role}
+      path={path}
       projects={projects}
       previewState={previewState}
       setPreviewState={setPreviewState}
@@ -226,19 +251,30 @@ function WorkspaceSettingsPage({
 
 function ProjectSettingsPage({
   workspaceSlug,
+  workspaceRole,
+  path,
   projects,
   previewState,
   setPreviewState,
   navigate,
 }: {
   workspaceSlug: string;
+  workspaceRole: number;
+  path: string;
   projects: PlaneProject[];
   previewState: string;
   setPreviewState: (state: 'ready') => void;
-  navigate: (path: string) => void;
+  navigate: (path: string, options?: NavigateOptions) => void;
 }) {
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
-  const [category, setCategory] = useState('general');
+  const [projectId, setProjectId] = useState(() => {
+    const requested = queryParam(path, 'project');
+    return requested && projects.some((entry) => entry.id === requested) ? requested : (projects[0]?.id ?? '');
+  });
+  const [category, setCategory] = useState(() => {
+    const requested = queryParam(path, 'category');
+    return requested && PROJECT_CATEGORY_IDS.has(requested) ? requested : 'general';
+  });
+  const [shellKey, setShellKey] = useState(0);
   const [states, setStates] = useState<PlaneState[]>([]);
   const [labels, setLabels] = useState<PlaneLabel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,6 +284,22 @@ function ProjectSettingsPage({
   useEffect(() => {
     if (!projectId && projects[0]) setProjectId(projects[0].id);
   }, [projects, projectId]);
+
+  useEffect(() => {
+    const requestedCategory = queryParam(path, 'category');
+    if (requestedCategory && PROJECT_CATEGORY_IDS.has(requestedCategory) && requestedCategory !== category) {
+      setCategory(requestedCategory);
+      setShellKey((key) => key + 1);
+    }
+    const requestedProject = queryParam(path, 'project');
+    if (
+      requestedProject &&
+      requestedProject !== projectId &&
+      projects.some((entry) => entry.id === requestedProject)
+    ) {
+      setProjectId(requestedProject);
+    }
+  }, [path, projects, category, projectId]);
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
 
@@ -299,10 +351,19 @@ function ProjectSettingsPage({
     );
   }
 
+  const updateSettingsPath = (nextProjectId: string, nextCategory: string) => {
+    const params = new URLSearchParams();
+    params.set('project', nextProjectId);
+    params.set('category', nextCategory);
+    navigate(`/app/settings/project?${params.toString()}`, { replace: true });
+  };
+  const canManageGitHub = project.member_role === 20 || workspaceRole === 20 || workspaceRole === 15;
+
   const props = {
     ...PROJECT_BASE,
     projectName: project.name,
     activeCategory: category,
+    categories: PROJECT_CATEGORIES,
     general: { name: project.name, identifier: project.identifier, description: project.description || '' },
     features: [
       { id: 'f-cycles', label: 'Cycles', flag: 'PROJECT_CYCLES', enabled: Boolean(project.cycle_view), locked: false },
@@ -316,7 +377,10 @@ function ProjectSettingsPage({
     automationRules: [],
     loading: loading || previewState === 'loading',
     error: Boolean(failure) || previewState === 'error',
-    onCategoryChange: setCategory,
+    onCategoryChange: (next: string) => {
+      setCategory(next);
+      updateSettingsPath(project.id, next);
+    },
     onSaveGeneral: async (general: { name?: string; description?: string }) => {
       try {
         await updateProject(workspaceSlug, project.id, { name: general?.name || project.name, description_html: `<p>${(general?.description || '').replace(/</g, '&lt;')}</p>` });
@@ -346,7 +410,16 @@ function ProjectSettingsPage({
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row">
           <span className="muted">Project</span>
-          <select className="state-select" aria-label="Select project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+          <select
+            className="state-select"
+            aria-label="Select project"
+            value={projectId}
+            onChange={(e) => {
+              const next = e.target.value;
+              setProjectId(next);
+              updateSettingsPath(next, category);
+            }}
+          >
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </div>
@@ -355,7 +428,7 @@ function ProjectSettingsPage({
         </button>
       </div>
       <div className="ds-screen">
-        <ProjectSettings {...(props as any)} />
+        <ProjectSettings key={shellKey} {...(props as any)} />
       </div>
       {category === 'states' ? (
         <div className="card stack" style={{ gap: 12 }}>
@@ -407,6 +480,13 @@ function ProjectSettingsPage({
             ))}
           </div>
         </div>
+      ) : null}
+      {category === 'integrations' ? (
+        <GitHubIntegrationPanel
+          workspaceSlug={workspaceSlug}
+          projectId={project.id}
+          canManage={canManageGitHub}
+        />
       ) : null}
     </div>
   );

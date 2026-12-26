@@ -245,3 +245,15 @@ from .notification.base import MarkAllReadNotificationViewSet
 from .user.base import AccountEndpoint, ProfileEndpoint, UserSessionEndpoint
 
 from .timezone.base import TimezoneEndpoint
+
+from .github import (
+    GithubIntegrationEndpoint,
+    GithubIntegrationConnectEndpoint,
+    GithubRepositoriesEndpoint,
+    GithubRepositoryDetailEndpoint,
+    GithubIntegrationSyncEndpoint,
+    IssueGithubDevelopmentEndpoint,
+    IssueGithubLinksEndpoint,
+    IssueGithubBranchesEndpoint,
+    GithubWebhookEndpoint,
+)

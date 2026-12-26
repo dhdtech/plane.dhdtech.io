@@ -265,3 +265,14 @@ export function stripScripts(html: string): string {
   });
   return doc.body.innerHTML;
 }
+
+/** Return an http(s) URL unchanged and anything else as undefined, so external hrefs are allowlisted. */
+export function safeExternalUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}

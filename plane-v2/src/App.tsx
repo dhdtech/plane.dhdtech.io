@@ -121,8 +121,9 @@ function pageFor(path: string) {
   if (path === "/app/analytics" || path.startsWith("/app/analytics/")) return <ReportsPage />;
   if (path === "/app/inbox") return <InboxPage />;
   if (path === "/app/notifications") return <NotificationsPage />;
-  if (path === "/app/settings/workspace") return <SettingsPage />;
-  if (path === "/app/settings/project") return <SettingsPage />;
+  const pathname = path.split("?")[0];
+  if (pathname === "/app/settings/workspace") return <SettingsPage />;
+  if (pathname === "/app/settings/project") return <SettingsPage />;
   if (path === "/app/profile") return <ProfilePage />;
   if (path === "/app/billing") return <BillingPage />;
   return <HomePage />;

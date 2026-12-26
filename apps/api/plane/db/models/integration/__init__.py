@@ -9,4 +9,13 @@ from .github import (
     GithubIssueSync,
     GithubCommentSync,
 )
+from .github_development import (
+    GithubProjectConfig,
+    GithubRepositoryLink,
+    GithubPullRequest,
+    GithubCommit,
+    GithubBranch,
+    GithubCheckRun,
+    GithubDeployment,
+)
 from .slack import SlackProjectSync

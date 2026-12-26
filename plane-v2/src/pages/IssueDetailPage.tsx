@@ -56,6 +56,7 @@ import type {
   PlaneState,
 } from "../api/types";
 import { AvatarChip, EmptyBlock, ErrorBlock, LoadingBlock, PriorityBadge, StatusBadge } from "../components/ui";
+import { GitHubDevelopmentPanel } from "../components/GitHubDevelopmentPanel";
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
 
@@ -1278,6 +1279,13 @@ export function IssueDetailPage({
               </div>
             ) : null}
           </section>
+
+          <GitHubDevelopmentPanel
+            workspaceSlug={workspace?.slug ?? ""}
+            projectId={issue.project_id}
+            issueId={issue.id}
+            issueKeyValue={keyValue || issueKey(displayProject ?? undefined, issue)}
+          />
         </aside>
       </div>
     </div>
