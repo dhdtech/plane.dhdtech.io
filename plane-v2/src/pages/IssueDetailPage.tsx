@@ -353,7 +353,7 @@ export function IssueDetailPage({
     <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={size} />
   );
   const estimateLabel = (value: string | number | null | undefined) => {
-    if (value === null || value === undefined || value === "") return "Not estimated";
+    if (value === null || value === undefined || value === "") return "No points";
     const point = typeof value === "string" ? estimatePointById.get(value) : undefined;
     return `${point?.value ?? String(value)} pts`;
   };
@@ -482,7 +482,7 @@ export function IssueDetailPage({
       "estimate",
       { estimate_point: nextEstimate || null },
       { estimate_point: nextEstimate || null },
-      nextEstimate ? `Estimate set to ${estimateLabel(nextEstimate)}.` : "Estimate cleared."
+      nextEstimate ? `Points set to ${estimateLabel(nextEstimate)}.` : "Points cleared."
     );
     if (trackUndo) setEstimateUndo(previous);
   };
@@ -1099,7 +1099,7 @@ export function IssueDetailPage({
             <div className="prop-row" style={{ gap: 8, flexWrap: "wrap" }}>
               <span className="prop-label">
                 <Clock size={14} aria-hidden="true" />
-                <span>Estimate</span>
+                <span>Points</span>
               </span>
               <span className="row" style={{ gap: 6 }}>
                 {estimateUndo !== undefined ? (
@@ -1117,7 +1117,7 @@ export function IssueDetailPage({
                 ) : null}
                 <select
                   className="prop-select"
-                  aria-label="Estimate points"
+                  aria-label="Points"
                   value={issue.estimate_point ?? ""}
                   disabled={savingField === "estimate" || estimatePoints.length === 0}
                   onChange={(e) => {
@@ -1128,12 +1128,12 @@ export function IssueDetailPage({
                       issue.estimate_point !== undefined &&
                       issue.estimate_point !== ""
                     ) {
-                      if (!window.confirm("Clear estimate points from this work item?")) return;
+                      if (!window.confirm("Clear points from this work item?")) return;
                     }
                     void changeEstimate(next);
                   }}
                 >
-                  <option value="">Not estimated</option>
+                  <option value="">No points</option>
                   {estimatePoints.map((point) => (
                     <option key={point.id} value={point.id}>
                       {point.value} pts

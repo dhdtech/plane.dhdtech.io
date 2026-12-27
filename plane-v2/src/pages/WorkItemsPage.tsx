@@ -99,7 +99,7 @@ const SORT_OPTIONS: Array<{ value: SortField; label: string }> = [
   { value: "title", label: "Title" },
   { value: "priority", label: "Priority" },
   { value: "assignee", label: "Assignee" },
-  { value: "estimate", label: "Estimate points" },
+  { value: "estimate", label: "Points" },
 ];
 
 function parseAddressState(address: string) {
@@ -397,14 +397,14 @@ export function WorkItemsPage() {
   const estimateText = useCallback(
     (issue: PlaneIssue) => {
       const raw = issue.estimate_point;
-      if (raw === null || raw === undefined || raw === "") return "Not estimated";
-      if (typeof raw === "number") return Number.isFinite(raw) ? `${raw} pts` : "Not estimated";
+      if (raw === null || raw === undefined || raw === "") return "No points";
+      if (typeof raw === "number") return Number.isFinite(raw) ? `${raw} pts` : "No points";
       const point = estimatePointById.get(raw);
       if (point?.value !== undefined && point.value !== null && String(point.value).trim() !== "") {
         return `${point.value} pts`;
       }
       const trimmed = raw.trim();
-      return trimmed !== "" && Number.isFinite(Number(trimmed)) ? `${trimmed} pts` : "Not estimated";
+      return trimmed !== "" && Number.isFinite(Number(trimmed)) ? `${trimmed} pts` : "No points";
     },
     [estimatePointById]
   );
@@ -412,7 +412,7 @@ export function WorkItemsPage() {
     (issue: PlaneIssue) => {
       if (!display.showEstimate) return undefined;
       const text = estimateText(issue);
-      return text === "Not estimated" ? undefined : text;
+      return text === "No points" ? undefined : text;
     },
     [display.showEstimate, estimateText]
   );
@@ -1120,7 +1120,7 @@ export function WorkItemsPage() {
                 checked={display.showEstimate}
                 onChange={(e) => setDisplay((d) => ({ ...d, showEstimate: e.target.checked }))}
               />{" "}
-              Show estimate points
+              Show points
             </label>
             <label className="row" style={{ gap: 6 }}>
               <input
@@ -1291,17 +1291,17 @@ export function WorkItemsPage() {
           </select>
           <select
             className="state-select"
-            aria-label="Bulk set estimate points"
+            aria-label="Bulk set points"
             disabled={bulkBusy}
             defaultValue=""
             onChange={(e) => {
               if (e.target.value) {
-                void applyBulk({ estimate_point: e.target.value }, "Updated estimate points");
+                void applyBulk({ estimate_point: e.target.value }, "Updated points");
                 e.target.value = "";
               }
             }}
           >
-            <option value="">Set estimate…</option>
+            <option value="">Set points…</option>
             {estimatePoints.map((point) => (
               <option key={point.id} value={point.id}>
                 {point.value} pts
@@ -1315,14 +1315,14 @@ export function WorkItemsPage() {
             onClick={() => {
               if (
                 !window.confirm(
-                  `Clear estimate points from ${selection.size} selected work item${selection.size === 1 ? "" : "s"}?`
+                  `Clear points from ${selection.size} selected work item${selection.size === 1 ? "" : "s"}?`
                 )
               )
                 return;
-              void applyBulk({ estimate_point: null }, "Cleared estimate points");
+              void applyBulk({ estimate_point: null }, "Cleared points");
             }}
           >
-            Clear estimate
+            Clear points
           </button>
           <button type="button" className="link-btn" onClick={() => setSelection(new Set())}>
             Clear selection
@@ -1742,7 +1742,7 @@ export function WorkItemsPage() {
                 <th>Title</th>
                 <th>State</th>
                 {display.showPriority ? <th>Priority</th> : null}
-                {display.showEstimate ? <th>Estimate</th> : null}
+                {display.showEstimate ? <th>Points</th> : null}
                 {display.showAssignee ? <th>Assignee</th> : null}
                 {display.showTargetDate ? <th>Target date</th> : null}
                 <th>Created</th>
@@ -2140,14 +2140,14 @@ function CreateWorkItemModal({
                 </select>
               </div>
               <div className="form-field">
-                <label htmlFor="wi-estimate">Estimate points</label>
+                <label htmlFor="wi-estimate">Points</label>
                 <select
                   id="wi-estimate"
                   className="field-input"
                   value={estimateId}
                   onChange={(e) => setEstimateId(e.target.value)}
                 >
-                  <option value="">Not estimated</option>
+                  <option value="">No points</option>
                   {estimatePoints.map((point) => (
                     <option key={point.id} value={point.id}>
                       {point.value} pts
