@@ -814,122 +814,165 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
-      <div className="toolbar-row">
-        <div className="view-tabs" role="tablist" aria-label="Work item views">
-          {VIEWS.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              role="tab"
-              aria-selected={view === v.id}
-              className="view-tab"
-              data-active={view === v.id ? "true" : undefined}
-              onClick={() => setView(v.id)}
-            >
-              {v.icon} {v.label}
-            </button>
-          ))}
-        </div>
-        <div className="toolbar">
-          <label className="search-field">
-            <Search size={14} aria-hidden="true" />
+      <div className="wi-toolbar" role="group" aria-label="Work item toolbar">
+        <div className="wi-toolbar-top">
+          <div className="view-tabs wi-views" role="tablist" aria-label="Work item views">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                role="tab"
+                aria-selected={view === v.id}
+                className="view-tab"
+                data-active={view === v.id ? "true" : undefined}
+                onClick={() => setView(v.id)}
+              >
+                {v.icon} {v.label}
+              </button>
+            ))}
+          </div>
+          <label className="wi-search">
+            <Search size={16} aria-hidden="true" />
             <span
               className="sr-only"
               style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}
             >
               Search work items
             </span>
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search work items…" />
+            <input
+              type="text"
+              aria-label="Search work items"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search work items…"
+            />
+            {query ? (
+              <button type="button" className="wi-search-clear" aria-label="Clear search" onClick={() => setQuery("")}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            ) : null}
           </label>
-          <select
-            className="state-select"
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-          >
-            <option value="all">Priority: All</option>
-            <option value="urgent">Urgent</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">None</option>
-          </select>
-          <select
-            className="state-select"
-            aria-label="Filter by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-          >
-            <option value="all">Status: All</option>
-            {states.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select
-            className="state-select"
-            aria-label="Filter by assignee"
-            value={assigneeFilter}
-            onChange={(e) => setAssigneeFilter(e.target.value)}
-          >
-            <option value="all">Assignee: All</option>
-            {assignees.map((entry) => {
-              const name =
-                entry.member.display_name ||
-                `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
-                entry.member.email ||
-                entry.member.id;
-              return (
-                <option key={entry.member.id} value={entry.member.id}>
-                  {name}
-                </option>
-              );
-            })}
-          </select>
-          <select
-            className="state-select"
-            aria-label="Sort work items by"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortField)}
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                Sort: {option.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={`Sort ${sortDir === "asc" ? "descending" : "ascending"}`}
-            title="Reverse sort order"
-            onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-          >
-            <ArrowDownUp size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-expanded={displayOpen}
-            onClick={() => {
-              setDisplayOpen((v) => !v);
-              setViewsOpen(false);
-            }}
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" /> Display
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            aria-expanded={viewsOpen}
-            onClick={() => {
-              setViewsOpen((v) => !v);
-              setDisplayOpen(false);
-            }}
-          >
-            <Save size={14} aria-hidden="true" /> Views
-          </button>
+          <div className="wi-actions" role="group" aria-label="View options">
+            <button
+              type="button"
+              className="wi-control wi-action-btn"
+              aria-expanded={displayOpen}
+              onClick={() => {
+                setDisplayOpen((v) => !v);
+                setViewsOpen(false);
+              }}
+            >
+              <SlidersHorizontal size={16} aria-hidden="true" /> Display
+            </button>
+            <button
+              type="button"
+              className="wi-control wi-action-btn"
+              aria-expanded={viewsOpen}
+              onClick={() => {
+                setViewsOpen((v) => !v);
+                setDisplayOpen(false);
+              }}
+            >
+              <Save size={16} aria-hidden="true" /> Views
+            </button>
+          </div>
+        </div>
+        <div className="wi-toolbar-bottom">
+          <div className="wi-filters" role="group" aria-label="Filter work items">
+            <label className="wi-field">
+              <span className="wi-field-label">Priority</span>
+              <span className="wi-select-wrap">
+                <select
+                  className="wi-select"
+                  aria-label="Filter by priority"
+                  value={priorityFilter}
+                  onChange={(e) => setPriorityFilter(e.target.value)}
+                >
+                  <option value="all">All priorities</option>
+                  <option value="urgent">Urgent</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                  <option value="none">None</option>
+                </select>
+                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
+              </span>
+            </label>
+            <label className="wi-field">
+              <span className="wi-field-label">Status</span>
+              <span className="wi-select-wrap">
+                <select
+                  className="wi-select"
+                  aria-label="Filter by status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All statuses</option>
+                  {states.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
+              </span>
+            </label>
+            <label className="wi-field">
+              <span className="wi-field-label">Assignee</span>
+              <span className="wi-select-wrap">
+                <select
+                  className="wi-select"
+                  aria-label="Filter by assignee"
+                  value={assigneeFilter}
+                  onChange={(e) => setAssigneeFilter(e.target.value)}
+                >
+                  <option value="all">All assignees</option>
+                  {assignees.map((entry) => {
+                    const name =
+                      entry.member.display_name ||
+                      `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
+                      entry.member.email ||
+                      entry.member.id;
+                    return (
+                      <option key={entry.member.id} value={entry.member.id}>
+                        {name}
+                      </option>
+                    );
+                  })}
+                </select>
+                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
+              </span>
+            </label>
+          </div>
+          <div className="wi-sort" role="group" aria-label="Sort work items">
+            <label className="wi-field wi-sort-field">
+              <span className="wi-field-label">Sort by</span>
+              <span className="wi-select-wrap">
+                <select
+                  className="wi-select"
+                  aria-label="Sort work items by"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortField)}
+                >
+                  {SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
+              </span>
+            </label>
+            <button
+              type="button"
+              className="wi-control wi-icon-control"
+              aria-label={`Sort ${sortDir === "asc" ? "descending" : "ascending"}`}
+              title="Reverse sort order"
+              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
+            >
+              <ArrowDownUp size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1180,7 +1223,7 @@ export function WorkItemsPage() {
       ) : null}
 
       {hasFilters ? (
-        <div className="row">
+        <div className="row wi-filter-summary">
           {query ? (
             <span className="filter-chip">
               Search: {query}{" "}
