@@ -5,7 +5,10 @@ import {
   ExternalLink,
   GitBranch,
   GitCommit,
+  GitMerge,
   GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
   Link2,
   RefreshCw,
   Rocket,
@@ -51,11 +54,35 @@ function titleCase(value: string | null | undefined): string {
   return value.replace(/[_-]+/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function prStateMeta(pr: GitHubPullRequest): { label: string; tone: BadgeTone } {
-  if (pr.merged) return { label: "Merged", tone: "success" };
-  if (pr.is_draft) return { label: "Draft", tone: "neutral" };
-  if (norm(pr.state) === "open") return { label: "Open", tone: "info" };
-  return { label: "Closed", tone: "error" };
+type PrStateKind = "open" | "merged" | "closed" | "draft";
+
+function prStateKind(pr: GitHubPullRequest): PrStateKind {
+  if (pr.merged || norm(pr.state) === "merged") return "merged";
+  if (pr.is_draft && norm(pr.state) === "open") return "draft";
+  if (norm(pr.state) === "open") return "open";
+  return "closed";
+}
+
+function isTerminalPr(pr: GitHubPullRequest): boolean {
+  const kind = prStateKind(pr);
+  return kind === "merged" || kind === "closed";
+}
+
+function prStateMeta(pr: GitHubPullRequest): {
+  label: string;
+  kind: PrStateKind;
+  icon: typeof GitPullRequest;
+} {
+  switch (prStateKind(pr)) {
+    case "merged":
+      return { label: "Merged", kind: "merged", icon: GitMerge };
+    case "draft":
+      return { label: "Draft", kind: "draft", icon: GitPullRequestDraft };
+    case "open":
+      return { label: "Open", kind: "open", icon: GitPullRequest };
+    default:
+      return { label: "Closed", kind: "closed", icon: GitPullRequestClosed };
+  }
 }
 
 function reviewDecisionMeta(decision: string | null | undefined): { label: string; tone: BadgeTone } | null {
@@ -67,7 +94,6 @@ function reviewDecisionMeta(decision: string | null | undefined): { label: strin
     case "review_required":
       return { label: "Review required", tone: "warning" };
     case "pending":
-      return { label: "Pending", tone: "neutral" };
     case "":
       return null;
     default:
@@ -75,16 +101,27 @@ function reviewDecisionMeta(decision: string | null | undefined): { label: strin
   }
 }
 
+type ChecksState = "failing" | "pending" | "neutral" | "passing";
+
+interface ChecksMeta {
+  label: string;
+  tone: BadgeTone;
+  state: ChecksState;
+}
+
+const CHECK_FAILURE_STATES = ["failure", "failed", "error", "cancelled", "timed_out", "action_required"];
+const CHECK_PENDING_STATES = ["pending", "queued", "in_progress", "inprogress", "requested", "waiting"];
+
 function checksStatusMeta(
   status: string | null | undefined,
   checks?: GitHubCheckRun[] | null,
-): { label: string; tone: BadgeTone } | null {
+): ChecksMeta | null {
   let value = norm(status);
   if (!value && checks && checks.length) {
     const states = checks.map((check) => norm(check.conclusion || check.status));
-    if (states.some((state) => ["failure", "failed", "error", "cancelled", "timed_out", "action_required"].includes(state))) {
+    if (states.some((state) => CHECK_FAILURE_STATES.includes(state))) {
       value = "failing";
-    } else if (states.some((state) => !state || ["pending", "queued", "in_progress", "requested", "waiting"].includes(state))) {
+    } else if (states.some((state) => !state || CHECK_PENDING_STATES.includes(state))) {
       value = "pending";
     } else if (states.every((state) => ["success", "neutral", "skipped"].includes(state))) {
       value = "passing";
@@ -93,28 +130,46 @@ function checksStatusMeta(
   switch (value) {
     case "passing":
     case "success":
-      return { label: "Passing", tone: "success" };
+      return { label: "Checks passing", tone: "success", state: "passing" };
     case "failing":
     case "failure":
-      return { label: "Failing", tone: "error" };
+    case "error":
+      return { label: "Checks failing", tone: "error", state: "failing" };
     case "pending":
     case "in_progress":
-      return { label: "Pending", tone: "warning" };
+      return { label: "Checks pending", tone: "warning", state: "pending" };
     case "neutral":
-      return { label: "Neutral", tone: "neutral" };
+      return { label: "Checks neutral", tone: "neutral", state: "neutral" };
     case "":
       return null;
     default:
-      return { label: titleCase(value), tone: "neutral" };
+      return { label: titleCase(value), tone: "neutral", state: "neutral" };
   }
+}
+
+function summarizeChecks(pullRequests: GitHubPullRequest[]): { label: string; tone: BadgeTone } | null {
+  const active = pullRequests.filter((pr) => !isTerminalPr(pr));
+  if (!active.length) return null;
+  const metas: ChecksMeta[] = [];
+  for (const pr of active) {
+    const meta = checksStatusMeta(pr.checks_status, pr.checks);
+    if (meta) metas.push(meta);
+  }
+  if (!metas.length) return null;
+  const worst =
+    metas.find((meta) => meta.state === "failing") ??
+    metas.find((meta) => meta.state === "pending") ??
+    metas.find((meta) => meta.state === "neutral") ??
+    metas[0];
+  return { label: worst.label, tone: worst.tone };
 }
 
 function checkRunTone(check: GitHubCheckRun): BadgeTone {
   const value = norm(check.conclusion || check.status);
   if (value === "success") return "success";
   if (["neutral", "skipped"].includes(value)) return "neutral";
-  if (["failure", "failed", "error", "timed_out", "cancelled", "action_required"].includes(value)) return "error";
-  if (["pending", "queued", "in_progress", "inprogress", "requested", "waiting", ""].includes(value)) return "warning";
+  if (CHECK_FAILURE_STATES.includes(value)) return "error";
+  if (!value || CHECK_PENDING_STATES.includes(value)) return "warning";
   return "neutral";
 }
 
@@ -265,7 +320,7 @@ export function GitHubDevelopmentPanel({
   const commits = data?.commits ?? [];
   const deployments = data?.deployments ?? [];
   const summary = data?.summary ?? computeSummaryFallback(pullRequests, commits, branches, deployments);
-  const summaryChecks = checksStatusMeta(summary.checks_status, pullRequests.flatMap((pr) => pr.checks ?? []));
+  const summaryChecks = summarizeChecks(pullRequests);
   const SummaryCheckIcon =
     summaryChecks?.tone === "success" ? CheckCircle2 : summaryChecks?.tone === "error" ? XCircle : Clock;
 
@@ -663,8 +718,14 @@ export function GitHubDevelopmentPanel({
                 <ul className="gh-list">
                   {pullRequests.map((pr) => {
                     const state = prStateMeta(pr);
-                    const review = reviewDecisionMeta(pr.review_decision);
-                    const checks = checksStatusMeta(pr.checks_status, pr.checks);
+                    const StateIcon = state.icon;
+                    const terminal = state.kind === "merged" || state.kind === "closed";
+                    const review = terminal ? null : reviewDecisionMeta(pr.review_decision);
+                    const checks = terminal ? null : checksStatusMeta(pr.checks_status, pr.checks);
+                    const checkList = pr.checks ?? [];
+                    const visibleChecks = terminal
+                      ? checkList.filter((check) => checkRunTone(check) !== "warning")
+                      : checkList;
                     const href = safeExternalUrl(pr.html_url);
                     const unlinkKey = `unlink:pull_request:${pr.id}`;
                     const branchFlow =
@@ -675,7 +736,14 @@ export function GitHubDevelopmentPanel({
                       <li key={pr.id} className="gh-item">
                         <div className="gh-item-head">
                           <div className="row gh-item-badges">
-                            <Badge tone={state.tone} variant="subtle" size="sm" label={state.label} />
+                            <span
+                              className={`gh-pr-state gh-pr-state-${state.kind}`}
+                              role="status"
+                              aria-label={state.label}
+                            >
+                              <StateIcon size={12} aria-hidden="true" focusable="false" />
+                              <span>{state.label}</span>
+                            </span>
                             {review ? (
                               <Badge tone={review.tone} variant="outlined" size="sm" label={review.label} />
                             ) : null}
@@ -735,11 +803,11 @@ export function GitHubDevelopmentPanel({
                             {pr.commits_count ?? 0} commits
                           </span>
                         </div>
-                        {(pr.checks?.length ?? 0) > 0 ? (
+                        {visibleChecks.length > 0 ? (
                           <details className="gh-checks">
-                            <summary>Checks ({pr.checks.length})</summary>
+                            <summary>Checks ({visibleChecks.length})</summary>
                             <ul className="gh-check-list">
-                              {pr.checks.map((check) => {
+                              {visibleChecks.map((check) => {
                                 const checkHref = safeExternalUrl(check.html_url);
                                 const checkLabel = titleCase(check.conclusion || check.status);
                                 return (
