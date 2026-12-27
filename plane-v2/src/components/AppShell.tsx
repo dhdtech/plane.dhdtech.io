@@ -17,6 +17,7 @@ import {
   ChevronRight,
   Command,
   CreditCard,
+  Ellipsis,
   FileText,
   FolderKanban,
   Globe,
@@ -198,6 +199,118 @@ function AccountMenu({
         <span>Sign out</span>
       </button>
     </PopoverLayer>
+  );
+}
+
+interface MoreSheetItem {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  href: string;
+  active?: boolean;
+}
+
+interface MoreSheetSection {
+  label: string;
+  items: MoreSheetItem[];
+}
+
+function MoreSheet({
+  title,
+  sections,
+  onClose,
+  onNavigate,
+}: {
+  title: string;
+  sections: MoreSheetSection[];
+  onClose: () => void;
+  onNavigate: (href: string) => void;
+}) {
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheetRef.current?.querySelector<HTMLElement>("button")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      restoreRef.current?.focus?.();
+    };
+  }, [onClose]);
+
+  const onSheetKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    const focusable = Array.from(
+      sheet.querySelectorAll<HTMLElement>('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'),
+    ).filter((element) => element.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div
+      className="app-more-scrim"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={sheetRef}
+        className="app-more-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onKeyDown={onSheetKeyDown}
+      >
+        <div className="app-more-grabber" aria-hidden="true" />
+        <div className="app-more-head">
+          <h2>{title}</h2>
+          <button type="button" className="icon-btn app-more-close" onClick={onClose} aria-label="Close more menu">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="app-more-list">
+          {sections.map((section) => (
+            <div key={section.label} className="app-more-group" role="group" aria-label={section.label}>
+              <div className="app-more-section">{section.label}</div>
+              {section.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="app-more-item"
+                  data-active={item.active ? "true" : undefined}
+                  aria-current={item.active ? "page" : undefined}
+                  onClick={() => {
+                    onClose();
+                    onNavigate(item.href);
+                  }}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -488,6 +601,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { workspace, workspaces, projects, user, signOut, switchWorkspace, recordLastProject } = usePlane();
   const [popoverAnchor, setPopoverAnchor] = useState<PopoverAnchor | null>(null);
   const [launcherOpen, setLauncherOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(readTheme);
   const [paletteQuery, setPaletteQuery] = useState("");
   const recordedProjectRef = useRef<string | null>(null);
@@ -498,11 +612,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const activeProjectId = getActiveProjectId(path, projects, user?.last_project_id);
   const activeProject = projects.find((project) => project.id === activeProjectId) ?? projects[0] ?? null;
   const workItemsHref = activeProject ? `/app/projects/${activeProject.id}/work-items` : "/app/projects";
+  const cyclesHref = activeProject ? `/app/cycles?project=${activeProject.id}` : "/app/cycles";
+  const pagesHref = activeProject ? `/app/pages?project=${activeProject.id}` : "/app/pages";
+  const modulesHref = activeProject ? `/app/modules?project=${activeProject.id}` : "/app/modules";
+  const stickiesHref = activeProject ? `/app/stickies?project=${activeProject.id}` : "/app/stickies";
+  const reportsHref = activeProject
+    ? `/app/projects/${activeProject.id}/reports/developed`
+    : "/app/reports/developed";
   const workspaceName = workspace?.name ?? "Workspace";
 
   useEffect(() => {
     setPopoverAnchor(null);
     setLauncherOpen(false);
+    setMoreOpen(false);
   }, [path]);
 
   useEffect(() => {
@@ -537,6 +659,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const closePopover = useCallback(() => setPopoverAnchor(null), []);
   const closeLauncher = useCallback(() => setLauncherOpen(false), []);
+  const closeMore = useCallback(() => setMoreOpen(false), []);
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -631,6 +754,85 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const settingsHref = activeProject ? `/app/settings/project?project=${activeProject.id}` : "/app/settings/project";
   const settingsActive = pathname === "/app/settings/project";
+
+  const moreNavigate = useCallback(
+    (href: string) => {
+      setMoreOpen(false);
+      navigate(href);
+    },
+    [navigate],
+  );
+
+  const dockItems = [
+    {
+      id: "work-items",
+      label: "Work items",
+      icon: <ListTodo size={19} aria-hidden="true" />,
+      href: workItemsHref,
+      active: route.isWorkItems || route.isIssue || pathname === "/app/work-items",
+    },
+    {
+      id: "cycles",
+      label: "Cycles",
+      icon: <RefreshCw size={19} aria-hidden="true" />,
+      href: cyclesHref,
+      active: pathname === "/app/cycles",
+    },
+    {
+      id: "pages",
+      label: "Pages",
+      icon: <FileText size={19} aria-hidden="true" />,
+      href: pagesHref,
+      active: pathname === "/app/pages",
+    },
+  ];
+  const moreActive = !dockItems.some((item) => item.active);
+  const moreSections: MoreSheetSection[] = [
+    {
+      label: "Project",
+      items: [
+        {
+          id: "modules",
+          label: "Modules",
+          icon: <Boxes size={16} aria-hidden="true" />,
+          href: modulesHref,
+          active: pathname === "/app/modules",
+        },
+        {
+          id: "stickies",
+          label: "Stickies",
+          icon: <StickyNote size={16} aria-hidden="true" />,
+          href: stickiesHref,
+          active: pathname === "/app/stickies",
+        },
+        {
+          id: "reports",
+          label: "Reports",
+          icon: <BarChart3 size={16} aria-hidden="true" />,
+          href: reportsHref,
+          active: /^\/app\/projects\/[^/]+\/reports(?:\/|$)/.test(pathname),
+        },
+        {
+          id: "settings",
+          label: "Project settings",
+          icon: <Settings size={16} aria-hidden="true" />,
+          href: settingsHref,
+          active: settingsActive,
+        },
+      ],
+    },
+    {
+      label: "Workspace",
+      items: [
+        {
+          id: "projects",
+          label: "Projects",
+          icon: <FolderKanban size={16} aria-hidden="true" />,
+          href: "/app/projects",
+        },
+      ],
+    },
+  ];
 
   const paletteCommands = [
     {
@@ -833,17 +1035,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               ⌘⇧W
             </span>
           </button>
-          <button
-            type="button"
-            className="app-rail-avatar"
-            aria-label="Account menu"
-            title={userName(user)}
-            aria-haspopup="dialog"
-            aria-expanded={Boolean(popoverAnchor)}
-            onClick={(event) => openPopover(event.currentTarget)}
-          >
-            {userInitials(user)}
-          </button>
         </aside>
       ) : null}
 
@@ -878,6 +1069,15 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Plus size={14} aria-hidden="true" />
                 <span className="topbar-new-label">New work item</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-launcher-btn project-topbar-launcher"
+                aria-label="Workspace launcher · ⌘⇧W"
+                title="Workspace launcher · ⌘⇧W"
+                onClick={openLauncher}
+              >
+                <Building2 size={17} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -959,6 +1159,45 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <main className="app-content">{children}</main>
       </div>
+
+      {projectShell ? (
+        <>
+          <nav className="app-dock" aria-label="Project navigation">
+            {dockItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="app-dock-btn"
+                data-active={item.active ? "true" : undefined}
+                aria-current={item.active ? "page" : undefined}
+                onClick={() => navigate(item.href)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="app-dock-btn"
+              data-active={moreActive ? "true" : undefined}
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(true)}
+            >
+              <Ellipsis size={19} aria-hidden="true" />
+              <span>More</span>
+            </button>
+          </nav>
+          {moreOpen ? (
+            <MoreSheet
+              title={activeProject ? `${activeProject.name} · More` : "More"}
+              sections={moreSections}
+              onClose={closeMore}
+              onNavigate={moreNavigate}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       {popoverAnchor ? (
         <AccountMenu
