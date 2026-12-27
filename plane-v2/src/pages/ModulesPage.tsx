@@ -61,7 +61,7 @@ export function ModulesPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow={project ? `${project.name} · ${project.identifier}` : (workspace?.name ?? 'Workspace')}
+        eyebrow={project?.name ?? workspace?.name ?? 'Workspace'}
         title="Modules"
         subtitle="Group related work into milestones and initiatives, with live progress from work items."
         actions={

@@ -769,7 +769,7 @@ export function WorkItemsPage() {
     return (
       <div className="page">
         <PageHeader
-          eyebrow={`${workspace?.name ?? "Workspace"} · ${project.name}`}
+          eyebrow={project.name}
           title="Work items"
           subtitle="Track, triage and ship work across the project."
           actions={
@@ -884,7 +884,7 @@ export function WorkItemsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow={`${project.name} · ${project.identifier}`}
+        eyebrow={project.name}
         title="Work items"
         subtitle="Board, list, spreadsheet, calendar and timeline views of work items in the project."
         actions={

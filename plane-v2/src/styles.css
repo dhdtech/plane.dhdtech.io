@@ -4012,40 +4012,16 @@ a.gh-sha:hover {
   border-color: var(--color-border-selected);
 }
 
-.project-avatar {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 8px;
-  background: var(--project-color, var(--color-brand-600));
-  color: #fff;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-.project-identity {
+.topbar-logo {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   justify-self: start;
   min-width: 0;
-  min-height: 36px;
-  max-width: 280px;
-  padding: 4px 10px 4px 6px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 10px;
-  background: var(--color-surface-raised);
-  color: var(--color-text-heading);
-  font-size: 13px;
-  font-weight: 600;
+  flex: none;
 }
-.project-identity-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.topbar-logo .plane-lockup {
+  padding: 0;
+  min-height: 44px;
 }
 .project-topbar {
   display: grid;
@@ -4480,13 +4456,8 @@ a.gh-sha:hover {
     gap: 6px;
     padding: 0 8px;
   }
-  .project-topbar .project-identity {
-    flex: 1;
-    justify-self: auto;
-    min-width: 0;
-    max-width: none;
-    min-height: 44px;
-    height: 44px;
+  .project-topbar .topbar-logo {
+    margin-right: auto;
   }
   .project-topbar .topbar-search {
     flex: none;

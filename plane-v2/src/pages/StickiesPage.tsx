@@ -41,7 +41,7 @@ export function StickiesPage() {
   }, [load]);
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
-  const eyebrow = project ? `${project.name} · ${project.identifier}` : (workspace?.name ?? 'Workspace');
+  const eyebrow = project?.name ?? workspace?.name ?? 'Workspace';
 
   if (previewState === 'loading' || loading) {
     return (

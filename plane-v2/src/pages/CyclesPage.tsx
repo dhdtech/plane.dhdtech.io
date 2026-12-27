@@ -65,7 +65,7 @@ export function CyclesPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow={project ? `${project.name} · ${project.identifier}` : (workspace?.name ?? 'Workspace')}
+        eyebrow={project?.name ?? workspace?.name ?? 'Workspace'}
         title="Cycles"
         subtitle="Time-boxed sprints for the selected project, with live progress from work items."
         actions={

@@ -36,16 +36,12 @@ import {
   X,
 } from "lucide-react";
 import { CommandPaletteScreen } from "@ds/command-palette-screen/CommandPaletteScreen";
-import {
-  getActiveProjectId,
-  persistActiveProjectId,
-  projectAccent,
-  projectInitials,
-} from "../app/activeProject";
+import { getActiveProjectId, persistActiveProjectId } from "../app/activeProject";
 import { useApp } from "../app/context";
 import { parseProjectRoute, userInitials, userName } from "../app/util";
 import { usePlane } from "../app/workspace";
-import type { PlaneProject, PlaneUser, PlaneWorkspace } from "../api/types";
+import type { PlaneUser, PlaneWorkspace } from "../api/types";
+import { LogoLockup } from "./ui";
 
 interface PopoverAnchor {
   left: number;
@@ -88,18 +84,6 @@ function workspacePageTitle(path: string): string {
     return kind ? `${kind[0].toUpperCase()}${kind.slice(1)}` : "Reports";
   }
   return "Workspace";
-}
-
-function ProjectAvatar({ project }: { project: Pick<PlaneProject, "id" | "identifier" | "name"> }) {
-  return (
-    <span
-      className="project-avatar"
-      style={{ "--project-color": projectAccent(project) } as CSSProperties}
-      aria-hidden="true"
-    >
-      {projectInitials(project)}
-    </span>
-  );
 }
 
 function PopoverLayer({
@@ -866,9 +850,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="app-main">
         {projectShell ? (
           <header className="app-topbar project-topbar">
-            <div className="project-identity">
-              {activeProject ? <ProjectAvatar project={activeProject} /> : null}
-              <span className="project-identity-name">{activeProject?.name ?? "Project"}</span>
+            <div className="topbar-logo">
+              <LogoLockup />
             </div>
             <button
               type="button"
@@ -911,6 +894,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
         ) : (
           <header className="app-topbar workspace-topbar">
+            <div className="topbar-logo topbar-desktop">
+              <LogoLockup />
+            </div>
             <button
               type="button"
               className="topbar-back topbar-desktop"
@@ -918,7 +904,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => navigate(workItemsHref)}
             >
               <ArrowLeft size={14} aria-hidden="true" />
-              <span>{activeProject?.name ?? "Projects"}</span>
+              <span>Back</span>
             </button>
             <div className="topbar-crumb topbar-desktop">
               <strong>{workspaceName}</strong>

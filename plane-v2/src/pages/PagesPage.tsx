@@ -64,7 +64,7 @@ export function PagesPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow={project ? `${project.name} · ${project.identifier}` : (workspace?.name ?? 'Workspace')}
+        eyebrow={project?.name ?? workspace?.name ?? 'Workspace'}
         title="Pages"
         subtitle="Release notes, specs and decisions, kept next to the work they describe."
         actions={
