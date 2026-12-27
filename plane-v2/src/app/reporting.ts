@@ -137,7 +137,7 @@ export const DATE_BASIS_LABELS: Record<DateBasis, string> = {
 };
 
 export const METRIC_LABELS: Record<Metric, string> = {
-  points: "Estimate points",
+  points: "Points",
   tickets: "Work item count",
 };
 
@@ -1497,7 +1497,7 @@ export function parseReportQuery(pathOrQuery: string): ParsedReportQuery {
   if (metricRaw) {
     const lower = metricRaw.toLowerCase();
     if (lower === "points" || lower === "tickets") filters.metric = lower;
-    else notices.push("Selection reset to default: Estimate points.");
+    else notices.push("Selection reset to default: Points.");
   }
 
   const basisRaw = params.get("date_basis") ?? params.get("dateBasis") ?? params.get("basis");

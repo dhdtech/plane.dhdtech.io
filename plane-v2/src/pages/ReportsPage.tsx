@@ -2715,8 +2715,8 @@ function SeriesContent({
       sublabel: bucket.sublabel,
       value: bucket.value,
       displayValue: valueText(bucket.value),
-      detail: `${pluralize(bucket.itemCount, "work item")}${metric === "points" && bucket.notEstimated > 0 ? `, ${bucket.notEstimated} not estimated` : ""}`,
-      note: metric === "points" && bucket.notEstimated > 0 ? `${bucket.notEstimated} Not estimated` : undefined,
+      detail: `${pluralize(bucket.itemCount, "work item")}${metric === "points" && bucket.notEstimated > 0 ? `, ${bucket.notEstimated} no points` : ""}`,
+      note: metric === "points" && bucket.notEstimated > 0 ? `${bucket.notEstimated} No points` : undefined,
       pattern: isSpecial,
     };
   });
@@ -2731,7 +2731,7 @@ function SeriesContent({
   const partialText = withheld ? " Partial data — affected totals are withheld." : "";
   const chartSummary =
     reportKind === "developed"
-      ? `Developed from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}${metric === "points" && result.totalNotEstimated > 0 ? `, ${result.totalNotEstimated} not estimated` : ""}${result.totalNotEstimated > 0 && withheld ? "" : ""}.${partialText}`
+      ? `Developed from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}${metric === "points" && result.totalNotEstimated > 0 ? `, ${result.totalNotEstimated} no points` : ""}${result.totalNotEstimated > 0 && withheld ? "" : ""}.${partialText}`
       : `Velocity ${viewLabel} from ${formatRangeLabel(result.range)}, ${metricLabel}: ${totalText}, ${pluralize(result.buckets.length, "bucket")}${result.outsideDisclosure ? `. ${result.outsideDisclosure}` : ""}.${partialText}`;
 
   const ariaLabel = `${chartTitle} chart for ${formatRangeLabel(result.range)}`;
@@ -2740,7 +2740,7 @@ function SeriesContent({
     { key: "bucket", label: result.kind === "velocity-cycle" ? "Cycle" : "Period" },
     { key: "items", label: "Work items", numeric: true },
     { key: "value", label: metricLabel, numeric: true },
-    ...(metric === "points" ? [{ key: "notEstimated", label: "Not estimated", numeric: true }] : []),
+    ...(metric === "points" ? [{ key: "notEstimated", label: "No points", numeric: true }] : []),
   ];
 
   const rows = result.buckets.map((bucket) => ({
@@ -2761,7 +2761,7 @@ function SeriesContent({
       ),
       items: formatNumber(bucket.itemCount),
       value: valueText(bucket.value),
-      notEstimated: bucket.notEstimated > 0 ? `${formatNumber(bucket.notEstimated)} Not estimated` : "0",
+      notEstimated: bucket.notEstimated > 0 ? `${formatNumber(bucket.notEstimated)} No points` : "0",
     },
   }));
 
@@ -2773,7 +2773,7 @@ function SeriesContent({
       notEstimated: withheld
         ? "Withheld"
         : result.totalNotEstimated > 0
-          ? `${formatNumber(result.totalNotEstimated)} Not estimated`
+          ? `${formatNumber(result.totalNotEstimated)} No points`
           : "0",
     },
   };
@@ -2785,7 +2785,7 @@ function SeriesContent({
 
   const tableNoteParts: string[] = [];
   if (metric === "points" && result.totalNotEstimated > 0) {
-    tableNoteParts.push("Unestimated work items contribute 0 points and appear as Not estimated.");
+    tableNoteParts.push("Work items with no points contribute 0 points and appear as No points.");
   }
   if (result.omittedDisclosure) tableNoteParts.push(result.omittedDisclosure);
   if (result.outsideDisclosure) tableNoteParts.push(result.outsideDisclosure);
@@ -2797,7 +2797,7 @@ function SeriesContent({
         <StatCard label={metricLabel} value={totalText} />
         {metric === "points" ? (
           <StatCard
-            label="Not estimated"
+            label="No points"
             value={withheld ? "Withheld" : formatNumber(result.totalNotEstimated)}
             help="Contribute 0 points"
           />
