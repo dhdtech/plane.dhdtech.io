@@ -214,3 +214,7 @@ export function mostViewedProjectTarget(projectId: string): ProjectViewTarget {
 export function mostViewedProjectPath(projectId: string): string {
   return mostViewedProjectTarget(projectId).path;
 }
+
+export function projectEntryPath(projectId: string): string {
+  return readWorkItemsPath(projectId) ?? mostViewedProjectPath(projectId);
+}

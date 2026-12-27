@@ -15,7 +15,7 @@ import {
   legacyAuthPathFor,
   type PrettyKey,
 } from "./app/router";
-import { mostViewedProjectPath } from "./app/views";
+import { mostViewedProjectPath, projectEntryPath } from "./app/views";
 import { PlaneWorkspaceProvider, usePlane } from "./app/workspace";
 import { parseProjectRoute } from "./app/util";
 import { getIssueByKey } from "./api/data";
@@ -42,7 +42,7 @@ import { SpacePage } from "./pages/SpacePage";
 import { StickiesPage } from "./pages/StickiesPage";
 import { WorkItemsPage } from "./pages/WorkItemsPage";
 
-registerProjectEntryResolver((projectId) => mostViewedProjectPath(projectId));
+registerProjectEntryResolver((projectId) => projectEntryPath(projectId));
 
 class ErrorBoundary extends Component<{ children: ReactNode; resetKey: string }, { error: Error | null }> {
   state = { error: null as Error | null };

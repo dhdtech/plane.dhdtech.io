@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import { CommandPaletteScreen } from "@ds/command-palette-screen/CommandPaletteScreen";
 import { useApp } from "../app/context";
-import { REPORT_TITLES, parseReportScope } from "../app/reporting";
 import { parseProjectRoute, userInitials, userName } from "../app/util";
 import { usePlane } from "../app/workspace";
 import { Dropdown, LogoLockup } from "./ui";
@@ -39,38 +38,6 @@ interface NavItem {
   icon: ReactNode;
   count?: number;
   badge?: boolean;
-}
-
-const TITLES: Array<[string, string]> = [
-  ["/app/home", "Home"],
-  ["/app/inbox", "Inbox"],
-  ["/app/notifications", "Notifications"],
-  ["/app/projects", "Projects"],
-  ["/app/cycles", "Cycles"],
-  ["/app/modules", "Modules"],
-  ["/app/pages", "Pages"],
-  ["/app/stickies", "Stickies"],
-  ["/app/reports/developed", "Developed report"],
-  ["/app/reports/velocity", "Velocity report"],
-  ["/app/reports/distribution", "Distribution report"],
-  ["/app/reports", "Reports"],
-  ["/app/settings/workspace", "Workspace settings"],
-  ["/app/settings/project", "Project settings"],
-  ["/app/profile", "Profile"],
-  ["/app/billing", "Billing & plans"],
-  ["/admin", "Admin console"],
-  ["/spaces/", "Public space"],
-];
-
-export function routeTitle(path: string): string {
-  const route = parseProjectRoute(path);
-  if (route.isIssue) return route.issueKeyValue ?? "Work item";
-  if (route.isWorkItems) return "Work items";
-  const reportScope = parseReportScope(path);
-  if (reportScope.projectId) return `${REPORT_TITLES[reportScope.kind]} report`;
-  const hit = TITLES.find(([prefix]) => path.startsWith(prefix));
-  if (hit) return hit[1];
-  return "Plane";
 }
 
 function readTheme(): "light" | "dark" {
@@ -86,14 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [paletteQuery, setPaletteQuery] = useState("");
 
   const route = parseProjectRoute(path);
-  const reportScope = parseReportScope(path);
   const currentProject = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
-  const reportProject = reportScope.projectId ? (projects.find((p) => p.id === reportScope.projectId) ?? null) : null;
-  const topbarProject = reportScope.projectId
-    ? reportProject
-    : route.isWorkItems || route.isIssue
-      ? currentProject
-      : null;
   const workItemsHref = currentProject ? `/app/projects/${currentProject.id}/work-items` : "/app/projects";
   const projectReportsBase = currentProject ? `/app/projects/${currentProject.id}/reports` : null;
   const projectReportsHref = projectReportsBase ? `${projectReportsBase}/developed` : "/app/projects";
@@ -523,19 +483,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Menu size={16} aria-hidden="true" />
           </button>
-          <div className="topbar-context">
-            <span>{workspaceName}</span>
-            {topbarProject ? (
-              <>
-                <span aria-hidden="true">/</span>
-                <span>{topbarProject.name}</span>
-                <span aria-hidden="true">/</span>
-                {route.isIssue ? <span>Work items</span> : null}
-              </>
-            ) : null}
-            <span aria-hidden="true">/</span>
-            <strong>{routeTitle(path)}</strong>
-          </div>
           <button
             type="button"
             className="topbar-search"

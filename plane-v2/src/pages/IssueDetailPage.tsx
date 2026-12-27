@@ -119,19 +119,33 @@ export function IssueDetailPage({
   const workItemsFallback = project ? `/app/projects/${project.id}/work-items` : "/app/projects";
   const workItemsPath = project ? (readWorkItemsPath(project.id) ?? workItemsFallback) : "/app/projects";
   const backToWorkItems = () => {
-    const historyState = window.history.state as { planeReturnTo?: string } | null;
+    if (peek && onClose) {
+      onClose();
+      return;
+    }
+    const historyState = window.history.state as { planeReturnTo?: string; planeReturnDepth?: number } | null;
     if (historyState?.planeReturnTo && historyState.planeReturnTo.includes("/work-items")) {
-      window.history.back();
+      const depth =
+        typeof historyState.planeReturnDepth === "number" && historyState.planeReturnDepth > 0
+          ? historyState.planeReturnDepth
+          : 0;
+      if (depth > 0) window.history.go(-(depth + 1));
+      else window.history.back();
       return;
     }
     navigate(workItemsPath, { replace: true });
   };
   const openRelatedWorkItem = (target: string) => {
-    const historyState = window.history.state as { planeReturnTo?: string } | null;
-    navigate(
-      target,
-      historyState?.planeReturnTo ? { state: { planeReturnTo: historyState.planeReturnTo } } : undefined
-    );
+    const historyState = window.history.state as { planeReturnTo?: string; planeReturnDepth?: number } | null;
+    if (historyState?.planeReturnTo) {
+      const depth =
+        typeof historyState.planeReturnDepth === "number" && historyState.planeReturnDepth >= 0
+          ? historyState.planeReturnDepth + 1
+          : 1;
+      navigate(target, { state: { planeReturnTo: historyState.planeReturnTo, planeReturnDepth: depth } });
+      return;
+    }
+    navigate(target);
   };
 
   useEffect(() => {
@@ -535,23 +549,12 @@ export function IssueDetailPage({
 
   return (
     <div className="page issue-page">
-      <div className="breadcrumbs">
+      <div className="issue-nav">
         {!peek ? (
           <button type="button" className="link-btn" onClick={backToWorkItems}>
             <ArrowLeft size={13} aria-hidden="true" /> Back
           </button>
         ) : null}
-        <button type="button" className="link-btn" onClick={() => navigate("/app/projects")}>
-          {displayProject?.name ?? "Projects"}
-        </button>
-        <span aria-hidden="true">/</span>
-        <button type="button" className="link-btn" onClick={backToWorkItems}>
-          Work items
-        </button>
-        <span aria-hidden="true">/</span>
-        <span className="mono" style={{ fontSize: 12 }}>
-          {keyValue}
-        </span>
         {peek && onClose ? (
           <button
             type="button"

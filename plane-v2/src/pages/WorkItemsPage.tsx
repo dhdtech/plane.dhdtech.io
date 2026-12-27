@@ -184,11 +184,20 @@ export function WorkItemsPage() {
   );
   const [mobileLane, setMobileLane] = useState(0);
   const [expandedMobileParents, setExpandedMobileParents] = useState<Set<string>>(() => new Set());
-  const [peekKey, setPeekKey] = useState<string | null>(null);
+  const [peekKey, setPeekKey] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const state = window.history.state as { planePeekKey?: string } | null;
+    return typeof state?.planePeekKey === "string" ? state.planePeekKey : null;
+  });
   const settingsProjectRef = useRef<string | null>(null);
   const lastUsageKeyRef = useRef<string | null>(null);
+  const statePathRef = useRef(path);
+  const pathSyncProjectRef = useRef(projectId);
+
   useEffect(() => {
     if (!project) return;
+    // Wait for path-sync to rehydrate state when the URL changed externally (Back/Forward, project switch).
+    if (statePathRef.current !== path) return;
     const params = new URLSearchParams();
     if (view !== "board") params.set("view", view);
     if (query) params.set("q", query);
@@ -217,9 +226,53 @@ export function WorkItemsPage() {
       recordViewUsage(project.id, usageKey);
     }
     if (readPath() !== nextPath) {
+      statePathRef.current = nextPath;
       navigate(nextPath, { replace: true });
     }
-  }, [project, view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display, navigate]);
+  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display, navigate]);
+
+  useEffect(() => {
+    if (!parseProjectRoute(path).isWorkItems) return;
+    if (statePathRef.current === path) return;
+    const address = parseAddressState(path);
+    setView(address.view);
+    setQuery(address.query);
+    setPriorityFilter(address.priorityFilter);
+    setStatusFilter(address.statusFilter);
+    setAssigneeFilter(address.assigneeFilter);
+    setSortBy(address.sortBy);
+    setSortDir(address.sortDir);
+    setDisplay(address.display);
+    setSelection(new Set());
+    setSelectedRow(null);
+    setExpandedParents(new Set());
+    setExpandedMobileParents(new Set());
+    if (pathSyncProjectRef.current !== projectId) {
+      pathSyncProjectRef.current = projectId;
+      setMobileLane(0);
+      setViewsOpen(false);
+      setDisplayOpen(false);
+    }
+    const historyPeek = (window.history.state as { planePeekKey?: string } | null)?.planePeekKey;
+    setPeekKey(typeof historyPeek === "string" ? historyPeek : null);
+    statePathRef.current = path;
+  }, [path, projectId]);
+
+  useEffect(() => {
+    const syncPeekFromHistory = () => {
+      if (!parseProjectRoute(readPath()).isWorkItems) return;
+      const state = window.history.state as Record<string, unknown> | null;
+      const nextPeek = typeof state?.planePeekKey === "string" ? state.planePeekKey : null;
+      if (!nextPeek && state && ("planePeekKey" in state || "planeReturnTo" in state)) {
+        const { planePeekKey: _peek, planeReturnTo: _returnTo, ...rest } = state;
+        window.history.replaceState(Object.keys(rest).length ? rest : null, "");
+      }
+      setPeekKey(nextPeek);
+    };
+    syncPeekFromHistory();
+    window.addEventListener("popstate", syncPeekFromHistory);
+    return () => window.removeEventListener("popstate", syncPeekFromHistory);
+  }, []);
 
   const load = useCallback(async () => {
     if (!workspace || !project) {
@@ -396,17 +449,41 @@ export function WorkItemsPage() {
 
   const openIssue = (issue: PlaneIssue) => {
     if (!project) return;
+    const key = issueKey(project, issue);
     const currentPath = readPath() || `/app/projects/${project.id}/work-items`;
-    const issuePath = `/app/projects/${project.id}/issues/${issueKey(project, issue)}`;
+    const issuePath = `/app/projects/${project.id}/issues/${key}`;
     const canPeek =
       typeof window !== "undefined" && window.matchMedia("(pointer: fine) and (min-width: 768px)").matches && !isMobile;
     if (canPeek) {
-      window.history.replaceState({ ...window.history.state, planeReturnTo: currentPath }, "");
-      setPeekKey(issueKey(project, issue));
+      if (peekKey === key) return;
+      const nextState = {
+        ...(window.history.state ?? {}),
+        planePeekKey: key,
+        planeReturnTo: currentPath,
+      };
+      if (peekKey) {
+        window.history.replaceState(nextState, "");
+      } else {
+        window.history.pushState(nextState, "", window.location.href);
+      }
+      setPeekKey(key);
     } else {
-      navigate(issuePath, { state: { planeReturnTo: currentPath } });
+      navigate(issuePath, { state: { planeReturnTo: currentPath, planeReturnDepth: 0 } });
     }
   };
+
+  const closePeek = useCallback(() => {
+    const state = window.history.state as { planePeekKey?: string; planeReturnTo?: string } | null;
+    setPeekKey(null);
+    if (state?.planePeekKey && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    if (state && ("planePeekKey" in state || "planeReturnTo" in state)) {
+      const { planePeekKey: _peek, planeReturnTo: _returnTo, ...rest } = state;
+      window.history.replaceState(Object.keys(rest).length ? rest : null, "");
+    }
+  }, []);
 
   const toggleParent = (issueId: string) => {
     setExpandedParents((prev) => {
@@ -1823,12 +1900,12 @@ export function WorkItemsPage() {
 
       {peekKey ? (
         <>
-          <div className="detail-peek-backdrop" onClick={() => setPeekKey(null)} aria-hidden="true" />
+          <div className="detail-peek-backdrop" onClick={closePeek} aria-hidden="true" />
           <aside className="detail-peek" aria-label="Work item detail">
             <IssueDetailPage
               issueKeyOverride={peekKey}
               peek
-              onClose={() => setPeekKey(null)}
+              onClose={closePeek}
               onStateChanged={(issueId, stateId, group) =>
                 setIssues((prev) =>
                   prev.map((i) =>
