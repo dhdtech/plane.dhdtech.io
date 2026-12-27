@@ -1635,7 +1635,7 @@ export function WorkItemsPage() {
                             {ticketIcon(item.type_id, 14)}
                             {project.identifier}-{item.sequence_id}
                           </span>
-                          <span className="row-title" style={{ flex: 1, minWidth: 0 }}>
+                          <span className="row-title wi-row-title">
                             {item.name}
                           </span>
                           {display.showPriority ? <PriorityBadge priority={priorityLabel(item.priority)} /> : null}

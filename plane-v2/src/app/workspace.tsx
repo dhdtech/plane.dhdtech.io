@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiGet, signIn as apiSignIn, signOut as apiSignOut } from '../api/client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { apiGet, apiPatch, signIn as apiSignIn, signOut as apiSignOut } from '../api/client';
 import { getTicketTypes, getWorkspaceMembers } from '../api/data';
 import type { PlaneProject, PlaneTicketType, PlaneUser, PlaneWorkspace, PlaneWorkspaceMember } from '../api/types';
 
@@ -21,6 +21,7 @@ interface PlaneWorkspaceContextValue {
   refresh: () => Promise<void>;
   setProjects: (updater: PlaneProject[] | ((previous: PlaneProject[]) => PlaneProject[])) => void;
   switchWorkspace: (workspace: PlaneWorkspace) => Promise<void>;
+  recordLastProject: (projectId: string) => void;
 }
 
 const PlaneWorkspaceContext = createContext<PlaneWorkspaceContextValue>({
@@ -41,6 +42,7 @@ const PlaneWorkspaceContext = createContext<PlaneWorkspaceContextValue>({
   refresh: async () => undefined,
   setProjects: () => undefined,
   switchWorkspace: async () => undefined,
+  recordLastProject: () => undefined,
 });
 
 export function usePlane(): PlaneWorkspaceContextValue {
@@ -57,6 +59,17 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
   const [ticketTypes, setTicketTypes] = useState<PlaneTicketType[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const userRef = useRef<PlaneUser | null>(null);
+  const lastRequestedRef = useRef<string | null>(null);
+  const lastProjectTimerRef = useRef<number | null>(null);
+  userRef.current = user;
+
+  useEffect(
+    () => () => {
+      if (lastProjectTimerRef.current !== null) window.clearTimeout(lastProjectTimerRef.current);
+    },
+    [],
+  );
 
   const loadWorkspaceData = useCallback(async (target: PlaneWorkspace) => {
     const [projectList, memberList, ticketTypeList] = await Promise.all([
@@ -148,8 +161,26 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
     [loadWorkspaceData],
   );
 
+  const recordLastProject = useCallback((projectId: string) => {
+    if (!projectId) return;
+    const current = userRef.current;
+    if (current?.last_project_id === projectId || lastRequestedRef.current === projectId) return;
+    lastRequestedRef.current = projectId;
+    setUser((previous) => (previous ? { ...previous, last_project_id: projectId } : previous));
+    if (lastProjectTimerRef.current !== null) window.clearTimeout(lastProjectTimerRef.current);
+    lastProjectTimerRef.current = window.setTimeout(() => {
+      lastProjectTimerRef.current = null;
+      void apiPatch('/api/users/me/profile/', { last_project_id: projectId }).catch(() => undefined);
+    }, 300);
+  }, []);
+
   const signOut = useCallback(async () => {
     await apiSignOut();
+    if (lastProjectTimerRef.current !== null) {
+      window.clearTimeout(lastProjectTimerRef.current);
+      lastProjectTimerRef.current = null;
+    }
+    lastRequestedRef.current = null;
     setUser(null);
     setWorkspaces([]);
     setWorkspace(null);
@@ -209,8 +240,9 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
       refresh,
       setProjects,
       switchWorkspace,
+      recordLastProject,
     }),
-    [sessionLoading, user, workspaces, workspace, projects, members, membersById, ticketTypes, ticketTypesById, refreshing, error, signIn, signOut, refresh, setProjects, switchWorkspace],
+    [sessionLoading, user, workspaces, workspace, projects, members, membersById, ticketTypes, ticketTypesById, refreshing, error, signIn, signOut, refresh, setProjects, switchWorkspace, recordLastProject],
   );
 
   return <PlaneWorkspaceContext.Provider value={value}>{children}</PlaneWorkspaceContext.Provider>;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarRange, RefreshCw } from 'lucide-react';
 import { useApp } from '../app/context';
+import { useSelectedProjectId } from '../app/activeProject';
 import { usePlane } from '../app/workspace';
 import { getProjectBundle } from '../api/data';
 import type { PlaneCycle, PlaneIssue, PlaneState } from '../api/types';
@@ -10,16 +11,12 @@ import { formatDate } from '../app/util';
 export function CyclesPage() {
   const { previewState, navigate, setPreviewState } = useApp();
   const { workspace, projects } = usePlane();
-  const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
+  const [projectId] = useSelectedProjectId();
   const [cycles, setCycles] = useState<PlaneCycle[]>([]);
   const [issues, setIssues] = useState<PlaneIssue[]>([]);
   const [states, setStates] = useState<PlaneState[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!projectId && projects[0]) setProjectId(projects[0].id);
-  }, [projects, projectId]);
 
   const load = useCallback(async () => {
     if (!workspace || !projectId) {
@@ -72,16 +69,9 @@ export function CyclesPage() {
         title="Cycles"
         subtitle="Time-boxed sprints for the selected project, with live progress from work items."
         actions={
-          <>
-            {projects.length > 1 ? (
-              <select className="state-select" aria-label="Select project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            ) : null}
-            <button type="button" className="btn-secondary" onClick={() => { void load(); }}>
-              <RefreshCw size={14} aria-hidden="true" /> Refresh
-            </button>
-          </>
+          <button type="button" className="btn-secondary" onClick={() => { void load(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </button>
         }
       />
 

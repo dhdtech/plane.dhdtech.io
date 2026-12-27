@@ -234,6 +234,8 @@ class Profile(TimeAuditModel):
     is_onboarded = models.BooleanField(default=False)
     # Last visited workspace
     last_workspace_id = models.UUIDField(null=True)
+    # Last worked project
+    last_project_id = models.UUIDField(null=True, blank=True)
     # address data
     billing_address_country = models.CharField(max_length=255, default="INDIA")
     billing_address = models.JSONField(null=True)

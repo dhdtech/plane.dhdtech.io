@@ -10,6 +10,21 @@ from plane.db.models import ProjectMember, WorkspaceMember
 from plane.db.models.project import ROLE
 
 
+def user_has_project_access(user, project_id) -> bool:
+    if user is None or not user.is_authenticated:
+        return False
+    return ProjectMember.objects.filter(
+        project_id=project_id,
+        member=user,
+        is_active=True,
+        project__deleted_at__isnull=True,
+        workspace__deleted_at__isnull=True,
+        workspace__workspace_member__member=user,
+        workspace__workspace_member__is_active=True,
+        workspace__workspace_member__deleted_at__isnull=True,
+    ).exists()
+
+
 class ProjectBasePermission(BasePermission):
     def has_permission(self, request, view):
         if request.user.is_anonymous:

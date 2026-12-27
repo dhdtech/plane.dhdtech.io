@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
-import { AppContext, type PreviewState } from "./app/context";
+import { AppContext, useApp, type PreviewState } from "./app/context";
+import { getActiveProjectId } from "./app/activeProject";
 import {
   clearPendingShortPath,
   navigate,
@@ -100,6 +101,23 @@ function isPublicRoute(path: string): boolean {
   return path.startsWith("/spaces/");
 }
 
+function HomeEntryRedirect() {
+  const { navigate } = useApp();
+  const { projects, user } = usePlane();
+
+  useEffect(() => {
+    const targetProjectId = getActiveProjectId("/app/home", projects, user?.last_project_id);
+    if (targetProjectId) navigate(`/app/projects/${targetProjectId}/work-items`, { replace: true });
+    else navigate("/app/overview", { replace: true });
+  }, [navigate, projects, user?.last_project_id]);
+
+  return (
+    <div className="page" role="status">
+      <span className="muted">Opening your workspace…</span>
+    </div>
+  );
+}
+
 function pageFor(path: string) {
   if (isAuthRoute(path)) return <AuthPage />;
   if (path === "/admin" || path.startsWith("/admin/")) return <AdminPage />;
@@ -111,21 +129,22 @@ function pageFor(path: string) {
 
   if (parseReportScope(path).projectId !== null) return <ReportsPage />;
 
-  if (path === "/app/home" || path === "/app" || path === "/") return <HomePage />;
-  if (path === "/app/projects") return <ProjectsPage />;
-  if (path === "/app/cycles") return <CyclesPage />;
-  if (path === "/app/modules") return <ModulesPage />;
-  if (path === "/app/pages") return <PagesPage />;
-  if (path === "/app/stickies") return <StickiesPage />;
-  if (path.startsWith("/app/reports")) return <ReportsPage />;
-  if (path === "/app/analytics" || path.startsWith("/app/analytics/")) return <ReportsPage />;
-  if (path === "/app/inbox") return <InboxPage />;
-  if (path === "/app/notifications") return <NotificationsPage />;
   const pathname = path.split("?")[0];
+  if (pathname === "/app/overview") return <HomePage />;
+  if (pathname === "/app/home" || pathname === "/app" || pathname === "/") return <HomeEntryRedirect />;
+  if (pathname === "/app/projects") return <ProjectsPage />;
+  if (pathname === "/app/cycles") return <CyclesPage />;
+  if (pathname === "/app/modules") return <ModulesPage />;
+  if (pathname === "/app/pages") return <PagesPage />;
+  if (pathname === "/app/stickies") return <StickiesPage />;
+  if (pathname.startsWith("/app/reports")) return <ReportsPage />;
+  if (pathname === "/app/analytics" || pathname.startsWith("/app/analytics/")) return <ReportsPage />;
+  if (pathname === "/app/inbox") return <InboxPage />;
+  if (pathname === "/app/notifications") return <NotificationsPage />;
   if (pathname === "/app/settings/workspace") return <SettingsPage />;
   if (pathname === "/app/settings/project") return <SettingsPage />;
-  if (path === "/app/profile") return <ProfilePage />;
-  if (path === "/app/billing") return <BillingPage />;
+  if (pathname === "/app/profile") return <ProfilePage />;
+  if (pathname === "/app/billing") return <BillingPage />;
   return <HomePage />;
 }
 
@@ -206,7 +225,9 @@ function AuthenticatedApp() {
     const pretty = prettyKeyFromPathname(window.location.pathname, window.location.search);
     if (!pretty) {
       if (!hash && !legacyAuthPathFor(window.location.pathname)) {
-        navigate("/app/home", { replace: true });
+        const directPath = `${window.location.pathname}${window.location.search}`;
+        const target = window.location.pathname.startsWith("/app/") ? directPath : "/app/home";
+        navigate(target, { replace: true });
       }
       return;
     }

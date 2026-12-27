@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, StickyNote } from 'lucide-react';
 import { useApp } from '../app/context';
+import { useSelectedProjectId } from '../app/activeProject';
 import { usePlane } from '../app/workspace';
 import { getWorkspaceStickies } from '../api/data';
 import type { PlaneSticky } from '../api/types';
@@ -11,7 +12,8 @@ const COLORS = ['#fef3c7', '#dbeafe', '#dcfce7', '#fce7f3'];
 
 export function StickiesPage() {
   const { previewState, setPreviewState } = useApp();
-  const { workspace } = usePlane();
+  const { workspace, projects } = usePlane();
+  const [projectId] = useSelectedProjectId();
   const [stickies, setStickies] = useState<PlaneSticky[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
@@ -38,10 +40,13 @@ export function StickiesPage() {
     void load();
   }, [load]);
 
+  const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+  const eyebrow = project ? `${project.name} · ${project.identifier}` : (workspace?.name ?? 'Workspace');
+
   if (previewState === 'loading' || loading) {
     return (
       <div className="page">
-        <PageHeader eyebrow={workspace?.name ?? 'Workspace'} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
+        <PageHeader eyebrow={eyebrow} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
         <LoadingBlock label="Loading stickies…" rows={4} />
       </div>
     );
@@ -50,7 +55,7 @@ export function StickiesPage() {
   if (previewState === 'error' || failure) {
     return (
       <div className="page">
-        <PageHeader eyebrow={workspace?.name ?? 'Workspace'} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
+        <PageHeader eyebrow={eyebrow} title="Stickies" subtitle="Quick notes for the team — keep ideas and decisions visible." />
         <ErrorBlock message={failure ?? 'Could not load stickies.'} onRetry={() => { setPreviewState('ready'); void load(); }} />
       </div>
     );
@@ -59,7 +64,7 @@ export function StickiesPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow={workspace?.name ?? 'Workspace'}
+        eyebrow={eyebrow}
         title="Stickies"
         subtitle="Quick notes for the team — keep ideas and decisions visible."
         actions={

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProjectSettings } from '@ds/project-settings/ProjectSettings';
 import { WorkspaceSettings } from '@ds/workspace-settings/WorkspaceSettings';
 import { useApp } from '../app/context';
+import { getActiveProjectId, persistActiveProjectId } from '../app/activeProject';
 import type { NavigateOptions } from '../app/router';
 import { usePlane } from '../app/workspace';
 import {
@@ -116,7 +117,7 @@ function roleForWorkspace(role: number): string {
 
 export function SettingsPage() {
   const { path, previewState, setPreviewState, navigate } = useApp();
-  const { workspace, projects, members, refresh } = usePlane();
+  const { workspace, projects, members, refresh, user } = usePlane();
   const isProject = path.startsWith('/app/settings/project');
 
   if (!workspace) {
@@ -133,6 +134,7 @@ export function SettingsPage() {
       workspaceRole={workspace.role}
       path={path}
       projects={projects}
+      lastProjectId={user?.last_project_id ?? null}
       previewState={previewState}
       setPreviewState={setPreviewState}
       navigate={navigate}
@@ -254,6 +256,7 @@ function ProjectSettingsPage({
   workspaceRole,
   path,
   projects,
+  lastProjectId,
   previewState,
   setPreviewState,
   navigate,
@@ -262,14 +265,12 @@ function ProjectSettingsPage({
   workspaceRole: number;
   path: string;
   projects: PlaneProject[];
+  lastProjectId: string | null;
   previewState: string;
   setPreviewState: (state: 'ready') => void;
   navigate: (path: string, options?: NavigateOptions) => void;
 }) {
-  const [projectId, setProjectId] = useState(() => {
-    const requested = queryParam(path, 'project');
-    return requested && projects.some((entry) => entry.id === requested) ? requested : (projects[0]?.id ?? '');
-  });
+  const [projectId, setProjectId] = useState(() => getActiveProjectId(path, projects, lastProjectId) ?? '');
   const [category, setCategory] = useState(() => {
     const requested = queryParam(path, 'category');
     return requested && PROJECT_CATEGORY_IDS.has(requested) ? requested : 'general';
@@ -352,6 +353,7 @@ function ProjectSettingsPage({
   }
 
   const updateSettingsPath = (nextProjectId: string, nextCategory: string) => {
+    persistActiveProjectId(nextProjectId);
     const params = new URLSearchParams();
     params.set('project', nextProjectId);
     params.set('category', nextCategory);
@@ -410,18 +412,7 @@ function ProjectSettingsPage({
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div className="row">
           <span className="muted">Project</span>
-          <select
-            className="state-select"
-            aria-label="Select project"
-            value={projectId}
-            onChange={(e) => {
-              const next = e.target.value;
-              setProjectId(next);
-              updateSettingsPath(next, category);
-            }}
-          >
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <strong>{project.name}</strong>
         </div>
         <button type="button" className="link-btn" onClick={() => navigate(`/app/projects/${project.id}/work-items`)}>
           Open work items

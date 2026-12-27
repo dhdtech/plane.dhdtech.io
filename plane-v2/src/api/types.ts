@@ -9,6 +9,7 @@ export interface PlaneUser {
   date_joined: string;
   user_timezone?: string;
   is_email_verified?: boolean;
+  last_project_id?: string | null;
 }
 
 export interface PlaneWorkspace {

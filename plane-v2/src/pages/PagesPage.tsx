@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, FileText, RefreshCw } from 'lucide-react';
 import { useApp } from '../app/context';
+import { useSelectedProjectId } from '../app/activeProject';
 import { usePlane } from '../app/workspace';
 import { getProjectBundle } from '../api/data';
 import type { PlanePage } from '../api/types';
@@ -10,15 +11,11 @@ import { formatRelative, stripScripts } from '../app/util';
 export function PagesPage() {
   const { previewState, navigate, setPreviewState } = useApp();
   const { workspace, projects } = usePlane();
-  const [projectId, setProjectId] = useState<string>(projects[0]?.id ?? '');
+  const [projectId] = useSelectedProjectId();
   const [pages, setPages] = useState<PlanePage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!projectId && projects[0]) setProjectId(projects[0].id);
-  }, [projects, projectId]);
 
   const load = useCallback(async () => {
     if (!workspace || !projectId) {
@@ -71,16 +68,9 @@ export function PagesPage() {
         title="Pages"
         subtitle="Release notes, specs and decisions, kept next to the work they describe."
         actions={
-          <>
-            {projects.length > 1 ? (
-              <select className="state-select" aria-label="Select project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            ) : null}
-            <button type="button" className="btn-secondary" onClick={() => { void load(); }}>
-              <RefreshCw size={14} aria-hidden="true" /> Refresh
-            </button>
-          </>
+          <button type="button" className="btn-secondary" onClick={() => { void load(); }}>
+            <RefreshCw size={14} aria-hidden="true" /> Refresh
+          </button>
         }
       />
 

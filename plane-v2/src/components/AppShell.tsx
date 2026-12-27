@@ -1,21 +1,30 @@
-import { useEffect, useState, type ReactNode } from "react";
 import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
+import {
+  ArrowLeft,
   BarChart3,
   Bell,
   Boxes,
   Building2,
-  ChevronDown,
+  Check,
+  ChevronRight,
   Command,
   CreditCard,
   FileText,
   FolderKanban,
+  Globe,
   Home,
   Inbox,
-  LayoutGrid,
   ListTodo,
-  Menu,
+  LogOut,
   Moon,
-  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -27,53 +36,523 @@ import {
   X,
 } from "lucide-react";
 import { CommandPaletteScreen } from "@ds/command-palette-screen/CommandPaletteScreen";
+import {
+  getActiveProjectId,
+  persistActiveProjectId,
+  projectAccent,
+  projectInitials,
+} from "../app/activeProject";
 import { useApp } from "../app/context";
 import { parseProjectRoute, userInitials, userName } from "../app/util";
 import { usePlane } from "../app/workspace";
-import { Dropdown, LogoLockup } from "./ui";
+import type { PlaneProject, PlaneUser, PlaneWorkspace } from "../api/types";
 
-interface NavItem {
-  href: string;
-  label: string;
-  icon: ReactNode;
-  count?: number;
-  badge?: boolean;
+interface PopoverAnchor {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 function readTheme(): "light" | "dark" {
   return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
+function isProjectScopedPath(path: string): boolean {
+  const pathname = path.split("?")[0];
+  if (parseProjectRoute(path).projectId) return true;
+  return (
+    pathname === "/app/cycles" ||
+    pathname === "/app/modules" ||
+    pathname === "/app/pages" ||
+    pathname === "/app/stickies" ||
+    pathname === "/app/settings/project"
+  );
+}
+
+function workspacePageTitle(path: string): string {
+  const pathname = path.split("?")[0];
+  if (pathname === "/app" || pathname === "/app/home" || pathname === "/app/overview" || pathname === "/") {
+    return "Overview";
+  }
+  if (pathname === "/app/projects") return "Projects";
+  if (pathname === "/app/inbox") return "Inbox";
+  if (pathname === "/app/notifications") return "Notifications";
+  if (pathname === "/app/settings/workspace") return "Workspace settings";
+  if (pathname === "/app/profile") return "Profile";
+  if (pathname === "/app/billing") return "Billing & plans";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return "Admin console";
+  if (pathname.startsWith("/app/analytics")) return "Analytics";
+  if (pathname.startsWith("/app/reports")) {
+    const kind = pathname.split("/")[3];
+    return kind ? `${kind[0].toUpperCase()}${kind.slice(1)}` : "Reports";
+  }
+  return "Workspace";
+}
+
+function ProjectAvatar({ project }: { project: Pick<PlaneProject, "id" | "identifier" | "name"> }) {
+  return (
+    <span
+      className="project-avatar"
+      style={{ "--project-color": projectAccent(project) } as CSSProperties}
+      aria-hidden="true"
+    >
+      {projectInitials(project)}
+    </span>
+  );
+}
+
+function PopoverLayer({
+  label,
+  anchor,
+  align = "left",
+  width = 320,
+  onClose,
+  children,
+}: {
+  label: string;
+  anchor: PopoverAnchor;
+  align?: "left" | "right";
+  width?: number;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const margin = 8;
+  const viewportWidth = typeof window === "undefined" ? 1280 : window.innerWidth;
+  const viewportHeight = typeof window === "undefined" ? 800 : window.innerHeight;
+  let left = align === "right" ? anchor.right - width : anchor.left;
+  left = Math.min(Math.max(margin, left), Math.max(margin, viewportWidth - width - margin));
+  const spaceBelow = viewportHeight - anchor.bottom - margin;
+  const openAbove = spaceBelow < 300 && anchor.top > spaceBelow;
+  const style = {
+    "--pop-x": `${left}px`,
+    "--pop-y": openAbove ? "auto" : `${anchor.bottom + 8}px`,
+    "--pop-bottom": openAbove ? `${viewportHeight - anchor.top + 8}px` : "auto",
+    "--pop-w": `${width}px`,
+  } as CSSProperties;
+
+  return (
+    <>
+      <div className="app-popover-scrim" onClick={onClose} aria-hidden="true" />
+      <div className="app-popover" role="dialog" aria-modal="true" aria-label={label} style={style}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+function AccountMenu({
+  user,
+  theme,
+  anchor,
+  onClose,
+  onProfile,
+  onToggleTheme,
+  onSignOut,
+}: {
+  user: PlaneUser | null;
+  theme: "light" | "dark";
+  anchor: PopoverAnchor;
+  onClose: () => void;
+  onProfile: () => void;
+  onToggleTheme: () => void;
+  onSignOut: () => void;
+}) {
+  return (
+    <PopoverLayer label="Account menu" anchor={anchor} align="right" width={268} onClose={onClose}>
+      <div className="app-sheet-head">
+        <h2>Account</h2>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close account menu">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="account-head">
+        <span className="account-avatar" aria-hidden="true">
+          {userInitials(user)}
+        </span>
+        <span className="account-copy">
+          <strong>{userName(user)}</strong>
+          <span>{user?.email ?? ""}</span>
+        </span>
+      </div>
+      <button
+        type="button"
+        className="popover-row"
+        onClick={() => {
+          onClose();
+          onProfile();
+        }}
+      >
+        <User size={14} aria-hidden="true" />
+        <span>Profile</span>
+      </button>
+      <button type="button" className="popover-row" onClick={onToggleTheme}>
+        {theme === "dark" ? <Sun size={14} aria-hidden="true" /> : <Moon size={14} aria-hidden="true" />}
+        <span>Switch to {theme === "dark" ? "light" : "dark"} theme</span>
+      </button>
+      <div className="popover-sep" />
+      <button
+        type="button"
+        className="popover-row danger"
+        onClick={() => {
+          onClose();
+          onSignOut();
+        }}
+      >
+        <LogOut size={14} aria-hidden="true" />
+        <span>Sign out</span>
+      </button>
+    </PopoverLayer>
+  );
+}
+
+interface LauncherItem {
+  id: string;
+  label: string;
+  description: string;
+  icon: ReactNode;
+  active?: boolean;
+  run: () => void;
+}
+
+interface LauncherGroup {
+  label: string;
+  items: LauncherItem[];
+}
+
+function WorkspaceLauncher({
+  path,
+  workspace,
+  workspaces,
+  onClose,
+  onNavigate,
+  onSwitchWorkspace,
+}: {
+  path: string;
+  workspace: PlaneWorkspace | null;
+  workspaces: PlaneWorkspace[];
+  onClose: () => void;
+  onNavigate: (href: string) => void;
+  onSwitchWorkspace: (workspace: PlaneWorkspace) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
+  const pathname = path.split("?")[0];
+  const analyticsActive = pathname.startsWith("/app/reports") || pathname.startsWith("/app/analytics");
+
+  const groups: LauncherGroup[] = [
+    {
+      label: "Workspace",
+      items: [
+        {
+          id: "overview",
+          label: "Overview",
+          description: "Recent projects and activity",
+          icon: <Home size={16} aria-hidden="true" />,
+          active: pathname === "/app/overview",
+          run: () => onNavigate("/app/overview"),
+        },
+        {
+          id: "projects",
+          label: "Projects",
+          description: "All projects in the workspace",
+          icon: <FolderKanban size={16} aria-hidden="true" />,
+          active: pathname === "/app/projects",
+          run: () => onNavigate("/app/projects"),
+        },
+        {
+          id: "inbox",
+          label: "Inbox",
+          description: "Intake requests waiting",
+          icon: <Inbox size={16} aria-hidden="true" />,
+          active: pathname === "/app/inbox",
+          run: () => onNavigate("/app/inbox"),
+        },
+        {
+          id: "notifications",
+          label: "Notifications",
+          description: "Mentions and assignments",
+          icon: <Bell size={16} aria-hidden="true" />,
+          active: pathname === "/app/notifications",
+          run: () => onNavigate("/app/notifications"),
+        },
+        {
+          id: "analytics",
+          label: "Workspace analytics",
+          description: "Delivery health across projects",
+          icon: <BarChart3 size={16} aria-hidden="true" />,
+          active: analyticsActive,
+          run: () => onNavigate("/app/reports/developed"),
+        },
+      ],
+    },
+    {
+      label: "Manage workspace",
+      items: [
+        {
+          id: "workspace-settings",
+          label: "Workspace settings",
+          description: workspace?.name ?? "Workspace",
+          icon: <Settings size={16} aria-hidden="true" />,
+          active: pathname === "/app/settings/workspace",
+          run: () => onNavigate("/app/settings/workspace"),
+        },
+        {
+          id: "billing",
+          label: "Billing & plans",
+          description: "Plan, billing and invoices",
+          icon: <CreditCard size={16} aria-hidden="true" />,
+          active: pathname === "/app/billing",
+          run: () => onNavigate("/app/billing"),
+        },
+        {
+          id: "admin",
+          label: "Admin console",
+          description: "Instance administration",
+          icon: <Shield size={16} aria-hidden="true" />,
+          active: pathname === "/admin" || pathname.startsWith("/admin/"),
+          run: () => onNavigate("/admin"),
+        },
+        {
+          id: "public",
+          label: "Public space",
+          description: "Share a public view",
+          icon: <Globe size={16} aria-hidden="true" />,
+          active: pathname.startsWith("/spaces/"),
+          run: () => onNavigate("/spaces/website-redesign"),
+        },
+      ],
+    },
+    {
+      label: "Switch workspace",
+      items: workspaces.map((entry) => ({
+        id: `workspace-${entry.id}`,
+        label: entry.name,
+        description: `${entry.total_members} member${entry.total_members === 1 ? "" : "s"}`,
+        icon: <Building2 size={16} aria-hidden="true" />,
+        active: entry.slug === workspace?.slug,
+        run: () => onSwitchWorkspace(entry),
+      })),
+    },
+  ];
+
+  const needle = query.trim().toLowerCase();
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: needle
+        ? group.items.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(needle))
+        : group.items,
+    }))
+    .filter((group) => group.items.length > 0);
+  const flatItems = visibleGroups.flatMap((group) => group.items);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    restoreRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inputRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      restoreRef.current?.focus?.();
+    };
+  }, [onClose]);
+
+  const onInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (flatItems.length) setActiveIndex((index) => (index + 1) % flatItems.length);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (flatItems.length) setActiveIndex((index) => (index - 1 + flatItems.length) % flatItems.length);
+      return;
+    }
+    if (event.key === "Enter") {
+      const item = flatItems[activeIndex] ?? flatItems[0];
+      if (item) {
+        event.preventDefault();
+        item.run();
+      }
+    }
+  };
+
+  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab") return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    const focusable = Array.from(
+      panel.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((element) => element.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  return (
+    <div
+      className="app-launcher-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        className="app-launcher-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace launcher"
+        onKeyDown={onPanelKeyDown}
+      >
+        <div className="app-launcher-search">
+          <Search size={17} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            autoFocus
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={onInputKeyDown}
+            placeholder="Jump to workspace…"
+            aria-label="Search workspace destinations"
+            aria-controls="workspace-launcher-list"
+          />
+          <kbd>Esc</kbd>
+          <button type="button" className="app-launcher-close" onClick={onClose} aria-label="Close workspace launcher">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="app-launcher-scroll" id="workspace-launcher-list" role="listbox" aria-label="Workspace destinations">
+          {visibleGroups.map((group) => (
+            <div key={group.label} className="app-launcher-group">
+              <div className="app-launcher-label">{group.label}</div>
+              {group.items.map((item) => {
+                const index = flatItems.indexOf(item);
+                const selected = index === activeIndex;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className="app-launcher-item"
+                    data-active={selected ? "true" : undefined}
+                    data-current={item.active ? "true" : undefined}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => item.run()}
+                  >
+                    {item.icon}
+                    <span className="li-copy">
+                      <strong>{item.label}</strong>
+                      <span>{item.description}</span>
+                    </span>
+                    {item.active ? <Check size={14} aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {flatItems.length === 0 ? (
+            <p className="app-launcher-empty">No destinations match “{query.trim()}”.</p>
+          ) : null}
+        </div>
+        <div className="app-launcher-foot">
+          <span>Workspace lives in this launcher</span>
+          <span>⌘⇧W to open · Esc to close</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { path, navigate, requestCreate, paletteOpen, setPaletteOpen } = useApp();
-  const { workspace, workspaces, projects, user, signOut, switchWorkspace } = usePlane();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const { workspace, workspaces, projects, user, signOut, switchWorkspace, recordLastProject } = usePlane();
+  const [popoverAnchor, setPopoverAnchor] = useState<PopoverAnchor | null>(null);
+  const [launcherOpen, setLauncherOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(readTheme);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const recordedProjectRef = useRef<string | null>(null);
 
+  const pathname = path.split("?")[0];
   const route = parseProjectRoute(path);
-  const currentProject = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
-  const workItemsHref = currentProject ? `/app/projects/${currentProject.id}/work-items` : "/app/projects";
-  const projectReportsBase = currentProject ? `/app/projects/${currentProject.id}/reports` : null;
-  const projectReportsHref = projectReportsBase ? `${projectReportsBase}/developed` : "/app/projects";
+  const projectShell = isProjectScopedPath(path);
+  const activeProjectId = getActiveProjectId(path, projects, user?.last_project_id);
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? projects[0] ?? null;
+  const workItemsHref = activeProject ? `/app/projects/${activeProject.id}/work-items` : "/app/projects";
   const workspaceName = workspace?.name ?? "Workspace";
 
   useEffect(() => {
-    setSidebarOpen(false);
-    setMoreOpen(false);
+    setPopoverAnchor(null);
+    setLauncherOpen(false);
   }, [path]);
 
   useEffect(() => {
+    if (activeProjectId) persistActiveProjectId(activeProjectId);
+  }, [activeProjectId]);
+
+  useEffect(() => {
+    if (!projectShell || !activeProjectId) return;
+    if (recordedProjectRef.current === activeProjectId) return;
+    recordedProjectRef.current = activeProjectId;
+    recordLastProject(activeProjectId);
+  }, [projectShell, activeProjectId, recordLastProject]);
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      const modifier = event.metaKey || event.ctrlKey;
+      if (!modifier) return;
+      if (!event.shiftKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setPaletteOpen(!paletteOpen);
+        return;
+      }
+      if (event.shiftKey && event.key.toLowerCase() === "w") {
+        event.preventDefault();
+        setPopoverAnchor(null);
+        setLauncherOpen((open) => !open);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [paletteOpen, setPaletteOpen]);
+
+  const closePopover = useCallback(() => setPopoverAnchor(null), []);
+  const closeLauncher = useCallback(() => setLauncherOpen(false), []);
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -86,64 +565,88 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   };
 
-  const go = (href: string) => {
-    setSidebarOpen(false);
-    navigate(href);
+  const openPopover = (element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    setPopoverAnchor({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
   };
 
-  const active = (href: string) => {
-    if (href === workItemsHref && workItemsHref !== "/app/projects") {
-      return route.isWorkItems || route.isIssue || path === "/app/work-items";
-    }
-    if (href === projectReportsHref && projectReportsBase) return path.startsWith(projectReportsBase);
-    if (href === "/app/projects") return path === "/app/projects";
-    if (href === "/app/settings/project") return path.startsWith("/app/settings/project");
-    if (href === "/app/settings/workspace") return path.startsWith("/app/settings/workspace");
-    return path === href;
+  const openLauncher = () => {
+    setPopoverAnchor(null);
+    setLauncherOpen(true);
   };
 
-  const primaryNav: NavItem[] = [
-    { href: "/app/home", label: "Home", icon: <Home size={16} aria-hidden="true" /> },
-    { href: "/app/inbox", label: "Inbox", icon: <Inbox size={16} aria-hidden="true" /> },
-    { href: "/app/notifications", label: "Notifications", icon: <Bell size={16} aria-hidden="true" /> },
-    { href: "/app/projects", label: "Projects", icon: <FolderKanban size={16} aria-hidden="true" /> },
-    { href: workItemsHref, label: "Work items", icon: <ListTodo size={16} aria-hidden="true" /> },
-    { href: "/app/cycles", label: "Cycles", icon: <RefreshCw size={16} aria-hidden="true" /> },
-    { href: "/app/modules", label: "Modules", icon: <Boxes size={16} aria-hidden="true" /> },
-    { href: "/app/pages", label: "Pages", icon: <FileText size={16} aria-hidden="true" /> },
-    { href: "/app/stickies", label: "Stickies", icon: <StickyNote size={16} aria-hidden="true" /> },
-  ];
+  const handleSignOut = async () => {
+    setPopoverAnchor(null);
+    await signOut();
+    navigate("/sign-in");
+  };
 
-  const reportsNav: NavItem[] = [
-    { href: "/app/reports/developed", label: "Developed", icon: <BarChart3 size={16} aria-hidden="true" /> },
-    { href: "/app/reports/velocity", label: "Velocity", icon: <RefreshCw size={16} aria-hidden="true" /> },
-    { href: "/app/reports/distribution", label: "Distribution", icon: <LayoutGrid size={16} aria-hidden="true" /> },
-  ];
+  const launcherNavigate = useCallback(
+    (href: string) => {
+      setLauncherOpen(false);
+      navigate(href);
+    },
+    [navigate],
+  );
 
-  const manageNav: NavItem[] = [
-    { href: "/app/settings/workspace", label: "Workspace settings", icon: <Settings size={16} aria-hidden="true" /> },
-    { href: "/app/profile", label: "Profile", icon: <User size={16} aria-hidden="true" /> },
-    { href: "/app/billing", label: "Billing & plans", icon: <CreditCard size={16} aria-hidden="true" /> },
-    { href: "/admin", label: "Admin console", icon: <Shield size={16} aria-hidden="true" /> },
-    { href: "/spaces/website-redesign", label: "Public space", icon: <LayoutGrid size={16} aria-hidden="true" /> },
-  ];
+  const launcherSwitchWorkspace = useCallback(
+    async (target: PlaneWorkspace) => {
+      setLauncherOpen(false);
+      await switchWorkspace(target);
+      navigate("/app/home");
+    },
+    [navigate, switchWorkspace],
+  );
 
-  const navList = (items: NavItem[]) =>
-    items.map((item) => (
-      <button
-        key={item.label}
-        type="button"
-        className="nav-item"
-        data-active={active(item.href) ? "true" : undefined}
-        aria-current={active(item.href) ? "page" : undefined}
-        onClick={() => go(item.href)}
-      >
-        {item.icon}
-        <span>{item.label}</span>
-        {item.count ? <span className="nav-count">{item.count}</span> : null}
-        {item.badge ? <span className="nav-badge" aria-label="Unread" /> : null}
-      </button>
-    ));
+  const railItems = activeProject
+    ? [
+        {
+          id: "work-items",
+          label: "Work items",
+          icon: <ListTodo size={18} aria-hidden="true" />,
+          href: `/app/projects/${activeProject.id}/work-items`,
+          active: route.isWorkItems || route.isIssue || pathname === "/app/work-items",
+        },
+        {
+          id: "cycles",
+          label: "Cycles",
+          icon: <RefreshCw size={18} aria-hidden="true" />,
+          href: `/app/cycles?project=${activeProject.id}`,
+          active: pathname === "/app/cycles",
+        },
+        {
+          id: "modules",
+          label: "Modules",
+          icon: <Boxes size={18} aria-hidden="true" />,
+          href: `/app/modules?project=${activeProject.id}`,
+          active: pathname === "/app/modules",
+        },
+        {
+          id: "pages",
+          label: "Pages",
+          icon: <FileText size={18} aria-hidden="true" />,
+          href: `/app/pages?project=${activeProject.id}`,
+          active: pathname === "/app/pages",
+        },
+        {
+          id: "stickies",
+          label: "Stickies",
+          icon: <StickyNote size={18} aria-hidden="true" />,
+          href: `/app/stickies?project=${activeProject.id}`,
+          active: pathname === "/app/stickies",
+        },
+        {
+          id: "reports",
+          label: "Reports",
+          icon: <BarChart3 size={18} aria-hidden="true" />,
+          href: `/app/projects/${activeProject.id}/reports/developed`,
+          active: /^\/app\/projects\/[^/]+\/reports(?:\/|$)/.test(pathname),
+        },
+      ]
+    : [];
+
+  const settingsHref = activeProject ? `/app/settings/project?project=${activeProject.id}` : "/app/settings/project";
+  const settingsActive = pathname === "/app/settings/project";
 
   const paletteCommands = [
     {
@@ -154,22 +657,47 @@ export function AppShell({ children }: { children: ReactNode }) {
       keywords: ["issue", "task", "create"],
       description: "Create a work item in the current project",
     },
-    { id: "/app/home", label: "Go to Home", group: "Navigate", shortcut: "G H", keywords: ["dashboard"] },
+    {
+      id: "/app/overview",
+      label: "Go to Overview",
+      group: "Navigate",
+      shortcut: "G H",
+      keywords: ["dashboard", "home", "control room"],
+    },
     { id: "/app/inbox", label: "Go to Inbox", group: "Navigate", shortcut: "G I", keywords: ["requests"] },
     { id: "/app/notifications", label: "Go to Notifications", group: "Navigate", keywords: ["alerts"] },
     { id: "/app/projects", label: "Go to Projects", group: "Navigate", keywords: ["portfolio"] },
     { id: workItemsHref, label: "Go to Work items", group: "Navigate", keywords: ["issues", "board"] },
-    ...projects.map((p) => ({
-      id: `/app/projects/${p.id}/work-items`,
-      label: `Project: ${p.name}`,
+    ...projects.map((project) => ({
+      id: `/app/projects/${project.id}/work-items`,
+      label: `Project: ${project.name}`,
       group: "Projects",
-      keywords: [p.identifier.toLowerCase(), p.name.toLowerCase()],
-      description: p.identifier,
+      keywords: [project.identifier.toLowerCase(), project.name.toLowerCase()],
+      description: project.identifier,
     })),
-    { id: "/app/cycles", label: "Go to Cycles", group: "Navigate", keywords: ["sprints"] },
-    { id: "/app/modules", label: "Go to Modules", group: "Navigate" },
-    { id: "/app/pages", label: "Go to Pages", group: "Navigate", keywords: ["docs", "wiki"] },
-    { id: "/app/stickies", label: "Go to Stickies", group: "Navigate", keywords: ["notes"] },
+    {
+      id: activeProject ? `/app/cycles?project=${activeProject.id}` : "/app/cycles",
+      label: "Go to Cycles",
+      group: "Navigate",
+      keywords: ["sprints"],
+    },
+    {
+      id: activeProject ? `/app/modules?project=${activeProject.id}` : "/app/modules",
+      label: "Go to Modules",
+      group: "Navigate",
+    },
+    {
+      id: activeProject ? `/app/pages?project=${activeProject.id}` : "/app/pages",
+      label: "Go to Pages",
+      group: "Navigate",
+      keywords: ["docs", "wiki"],
+    },
+    {
+      id: activeProject ? `/app/stickies?project=${activeProject.id}` : "/app/stickies",
+      label: "Go to Stickies",
+      group: "Navigate",
+      keywords: ["notes"],
+    },
     {
       id: "/app/reports/developed",
       label: "Go to Developed report",
@@ -188,19 +716,19 @@ export function AppShell({ children }: { children: ReactNode }) {
       group: "Reports",
       keywords: ["reports", "distribution"],
     },
-    ...(currentProject
+    ...(activeProject
       ? [
           {
-            id: `/app/projects/${currentProject.id}/reports/developed`,
-            label: `Project reports: ${currentProject.name}`,
+            id: `/app/projects/${activeProject.id}/reports/developed`,
+            label: `Project reports: ${activeProject.name}`,
             group: "Reports",
             keywords: [
               "reports",
               "analytics",
-              currentProject.identifier.toLowerCase(),
-              currentProject.name.toLowerCase(),
+              activeProject.identifier.toLowerCase(),
+              activeProject.name.toLowerCase(),
             ],
-            description: currentProject.identifier,
+            description: activeProject.identifier,
           },
         ]
       : []),
@@ -210,7 +738,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       group: "Workspace",
       keywords: ["members", "webhooks"],
     },
-    { id: "/app/settings/project", label: "Open project settings", group: "Workspace", keywords: ["labels", "states"] },
+    {
+      id: settingsHref,
+      label: "Open project settings",
+      group: "Workspace",
+      keywords: ["labels", "states"],
+    },
     { id: "/app/profile", label: "Open profile", group: "Account" },
     { id: "/app/billing", label: "Open billing & plans", group: "Account" },
     { id: "/admin", label: "Open admin console", group: "Workspace" },
@@ -242,27 +775,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   const paletteResults = paletteQuery.trim()
     ? [
         ...projects
-          .filter((p) => `${p.name} ${p.identifier}`.toLowerCase().includes(paletteQuery.trim().toLowerCase()))
+          .filter((project) =>
+            `${project.name} ${project.identifier}`.toLowerCase().includes(paletteQuery.trim().toLowerCase()),
+          )
           .slice(0, 6)
-          .map((p) => ({
-            id: `/app/projects/${p.id}/work-items`,
-            title: p.name,
-            subtitle: `${p.identifier} · Project`,
+          .map((project) => ({
+            id: `/app/projects/${project.id}/work-items`,
+            title: project.name,
+            subtitle: `${project.identifier} · Project`,
           })),
-        ...(currentProject
+        ...(activeProject
           ? [
               {
-                id: `/app/projects/${currentProject.id}/work-items`,
-                title: `${currentProject.name} work items`,
+                id: `/app/projects/${activeProject.id}/work-items`,
+                title: `${activeProject.name} work items`,
                 subtitle: "Open board",
               },
             ]
           : []),
-        ...(currentProject
+        ...(activeProject
           ? [
               {
-                id: `/app/projects/${currentProject.id}/reports/developed`,
-                title: `${currentProject.name} reports`,
+                id: `/app/projects/${activeProject.id}/reports/developed`,
+                title: `${activeProject.name} reports`,
                 subtitle: "Developed, Velocity, Distribution",
               },
             ]
@@ -271,355 +806,195 @@ export function AppShell({ children }: { children: ReactNode }) {
     : [];
 
   return (
-    <div className="app-frame" data-sidebar-open={sidebarOpen ? "true" : undefined}>
-      <div className="sidebar-scrim" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
-      <aside className="app-sidebar" aria-label="Primary navigation">
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <LogoLockup href="#/app/home" />
+    <div className="app-frame" data-shell={projectShell ? "project" : "workspace"}>
+      {projectShell ? (
+        <aside className="app-rail" aria-label="Project navigation">
+          <nav className="app-rail-nav" aria-label="Project pages">
+            {railItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="app-rail-btn"
+                data-active={item.active ? "true" : undefined}
+                aria-current={item.active ? "page" : undefined}
+                aria-label={item.label}
+                title={item.label}
+                onClick={() => navigate(item.href)}
+              >
+                {item.icon}
+              </button>
+            ))}
+          </nav>
+          <div className="app-rail-spacer" />
           <button
             type="button"
-            className="icon-btn mobile-only"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close navigation"
+            className="app-rail-btn"
+            data-active={settingsActive ? "true" : undefined}
+            aria-current={settingsActive ? "page" : undefined}
+            aria-label="Project settings"
+            title="Project settings"
+            onClick={() => navigate(settingsHref)}
           >
-            <X size={16} aria-hidden="true" />
+            <Settings size={18} aria-hidden="true" />
           </button>
-        </div>
-
-        <Dropdown
-          width={236}
-          trigger={() => (
-            <button type="button" className="ws-switch" aria-label="Switch workspace">
-              <span className="ws-avatar" aria-hidden="true">
-                {userInitials({ display_name: workspaceName })}
-              </span>
-              <span className="ws-meta">
-                <strong>{workspaceName}</strong>
-                <span>
-                  {workspace
-                    ? `${workspace.total_members} member${workspace.total_members === 1 ? "" : "s"}`
-                    : "Workspace"}
-                </span>
-              </span>
-              <ChevronDown
-                size={14}
-                aria-hidden="true"
-                style={{ marginLeft: "auto", color: "var(--color-text-muted)" }}
-              />
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              {workspaces.map((w) => (
-                <button
-                  key={w.id}
-                  type="button"
-                  onClick={async () => {
-                    close();
-                    if (w.slug !== workspace?.slug) {
-                      await switchWorkspace(w);
-                      navigate("/app/home");
-                    }
-                  }}
-                >
-                  <span className="ws-avatar" style={{ width: 22, height: 22, fontSize: 10 }} aria-hidden="true">
-                    {userInitials({ display_name: w.name })}
-                  </span>
-                  {w.name}{" "}
-                  {w.slug === workspace?.slug ? (
-                    <span className="muted" style={{ marginLeft: "auto" }}>
-                      current
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-              <div className="sep" />
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  go("/app/settings/workspace");
-                }}
-              >
-                <Settings size={14} aria-hidden="true" /> Workspace settings
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  go("/app/billing");
-                }}
-              >
-                <CreditCard size={14} aria-hidden="true" /> Billing &amp; plans
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  close();
-                  go("/app/projects");
-                }}
-              >
-                <Plus size={14} aria-hidden="true" /> New project
-              </button>
-            </>
-          )}
-        </Dropdown>
-
-        <div className="nav-section">
-          <span className="nav-label">Workspace</span>
-          {navList(primaryNav)}
-        </div>
-
-        {currentProject ? (
-          <div className="nav-section">
-            <span className="nav-label">Project · {currentProject.name}</span>
-            {navList([
-              { href: workItemsHref, label: "Work items", icon: <ListTodo size={16} aria-hidden="true" /> },
-              { href: projectReportsHref, label: "Reports", icon: <BarChart3 size={16} aria-hidden="true" /> },
-              {
-                href: "/app/settings/project",
-                label: "Project settings",
-                icon: <Settings size={16} aria-hidden="true" />,
-              },
-            ])}
-          </div>
-        ) : null}
-
-        <div className="nav-section nav-reports">
-          <span className="nav-label">Reports · workspace</span>
-          <div className="nav-nested">{navList(reportsNav)}</div>
-        </div>
-
-        <div className="nav-section">
-          <span className="nav-label">Manage</span>
-          {navList(manageNav)}
-        </div>
-
-        <div className="sidebar-spacer" />
-
-        <div className="sidebar-foot">
-          <Dropdown
-            width={230}
-            trigger={() => (
-              <button type="button" className="user-chip" aria-label="Account menu">
-                <span className="avatar-fallback" aria-hidden="true">
-                  {userInitials(user)}
-                </span>
-                <span className="user-meta">
-                  <strong>{userName(user)}</strong>
-                  <span>{user?.email ?? ""}</span>
-                </span>
-                <ChevronDown
-                  size={14}
-                  aria-hidden="true"
-                  style={{ marginLeft: "auto", color: "var(--color-text-muted)" }}
-                />
-              </button>
-            )}
+          <button
+            type="button"
+            className="app-rail-workspace"
+            aria-label="Workspace launcher · ⌘⇧W"
+            title="Workspace launcher · ⌘⇧W"
+            onClick={openLauncher}
           >
-            {(close) => (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close();
-                    go("/app/profile");
-                  }}
-                >
-                  <User size={14} aria-hidden="true" /> Profile
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close();
-                    go("/app/settings/workspace");
-                  }}
-                >
-                  <Settings size={14} aria-hidden="true" /> Workspace settings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close();
-                    go("/app/billing");
-                  }}
-                >
-                  <CreditCard size={14} aria-hidden="true" /> Billing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    close();
-                    go("/admin");
-                  }}
-                >
-                  <Shield size={14} aria-hidden="true" /> Admin console
-                </button>
-                <div className="sep" />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    close();
-                    await signOut();
-                    navigate("/sign-in");
-                  }}
-                >
-                  Sign out
-                </button>
-              </>
-            )}
-          </Dropdown>
-        </div>
-      </aside>
+            <Building2 size={18} aria-hidden="true" />
+            <span className="app-rail-shortcut" aria-hidden="true">
+              ⌘⇧W
+            </span>
+          </button>
+          <button
+            type="button"
+            className="app-rail-avatar"
+            aria-label="Account menu"
+            title={userName(user)}
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(popoverAnchor)}
+            onClick={(event) => openPopover(event.currentTarget)}
+          >
+            {userInitials(user)}
+          </button>
+        </aside>
+      ) : null}
 
       <div className="app-main">
-        <header className="app-topbar">
-          <button
-            type="button"
-            className="icon-btn mobile-only"
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Open navigation"
-          >
-            <Menu size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="topbar-search"
-            onClick={() => setPaletteOpen(true)}
-            aria-label="Search or jump to…"
-          >
-            <Search size={14} aria-hidden="true" />
-            <span className="search-label">Search or jump to…</span>
-            <kbd>
-              <Command size={9} aria-hidden="true" style={{ display: "inline", verticalAlign: "-1px" }} />K
-            </kbd>
-          </button>
-          <div className="topbar-actions">
+        {projectShell ? (
+          <header className="app-topbar project-topbar">
+            <div className="project-identity">
+              {activeProject ? <ProjectAvatar project={activeProject} /> : null}
+              <span className="project-identity-name">{activeProject?.name ?? "Project"}</span>
+            </div>
             <button
               type="button"
-              className="icon-btn"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              className="topbar-search"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search or jump to…"
             >
-              {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+              <Search size={14} aria-hidden="true" />
+              <span className="search-label">Search or jump to…</span>
+              <kbd>
+                <Command size={9} aria-hidden="true" style={{ display: "inline", verticalAlign: "-1px" }} />K
+              </kbd>
+            </button>
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="btn-primary topbar-new-item"
+                aria-label="New work item"
+                title="New work item"
+                onClick={() => {
+                  navigate(workItemsHref);
+                  requestCreate();
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span className="topbar-new-label">New work item</span>
+              </button>
+              <button
+                type="button"
+                className="topbar-avatar-btn"
+                aria-label="Account menu"
+                title={userName(user)}
+                aria-haspopup="dialog"
+                aria-expanded={Boolean(popoverAnchor)}
+                onClick={(event) => openPopover(event.currentTarget)}
+              >
+                {userInitials(user)}
+              </button>
+            </div>
+          </header>
+        ) : (
+          <header className="app-topbar workspace-topbar">
+            <button
+              type="button"
+              className="topbar-back topbar-desktop"
+              aria-label={activeProject ? `Back to ${activeProject.name}` : "Back to projects"}
+              onClick={() => navigate(workItemsHref)}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>{activeProject?.name ?? "Projects"}</span>
+            </button>
+            <div className="topbar-crumb topbar-desktop">
+              <strong>{workspaceName}</strong>
+              <ChevronRight size={12} aria-hidden="true" />
+              <span>{workspacePageTitle(path)}</span>
+            </div>
+            <button
+              type="button"
+              className="topbar-search topbar-desktop"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Search or jump to…"
+            >
+              <Search size={14} aria-hidden="true" />
+              <span className="search-label">Search or jump to…</span>
+              <kbd>
+                <Command size={9} aria-hidden="true" style={{ display: "inline", verticalAlign: "-1px" }} />K
+              </kbd>
             </button>
             <button
               type="button"
-              className="btn-primary"
-              onClick={() => {
-                navigate(workItemsHref);
-                requestCreate();
-              }}
+              className="topbar-back-square"
+              aria-label={activeProject ? `Back to ${activeProject.name}` : "Back to projects"}
+              onClick={() => navigate(workItemsHref)}
             >
-              <Plus size={14} aria-hidden="true" /> <span className="hide-xs">New work item</span>
+              <ArrowLeft size={17} aria-hidden="true" />
             </button>
-          </div>
-        </header>
+            <span className="topbar-mobile-title">{workspaceName}</span>
+            <div className="topbar-actions">
+              <button
+                type="button"
+                className="topbar-launcher-btn"
+                aria-label="Workspace launcher · ⌘⇧W"
+                title="Workspace launcher · ⌘⇧W"
+                onClick={openLauncher}
+              >
+                <Building2 size={17} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="topbar-avatar-btn"
+                aria-label="Account menu"
+                title={userName(user)}
+                aria-haspopup="dialog"
+                aria-expanded={Boolean(popoverAnchor)}
+                onClick={(event) => openPopover(event.currentTarget)}
+              >
+                {userInitials(user)}
+              </button>
+            </div>
+          </header>
+        )}
 
         <main className="app-content">{children}</main>
       </div>
 
-      <button
-        type="button"
-        className="mobile-fab"
-        aria-label="New work item"
-        onClick={() => {
-          navigate(workItemsHref);
-          requestCreate();
-        }}
-      >
-        <Plus size={20} aria-hidden="true" />
-      </button>
+      {popoverAnchor ? (
+        <AccountMenu
+          user={user}
+          theme={theme}
+          anchor={popoverAnchor}
+          onClose={closePopover}
+          onProfile={() => navigate("/app/profile")}
+          onToggleTheme={toggleTheme}
+          onSignOut={handleSignOut}
+        />
+      ) : null}
 
-      <nav className="bottom-nav" aria-label="Mobile navigation">
-        <button
-          type="button"
-          className="bottom-nav-item"
-          data-active={path === "/app/home" ? "true" : undefined}
-          onClick={() => go("/app/home")}
-        >
-          <Home size={18} aria-hidden="true" />
-          <span>Home</span>
-        </button>
-        <button
-          type="button"
-          className="bottom-nav-item"
-          data-active={route.isWorkItems || route.isIssue ? "true" : undefined}
-          onClick={() => go(workItemsHref)}
-        >
-          <ListTodo size={18} aria-hidden="true" />
-          <span>Work items</span>
-        </button>
-        <button
-          type="button"
-          className="bottom-nav-item"
-          data-active={path === "/app/projects" ? "true" : undefined}
-          onClick={() => go("/app/projects")}
-        >
-          <FolderKanban size={18} aria-hidden="true" />
-          <span>Projects</span>
-        </button>
-        <button
-          type="button"
-          className="bottom-nav-item"
-          data-active={path === "/app/inbox" ? "true" : undefined}
-          onClick={() => go("/app/inbox")}
-        >
-          <Inbox size={18} aria-hidden="true" />
-          <span>Inbox</span>
-        </button>
-        <button type="button" className="bottom-nav-item" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)}>
-          <MoreHorizontal size={18} aria-hidden="true" />
-          <span>More</span>
-        </button>
-      </nav>
-
-      {moreOpen ? (
-        <div className="more-sheet-wrap">
-          <div className="more-sheet-scrim" onClick={() => setMoreOpen(false)} aria-hidden="true" />
-          <div className="more-sheet" role="dialog" aria-modal="true" aria-label="More destinations">
-            <div className="section-row">
-              <h2 className="card-title">More</h2>
-              <button type="button" className="icon-btn" aria-label="Close More" onClick={() => setMoreOpen(false)}>
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <button type="button" className="more-sheet-item" onClick={() => go("/app/settings/workspace")}>
-              <Settings size={16} aria-hidden="true" /> Workspace settings
-            </button>
-            <button type="button" className="more-sheet-item" onClick={() => go("/app/settings/project")}>
-              <Settings size={16} aria-hidden="true" /> Project settings
-            </button>
-            <button type="button" className="more-sheet-item" onClick={() => go("/app/reports/developed")}>
-              <BarChart3 size={16} aria-hidden="true" /> Reports
-            </button>
-            <div className="more-sheet-nested">
-              <button type="button" className="more-sheet-item" onClick={() => go("/app/reports/developed")}>
-                Developed
-              </button>
-              <button type="button" className="more-sheet-item" onClick={() => go("/app/reports/velocity")}>
-                Velocity
-              </button>
-              <button type="button" className="more-sheet-item" onClick={() => go("/app/reports/distribution")}>
-                Distribution
-              </button>
-            </div>
-            <button type="button" className="more-sheet-item" onClick={() => go("/app/profile")}>
-              <User size={16} aria-hidden="true" /> Profile
-            </button>
-            <button
-              type="button"
-              className="more-sheet-item"
-              onClick={() => {
-                toggleTheme();
-              }}
-            >
-              {theme === "dark" ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />} Toggle
-              theme
-            </button>
-          </div>
-        </div>
+      {launcherOpen ? (
+        <WorkspaceLauncher
+          path={path}
+          workspace={workspace}
+          workspaces={workspaces}
+          onClose={closeLauncher}
+          onNavigate={launcherNavigate}
+          onSwitchWorkspace={launcherSwitchWorkspace}
+        />
       ) : null}
 
       {paletteOpen ? (

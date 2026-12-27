@@ -17,11 +17,12 @@ const ACCENTS = [
 type RoleFilter = 'all' | 'admin' | 'member';
 
 export function ProjectsPage() {
-  const { previewState, navigate, setPreviewState } = useApp();
+  const { path, previewState, navigate, setPreviewState } = useApp();
   const { workspace, projects, setProjects, refresh, refreshing } = usePlane();
   const [filter, setFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
-  const [createOpen, setCreateOpen] = useState(false);
+  const wantsCreate = /[?&]new=1(?:&|$)/.test(path);
+  const [createOpen, setCreateOpen] = useState(wantsCreate);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [cores, setCores] = useState<Record<string, ProjectCore>>({});
@@ -48,6 +49,16 @@ export function ProjectsPage() {
   useEffect(() => {
     void loadStats();
   }, [loadStats]);
+
+  useEffect(() => {
+    if (wantsCreate) setCreateOpen(true);
+  }, [wantsCreate]);
+
+  const closeCreate = () => {
+    setCreateOpen(false);
+    setCreateError(null);
+    if (wantsCreate) navigate('/app/projects', { replace: true });
+  };
 
   const visible = useMemo(
     () =>
@@ -182,7 +193,7 @@ export function ProjectsPage() {
       {createOpen && workspace ? (
         <CreateProjectModal
           workspaceSlug={workspace.slug}
-          onClose={() => { setCreateOpen(false); setCreateError(null); }}
+          onClose={closeCreate}
           creating={creating}
           error={createError}
           onCreate={async (input) => {

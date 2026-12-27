@@ -7,6 +7,7 @@ from rest_framework import serializers
 
 # Module import
 from plane.db.models import Account, Profile, User, Workspace, WorkspaceMemberInvite
+from plane.utils.permissions.project import user_has_project_access
 from plane.utils.url import contains_url
 
 from .base import BaseSerializer
@@ -61,6 +62,17 @@ class UserSerializer(BaseSerializer):
 
 
 class UserMeSerializer(BaseSerializer):
+    last_project_id = serializers.SerializerMethodField()
+
+    def get_last_project_id(self, obj):
+        try:
+            profile = obj.profile
+        except Profile.DoesNotExist:
+            return None
+        if profile.last_project_id is None:
+            return None
+        return str(profile.last_project_id)
+
     class Meta:
         model = User
         fields = [
@@ -83,6 +95,7 @@ class UserMeSerializer(BaseSerializer):
             "is_email_verified",
             "last_login_medium",
             "last_login_time",
+            "last_project_id",
         ]
         read_only_fields = fields
 
@@ -199,6 +212,14 @@ class ResetPasswordSerializer(serializers.Serializer):
 
 
 class ProfileSerializer(BaseSerializer):
+    def validate_last_project_id(self, value):
+        if value is None:
+            return value
+        request = self.context.get("request")
+        if request is None or not user_has_project_access(request.user, value):
+            raise serializers.ValidationError("Project not found or not accessible.")
+        return value
+
     class Meta:
         model = Profile
         fields = "__all__"
