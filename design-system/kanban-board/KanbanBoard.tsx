@@ -62,7 +62,7 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   /** Lazy rows per column: render at most this many, revealing the rest on demand. */
   lazyRows?: number;
   /** Nested sub-issue expansion data and callback. */
-  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean; leading?: ReactNode }>;
+  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean; leading?: ReactNode; estimate?: ReactNode }>;
   onSubIssueToggle?: (payload: { cardId: string; expanded: boolean }) => void;
   /** Custom drag preview for a lifted card. */
   dragPreview?: (card: BoardCard) => Slot;
@@ -591,6 +591,11 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
               {col.state}
             </span>
           )}
+          {c.estimate ? (
+            <span data-part="estimate" className="inline-flex shrink-0 items-center whitespace-nowrap rounded-sm px-1 text-caption tabular-nums text-text-muted">
+              {c.estimate}
+            </span>
+          ) : null}
           {actorName !== null && (
             <>
               <span data-part="avatar" className="inline-flex shrink-0">
@@ -639,6 +644,11 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
                   </span>
                 ) : null}
                 <span className="min-w-0 flex-1 truncate">{child.label}</span>
+                {child.estimate ? (
+                  <span data-part="estimate" className="shrink-0 whitespace-nowrap text-caption tabular-nums text-text-muted">
+                    {child.estimate}
+                  </span>
+                ) : null}
                 {child.done ? <span className="shrink-0 text-text-muted">{t('done')}</span> : null}
               </div>
             ))}

@@ -398,11 +398,23 @@ export function WorkItemsPage() {
     (issue: PlaneIssue) => {
       const raw = issue.estimate_point;
       if (raw === null || raw === undefined || raw === "") return "Not estimated";
-      const point = typeof raw === "string" ? estimatePointById.get(raw) : undefined;
-      const value = point?.value ?? String(raw);
-      return `${value} pts`;
+      if (typeof raw === "number") return Number.isFinite(raw) ? `${raw} pts` : "Not estimated";
+      const point = estimatePointById.get(raw);
+      if (point?.value !== undefined && point.value !== null && String(point.value).trim() !== "") {
+        return `${point.value} pts`;
+      }
+      const trimmed = raw.trim();
+      return trimmed !== "" && Number.isFinite(Number(trimmed)) ? `${trimmed} pts` : "Not estimated";
     },
     [estimatePointById]
+  );
+  const boardEstimate = useCallback(
+    (issue: PlaneIssue) => {
+      if (!display.showEstimate) return undefined;
+      const text = estimateText(issue);
+      return text === "Not estimated" ? undefined : text;
+    },
+    [display.showEstimate, estimateText]
   );
   const ticketIcon = (typeId: string | null | undefined, size = 14) => (
     <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={size} />
@@ -831,6 +843,7 @@ export function WorkItemsPage() {
       overdue: isOverdue(issue),
       blocked: false,
       leading: ticketIcon(issue.type_id, 16),
+      estimate: boardEstimate(issue),
     };
   });
   const boardSubIssues = boardGroups.visible.flatMap((parent) =>
@@ -840,6 +853,7 @@ export function WorkItemsPage() {
       label: `${project.identifier}-${child.sequence_id} ${child.name}`,
       done: stateMap.get(child.state_id)?.group === "completed",
       leading: ticketIcon(child.type_id, 14),
+      estimate: boardEstimate(child),
     }))
   );
 
@@ -1481,6 +1495,7 @@ export function WorkItemsPage() {
                               const childIssues = childMap.get(issue.id) ?? [];
                               const expanded = expandedMobileParents.has(issue.id);
                               const assignee = memberNameFor((issue.assignee_ids ?? [])[0]);
+                              const estimate = boardEstimate(issue);
                               return (
                                 <article key={issue.id} className="mobile-card">
                                   <button type="button" className="mobile-card-main" onClick={() => openIssue(issue)}>
@@ -1495,9 +1510,9 @@ export function WorkItemsPage() {
                                       {display.showPriority ? (
                                         <PriorityBadge priority={priorityLabel(issue.priority)} />
                                       ) : null}
-                                      {display.showEstimate ? (
+                                      {estimate ? (
                                         <span className="muted" style={{ fontSize: 11 }}>
-                                          {estimateText(issue)}
+                                          {estimate}
                                         </span>
                                       ) : null}
                                       {display.showAssignee && assignee ? (

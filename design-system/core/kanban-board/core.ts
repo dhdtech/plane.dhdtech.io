@@ -14,7 +14,7 @@ const MESSAGES = {
 } as const;
 
 export interface BoardColumn { id: string; label: string; state: string; wipLimit: number | null; collapsed: boolean; count: number }
-export interface BoardCard { id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean; leading?: ReactNode }
+export interface BoardCard { id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean; leading?: ReactNode; estimate?: ReactNode }
 export interface KBProps extends Host {
   id: string; columns: readonly BoardColumn[]; cards: readonly BoardCard[]; lanes: readonly { id: string; label: string }[];
   keyboardMove: boolean; saving: boolean; error: string | null;
