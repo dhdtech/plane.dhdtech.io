@@ -57,6 +57,7 @@ import type {
 } from "../api/types";
 import { AvatarChip, EmptyBlock, ErrorBlock, LoadingBlock, PriorityBadge, StatusBadge } from "../components/ui";
 import { GitHubDevelopmentPanel } from "../components/GitHubDevelopmentPanel";
+import { TicketTypeIcon } from "../components/TicketTypeIcon";
 
 const PRIORITIES = ["urgent", "high", "medium", "low", "none"];
 
@@ -72,7 +73,7 @@ export function IssueDetailPage({
   onStateChanged?: (issueId: string, stateId: string, group?: string) => void;
 } = {}) {
   const { path, navigate, previewState, setPreviewState } = useApp();
-  const { workspace, projects, membersById } = usePlane();
+  const { workspace, projects, membersById, ticketTypesById } = usePlane();
   const route = parseProjectRoute(path);
   const keyValue = issueKeyOverride ?? route.issueKeyValue ?? "";
   const projectFromRoute = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
@@ -348,6 +349,9 @@ export function IssueDetailPage({
     [estimates]
   );
   const estimatePointById = useMemo(() => new Map(estimatePoints.map((point) => [point.id, point])), [estimatePoints]);
+  const ticketIcon = (typeId: string | null | undefined, size = 14) => (
+    <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={size} />
+  );
   const estimateLabel = (value: string | number | null | undefined) => {
     if (value === null || value === undefined || value === "") return "Not estimated";
     const point = typeof value === "string" ? estimatePointById.get(value) : undefined;
@@ -589,7 +593,8 @@ export function IssueDetailPage({
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
           <header className="card issue-head">
             <div className="row" style={{ gap: 8 }}>
-              <span className="mono muted" style={{ fontSize: 12 }}>
+              <span className="mono muted ticket-key" style={{ fontSize: 12 }}>
+                {ticketIcon(issue.type_id, 16)}
                 {keyValue}
               </span>
               <StatusBadge status={state?.name ?? "Backlog"} />
@@ -772,7 +777,8 @@ export function IssueDetailPage({
                       className="list-row"
                       onClick={() => target && openRelatedWorkItem(target)}
                     >
-                      <span className="mono muted" style={{ fontSize: 11, width: 78, flex: "none" }}>
+                      <span className="mono muted ticket-key" style={{ fontSize: 11, minWidth: 78, flex: "none" }}>
+                        {ticketIcon(sub.type_id, 14)}
                         {displayProject?.identifier}-{sub.sequence_id}
                       </span>
                       <span className="row-main">
@@ -1165,7 +1171,10 @@ export function IssueDetailPage({
             </div>
             <div className="prop-row">
               <span className="prop-label">Work item</span>
-              <span className="prop-value mono">{keyValue}</span>
+              <span className="prop-value mono ticket-key">
+                {ticketIcon(issue.type_id, 14)}
+                {keyValue}
+              </span>
             </div>
             <div className="prop-row">
               <span className="prop-label">Created</span>
@@ -1213,7 +1222,8 @@ export function IssueDetailPage({
                           )}
                           {type}
                         </span>
-                        <span className="mono muted" style={{ fontSize: 11 }}>
+                        <span className="mono muted ticket-key" style={{ fontSize: 11 }}>
+                          {ticketIcon(rel.type_id, 14)}
                           {issueKey(
                             projects.find((p) => p.id === rel.project_id),
                             rel
@@ -1251,19 +1261,37 @@ export function IssueDetailPage({
                   <option value="duplicate">duplicates</option>
                   <option value="duplicated_by">duplicated by</option>
                 </select>
-                <select
-                  className="state-select"
-                  aria-label="Related work item"
-                  value={relationTargetId}
-                  onChange={(e) => setRelationTargetId(e.target.value)}
-                >
-                  <option value="">Select work item…</option>
-                  {relationsTargets.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {displayProject?.identifier}-{candidate.sequence_id} {candidate.name}
-                    </option>
-                  ))}
-                </select>
+                <div className="relation-picker" role="radiogroup" aria-label="Related work item">
+                  {relationsTargets.length === 0 ? (
+                    <span className="muted" style={{ padding: "6px 8px" }}>
+                      No other work items available to link.
+                    </span>
+                  ) : (
+                    relationsTargets.map((candidate) => {
+                      const checked = relationTargetId === candidate.id;
+                      return (
+                        <label
+                          key={candidate.id}
+                          className="relation-pick-row"
+                          data-selected={checked ? "true" : undefined}
+                        >
+                          <input
+                            type="radio"
+                            name="relation-target"
+                            value={candidate.id}
+                            checked={checked}
+                            onChange={() => setRelationTargetId(candidate.id)}
+                          />
+                          {ticketIcon(candidate.type_id, 14)}
+                          <span className="mono muted relation-pick-key" style={{ fontSize: 11 }}>
+                            {displayProject?.identifier}-{candidate.sequence_id}
+                          </span>
+                          <span className="relation-pick-title">{candidate.name}</span>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
                 <div className="row" style={{ gap: 6 }}>
                   <button
                     type="button"
@@ -1288,6 +1316,7 @@ export function IssueDetailPage({
             projectId={issue.project_id}
             issueId={issue.id}
             issueKeyValue={keyValue || issueKey(displayProject ?? undefined, issue)}
+            typeId={issue.type_id}
           />
         </aside>
       </div>

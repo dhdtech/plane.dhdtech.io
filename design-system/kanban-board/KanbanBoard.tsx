@@ -62,7 +62,7 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   /** Lazy rows per column: render at most this many, revealing the rest on demand. */
   lazyRows?: number;
   /** Nested sub-issue expansion data and callback. */
-  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean }>;
+  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean; leading?: ReactNode }>;
   onSubIssueToggle?: (payload: { cardId: string; expanded: boolean }) => void;
   /** Custom drag preview for a lifted card. */
   dragPreview?: (card: BoardCard) => Slot;
@@ -539,6 +539,11 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           <span data-part="grip" aria-hidden="true" className="inline-flex shrink-0 text-text-muted">
             <GripVertical className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0" />
           </span>
+          {c.leading ? (
+            <span data-part="leading" className="inline-flex shrink-0 items-center">
+              {c.leading}
+            </span>
+          ) : null}
           <span className="min-w-0 flex-1 truncate text-body text-text-body">{c.label}</span>
           <div className="relative flex shrink-0 items-center">
             {/* The control names the move; the list sits outside the card's click. */}
@@ -628,6 +633,11 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             </span>
             {expandedSub.has(c.id) && subIssues.filter((s) => s.parentId === c.id).map((child) => (
               <div key={child.id} data-part="sub-issue" className="flex min-w-0 items-center gap-1 rounded-sm bg-surface-lane px-2 py-1 text-caption text-text-body">
+                {child.leading ? (
+                  <span data-part="leading" className="inline-flex shrink-0 items-center">
+                    {child.leading}
+                  </span>
+                ) : null}
                 <span className="min-w-0 flex-1 truncate">{child.label}</span>
                 {child.done ? <span className="shrink-0 text-text-muted">{t('done')}</span> : null}
               </div>

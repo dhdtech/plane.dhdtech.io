@@ -20,6 +20,8 @@ import { Button } from "@ds/button/Button";
 import { InlineAlert } from "@ds/inline-alert/InlineAlert";
 import { useApp } from "../app/context";
 import { formatRelative, safeExternalUrl } from "../app/util";
+import { usePlane } from "../app/workspace";
+import { TicketTypeIcon } from "./TicketTypeIcon";
 import {
   createIssueBranch,
   getIssueGitHub,
@@ -239,13 +241,16 @@ export function GitHubDevelopmentPanel({
   projectId,
   issueId,
   issueKeyValue,
+  typeId,
 }: {
   workspaceSlug: string;
   projectId: string;
   issueId: string;
   issueKeyValue: string;
+  typeId?: string | null;
 }) {
   const { navigate } = useApp();
+  const { ticketTypesById } = usePlane();
   const enabled = Boolean(workspaceSlug && projectId && issueId);
   const requestSeq = useRef(0);
 
@@ -577,7 +582,12 @@ export function GitHubDevelopmentPanel({
             {allEmpty ? (
               <div className="gh-empty stack">
                 <p className="gh-empty-title">
-                  Nothing from GitHub is linked to <span className="mono">{issueKeyValue}</span> yet.
+                  Nothing from GitHub is linked to{" "}
+                  <span className="ticket-key">
+                    <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={14} />
+                    <span className="mono">{issueKeyValue}</span>
+                  </span>{" "}
+                  yet.
                 </p>
                 <p className="muted">
                   Create a branch or link a pull request to connect this work item with GitHub activity.

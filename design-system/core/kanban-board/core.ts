@@ -1,4 +1,5 @@
 /** kanban-board core: columns, cards, keyboard and pointer drag state, and WIP limits. */
+import type { ReactNode } from 'react';
 import { CONTRACT_VERSION, hostStates, step, storageKey, type Attrs, type Core, type Emit, type Env, type Host } from '../_kit/core';
 
 const MESSAGES = {
@@ -13,7 +14,7 @@ const MESSAGES = {
 } as const;
 
 export interface BoardColumn { id: string; label: string; state: string; wipLimit: number | null; collapsed: boolean; count: number }
-export interface BoardCard { id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean }
+export interface BoardCard { id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean; leading?: ReactNode }
 export interface KBProps extends Host {
   id: string; columns: readonly BoardColumn[]; cards: readonly BoardCard[]; lanes: readonly { id: string; label: string }[];
   keyboardMove: boolean; saving: boolean; error: string | null;

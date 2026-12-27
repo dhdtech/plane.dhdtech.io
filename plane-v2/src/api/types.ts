@@ -222,6 +222,11 @@ export interface PlaneTicketType {
   description?: string;
   level?: number;
   can_have_children?: boolean;
+  logo_props?: Record<string, unknown> | null;
+  is_default?: boolean;
+  is_active?: boolean;
+  is_deleted?: boolean;
+  is_epic?: boolean;
 }
 
 export interface PlaneInvitation {

@@ -17,6 +17,7 @@ export interface CalendarIssue {
   date: string;
   endDate?: string | null;
   disabled?: boolean;
+  icon?: ReactNode;
 }
 
 export interface CalendarMore {
@@ -346,6 +347,11 @@ export const CalendarLayout = forwardRef<HTMLDivElement, CalendarLayoutProps>(fu
               className={`${TOUCH} min-w-0 justify-start px-1 text-start text-caption text-text-on-brand ${issue.disabled ? 'opacity-[var(--opacity-disabled)]' : ''} ${FOCUS}`}
               style={{ background: 'var(--color-surface-brand)' }}
             >
+              {issue.icon ? (
+                <span data-part="issue-icon" className="inline-flex shrink-0 items-center">
+                  {issue.icon}
+                </span>
+              ) : null}
               <span data-part="issue-label" className="min-w-0 truncate">{issue.label}</span>
             </button>
           ))}
@@ -515,6 +521,11 @@ export const CalendarLayout = forwardRef<HTMLDivElement, CalendarLayoutProps>(fu
                       className={`${TOUCH} justify-start px-2 text-start text-caption text-text-on-brand ${FOCUS}`}
                       style={{ background: 'var(--color-surface-brand)' }}
                     >
+                      {issue.icon ? (
+                        <span data-part="issue-icon" className="inline-flex shrink-0 items-center">
+                          {issue.icon}
+                        </span>
+                      ) : null}
                       <span data-part="issue-label" className="min-w-0 truncate">{issue.label}</span>
                     </button>
                   ))}

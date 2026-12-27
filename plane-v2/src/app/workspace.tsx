@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiGet, signIn as apiSignIn, signOut as apiSignOut } from '../api/client';
-import { getWorkspaceMembers } from '../api/data';
-import type { PlaneProject, PlaneUser, PlaneWorkspace, PlaneWorkspaceMember } from '../api/types';
+import { getTicketTypes, getWorkspaceMembers } from '../api/data';
+import type { PlaneProject, PlaneTicketType, PlaneUser, PlaneWorkspace, PlaneWorkspaceMember } from '../api/types';
 
 interface PlaneWorkspaceContextValue {
   sessionLoading: boolean;
@@ -12,6 +12,8 @@ interface PlaneWorkspaceContextValue {
   projects: PlaneProject[];
   members: PlaneWorkspaceMember[];
   membersById: Record<string, PlaneWorkspaceMember>;
+  ticketTypes: PlaneTicketType[];
+  ticketTypesById: Record<string, PlaneTicketType>;
   refreshing: boolean;
   error: string | null;
   signIn: (email: string, password: string) => Promise<void>;
@@ -30,6 +32,8 @@ const PlaneWorkspaceContext = createContext<PlaneWorkspaceContextValue>({
   projects: [],
   members: [],
   membersById: {},
+  ticketTypes: [],
+  ticketTypesById: {},
   refreshing: false,
   error: null,
   signIn: async () => undefined,
@@ -50,16 +54,19 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<PlaneWorkspace | null>(null);
   const [projects, setProjectsState] = useState<PlaneProject[]>([]);
   const [members, setMembers] = useState<PlaneWorkspaceMember[]>([]);
+  const [ticketTypes, setTicketTypes] = useState<PlaneTicketType[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadWorkspaceData = useCallback(async (target: PlaneWorkspace) => {
-    const [projectList, memberList] = await Promise.all([
+    const [projectList, memberList, ticketTypeList] = await Promise.all([
       apiGet<PlaneProject[]>(`/api/workspaces/${target.slug}/projects/`),
       getWorkspaceMembers(target.slug).catch(() => [] as PlaneWorkspaceMember[]),
+      getTicketTypes(target.slug).catch(() => [] as PlaneTicketType[]),
     ]);
     setProjectsState(projectList);
     setMembers(memberList);
+    setTicketTypes(ticketTypeList.filter((type) => !type.is_deleted && type.is_active !== false));
     setWorkspace(target);
   }, []);
 
@@ -77,6 +84,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
         setWorkspace(null);
         setProjectsState([]);
         setMembers([]);
+        setTicketTypes([]);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not load your workspace.';
@@ -107,6 +115,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
           setWorkspaces([]);
           setProjectsState([]);
           setMembers([]);
+          setTicketTypes([]);
         }
       } finally {
         if (active) setSessionLoading(false);
@@ -131,6 +140,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
         setWorkspace(null);
         setProjectsState([]);
         setMembers([]);
+        setTicketTypes([]);
       }
       setWorkspaces(workspaceList);
       setUser(typedUser);
@@ -145,6 +155,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
     setWorkspace(null);
     setProjectsState([]);
     setMembers([]);
+    setTicketTypes([]);
     setError(null);
   }, []);
 
@@ -173,6 +184,12 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
     return map;
   }, [members]);
 
+  const ticketTypesById = useMemo(() => {
+    const map: Record<string, PlaneTicketType> = {};
+    for (const type of ticketTypes) map[type.id] = type;
+    return map;
+  }, [ticketTypes]);
+
   const value = useMemo(
     () => ({
       sessionLoading,
@@ -183,6 +200,8 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
       projects,
       members,
       membersById,
+      ticketTypes,
+      ticketTypesById,
       refreshing,
       error,
       signIn,
@@ -191,7 +210,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
       setProjects,
       switchWorkspace,
     }),
-    [sessionLoading, user, workspaces, workspace, projects, members, membersById, refreshing, error, signIn, signOut, refresh, setProjects, switchWorkspace],
+    [sessionLoading, user, workspaces, workspace, projects, members, membersById, ticketTypes, ticketTypesById, refreshing, error, signIn, signOut, refresh, setProjects, switchWorkspace],
   );
 
   return <PlaneWorkspaceContext.Provider value={value}>{children}</PlaneWorkspaceContext.Provider>;

@@ -6,10 +6,11 @@ import { usePlane } from '../app/workspace';
 import { loadAllProjectCores, type ProjectCore } from '../api/data';
 import type { PlaneIssue, PlaneProject } from '../api/types';
 import { ErrorBlock, LoadingBlock } from '../components/ui';
+import { TicketTypeIcon } from '../components/TicketTypeIcon';
 
 export function ProfilePage() {
   const { previewState, setPreviewState } = useApp();
-  const { user, workspace, projects } = usePlane();
+  const { user, workspace, projects, ticketTypesById } = usePlane();
   const [activeSection, setActiveSection] = useState('profile');
   const [cores, setCores] = useState<Array<{ project: PlaneProject; core: ProjectCore }>>([]);
   const [loading, setLoading] = useState(true);
@@ -94,6 +95,7 @@ export function ProfilePage() {
         title: `${issueKey(project, issue)} · ${issue.name} — ${stateName}`,
         timestamp: issue.updated_at,
         project: project.name,
+        icon: <TicketTypeIcon typeId={issue.type_id} ticketTypesById={ticketTypesById} size={14} />,
       })),
       empty: assigned.length === 0,
       workload: [
@@ -111,7 +113,7 @@ export function ProfilePage() {
       onToggleNotification: () => undefined,
       onClose: () => undefined,
     }),
-    [user, workspace, roleName, activeSection, assigned, completedCount, pendingCount, projects.length, stateDistribution, priorityDistribution, loading, failure],
+    [user, workspace, roleName, activeSection, assigned, completedCount, pendingCount, projects.length, stateDistribution, priorityDistribution, loading, failure, ticketTypesById],
   );
 
   if (previewState === 'loading' || loading) {

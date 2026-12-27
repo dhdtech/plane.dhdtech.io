@@ -8,6 +8,7 @@ import { priorityLabel } from '../app/util';
 import { usePlane } from '../app/workspace';
 import { loadAllProjectCores, type ProjectCore } from '../api/data';
 import type { PlaneIssue, PlaneProject, PlaneState } from '../api/types';
+import { TicketTypeIcon } from '../components/TicketTypeIcon';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader } from '../components/ui';
 
 const TABS = [
@@ -25,7 +26,7 @@ interface Row {
 
 export function AnalyticsPage() {
   const { previewState, setPreviewState } = useApp();
-  const { workspace, projects } = usePlane();
+  const { workspace, projects, ticketTypesById } = usePlane();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('overview');
   const [loaded, setLoaded] = useState<Array<{ project: PlaneProject; core: ProjectCore }> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,6 +124,7 @@ export function AnalyticsPage() {
     () =>
       rows.slice(0, 100).map(({ project, issue, state }) => ({
         id: issue.id,
+        typeId: issue.type_id ?? null,
         name: `${project.identifier}-${issue.sequence_id} ${issue.name}`,
         state: state?.name ?? 'Backlog',
         priority: priorityLabel(issue.priority),
@@ -307,6 +309,17 @@ export function AnalyticsPage() {
             loading: false,
             error: null,
             expanded: false,
+            renderCell: (column: { key: string }, value: unknown, row: Record<string, unknown>) =>
+              column.key === 'name' ? (
+                <span className="ticket-key">
+                  <TicketTypeIcon
+                    typeId={typeof row.typeId === 'string' ? row.typeId : null}
+                    ticketTypesById={ticketTypesById}
+                    size={14}
+                  />
+                  <span>{String(value ?? '')}</span>
+                </span>
+              ) : undefined,
           } as any)}
         />
       ) : null}

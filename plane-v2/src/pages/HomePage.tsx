@@ -7,6 +7,7 @@ import { mostViewedProjectTarget } from "../app/views";
 import { usePlane } from "../app/workspace";
 import { loadAllProjectCores, type ProjectCore } from "../api/data";
 import type { PlaneIssue, PlaneProject, PlaneState } from "../api/types";
+import { TicketTypeIcon } from "../components/TicketTypeIcon";
 import {
   AvatarChip,
   EmptyBlock,
@@ -45,7 +46,7 @@ function timeOf(value: string | null | undefined): number {
 
 export function HomePage() {
   const { previewState, navigate, setPreviewState } = useApp();
-  const { workspace, projects, membersById } = usePlane();
+  const { workspace, projects, membersById, ticketTypesById } = usePlane();
   const [data, setData] = useState<LoadedProject[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
@@ -276,13 +277,16 @@ export function HomePage() {
                       }}
                     >
                       <td className="mono" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
-                        <a
-                          href={routeHref(issuePath)}
-                          onClick={(event) => openLink(event, issuePath)}
-                          style={{ color: "var(--color-text-heading)", textDecoration: "none" }}
-                        >
-                          {key}
-                        </a>
+                        <span className="ticket-key">
+                          <TicketTypeIcon typeId={issue.type_id} ticketTypesById={ticketTypesById} size={14} />
+                          <a
+                            href={routeHref(issuePath)}
+                            onClick={(event) => openLink(event, issuePath)}
+                            style={{ color: "var(--color-text-heading)", textDecoration: "none" }}
+                          >
+                            {key}
+                          </a>
+                        </span>
                       </td>
                       <td>
                         <a

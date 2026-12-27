@@ -3,7 +3,7 @@
  * column export metadata, insight-specific header text, local search/filter animation (motion-safe),
  * row selection and a locally generated UTF-8 CSV export callback. Content renders inertly as text.
  */
-import { forwardRef, useId, useState, type HTMLAttributes } from 'react';
+import { forwardRef, useId, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { translatorFor } from '../messages';
 
 /** One insight-table column. `exportLabel` overrides the CSV header text; `exportable` defaults true. */
@@ -43,6 +43,8 @@ export interface AnalyticsTableProps extends Omit<HTMLAttributes<HTMLDivElement>
   onSearchChange?: (value: string) => void;
   onExport?: (payload: ExportPayload) => void;
   onSelectionChange?: (value: Array<string>) => void;
+  /** Optional per-cell renderer; search and CSV export still use the row's string value. */
+  renderCell?: (column: AnalyticsColumn, value: unknown, row: Record<string, unknown>) => ReactNode;
 }
 
 const ROOT = 'flex w-full min-w-0 flex-col gap-3 text-text-body';
@@ -86,7 +88,7 @@ function csvCell(value: unknown): string {
 export const AnalyticsTable = forwardRef<HTMLDivElement, AnalyticsTableProps>(function AnalyticsTable(
   {
     columns, rows, headerText, caption, search, selectedColumns, selectable = false, loading = false,
-    error, expanded = false, filename, onRetry, onSearchChange, onExport, onSelectionChange,
+    error, expanded = false, filename, onRetry, onSearchChange, onExport, onSelectionChange, renderCell,
     className, ...rest
   },
   ref,
@@ -261,11 +263,15 @@ export const AnalyticsTable = forwardRef<HTMLDivElement, AnalyticsTableProps>(fu
                       </button>
                     </td>
                   ) : null}
-                  {columnsList.map((column) => (
-                    <td key={column.key} data-part="cell" className={[TD, column.numeric ? 'text-end tabular-nums' : ''].filter(Boolean).join(' ')}>
-                      {cellText(column, row[column.key])}
-                    </td>
-                  ))}
+                  {columnsList.map((column) => {
+                    const value = row[column.key];
+                    const rendered = renderCell ? renderCell(column, value, row) : null;
+                    return (
+                      <td key={column.key} data-part="cell" className={[TD, column.numeric ? 'text-end tabular-nums' : ''].filter(Boolean).join(' ')}>
+                        {rendered ?? cellText(column, value)}
+                      </td>
+                    );
+                  })}
                 </tr>
               );
             })}

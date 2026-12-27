@@ -32,6 +32,7 @@ export interface ProfileActivity {
   title: string;
   timestamp?: string;
   project?: string;
+  icon?: ReactNode;
 }
 
 export interface DistributionSlice {
@@ -310,7 +311,10 @@ export const ProfilePages = forwardRef<HTMLDivElement, ProfilePagesProps>(functi
               <ul data-part="activity-list" className={LIST}>
                 {activity.map((item) => (
                   <li key={item.id} data-part="activity-item" className={ROW}>
-                    <span className={TEXT}>{item.title}{item.project ? ` · ${item.project}` : ''}</span>
+                    <span className={TEXT}>
+                      {item.icon ? <span className="me-1 inline-flex items-center align-middle">{item.icon}</span> : null}
+                      {item.title}{item.project ? ` · ${item.project}` : ''}
+                    </span>
                     {item.timestamp ? <span className={MUTED}>{item.timestamp}</span> : null}
                   </li>
                 ))}

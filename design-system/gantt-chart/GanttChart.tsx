@@ -4,7 +4,7 @@ import Gantt from 'frappe-gantt';
 import './GanttChart.css';
 import {
   forwardRef, useCallback, useEffect, useRef, useState,
-  type FormEvent, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject,
+  type FormEvent, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode,
 } from 'react';
 import { fromMs, isOverdue, toMs, UNIT_MS, type GLane, type GRow, type Time, type Zoom } from '../core/gantt-chart/core';
 import { InputSelect } from '../input-select/InputSelect';
@@ -54,6 +54,8 @@ export interface GanttChartProps extends Omit<HTMLAttributes<HTMLElement>, 'id'>
   /** Optional, and the page's: the chart renders exactly these rows, in this order. `color` is a
    *  token name and `value` is the count the legend prints after the label. */
   legend?: LegendItem[];
+  /** Optional leading icons keyed by row id, rendered before the row label in the sidebar list. */
+  rowIcons?: Readonly<Record<string, ReactNode>>;
 }
 
 const ROW_HEIGHT = 'h-[var(--component-timeline-row-height)]';
@@ -105,7 +107,7 @@ export const GanttChart = forwardRef<HTMLElement, GanttChartProps>(function Gant
     now, status, onBarChange, onBarSelect, legend, quarterScale = false, fullscreen = false,
     onFullscreenChange, selectable = false, selection, onSelectionChange, resizeHandles = false,
     reorderable = false, onRowReorder, addRow = false, addDate = null, onAddRow, hasMore = false,
-    onLoadMore, loadingMore = false, lazyRows = 0, scrollSync = false, rowHeight = null, className, ...rest
+    onLoadMore, loadingMore = false, lazyRows = 0, scrollSync = false, rowHeight = null, rowIcons, className, ...rest
   },
   ref,
 ) {
@@ -617,9 +619,14 @@ export const GanttChart = forwardRef<HTMLElement, GanttChartProps>(function Gant
         </form>
       )}
 
-      {scrollSync && (
+      {(scrollSync || rowIcons !== undefined) && (
         <div data-part="sidebar" aria-label={t('rows')} className="max-h-[12rem] overflow-y-auto rounded-sm border-[length:var(--border-width-hairline)] border-border-default p-1">
-          {drawn.map((r) => <span key={r.id} className="block truncate text-caption text-text-body">{label(r)}</span>)}
+          {drawn.map((r) => (
+            <span key={r.id} className="block truncate text-caption text-text-body">
+              {rowIcons?.[r.id] ? <span className="me-1 inline-flex items-center align-middle">{rowIcons[r.id]}</span> : null}
+              {label(r)}
+            </span>
+          ))}
         </div>
       )}
 

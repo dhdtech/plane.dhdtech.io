@@ -36,6 +36,7 @@ import {
   type ViewMode,
 } from "../app/views";
 import { IssueDetailPage } from "./IssueDetailPage";
+import { TicketTypeIcon } from "../components/TicketTypeIcon";
 import {
   formatRelative,
   groupBySameStateParent,
@@ -138,7 +139,7 @@ function parseAddressState(address: string) {
 
 export function WorkItemsPage() {
   const { path, previewState, navigate, createSignal, clearCreateSignal, setPreviewState } = useApp();
-  const { workspace, projects, membersById } = usePlane();
+  const { workspace, projects, membersById, ticketTypesById } = usePlane();
   const route = parseProjectRoute(path);
   const projectId = route.projectId ?? projects[0]?.id ?? null;
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
@@ -402,6 +403,9 @@ export function WorkItemsPage() {
       return `${value} pts`;
     },
     [estimatePointById]
+  );
+  const ticketIcon = (typeId: string | null | undefined, size = 14) => (
+    <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={size} />
   );
   const estimatePointValue = useCallback(
     (issue: PlaneIssue) => {
@@ -826,6 +830,7 @@ export function WorkItemsPage() {
       actor: member && name ? { id: member.member.id, name, avatar: null } : null,
       overdue: isOverdue(issue),
       blocked: false,
+      leading: ticketIcon(issue.type_id, 16),
     };
   });
   const boardSubIssues = boardGroups.visible.flatMap((parent) =>
@@ -834,13 +839,19 @@ export function WorkItemsPage() {
       parentId: parent.id,
       label: `${project.identifier}-${child.sequence_id} ${child.name}`,
       done: stateMap.get(child.state_id)?.group === "completed",
+      leading: ticketIcon(child.type_id, 14),
     }))
   );
 
   const calendarIssues = sortedFiltered
     .map((issue) => {
       const dateValue = (issue.target_date || issue.start_date || issue.created_at || "").slice(0, 10);
-      return { id: issue.id, label: `${project.identifier}-${issue.sequence_id} ${issue.name}`, date: dateValue };
+      return {
+        id: issue.id,
+        label: `${project.identifier}-${issue.sequence_id} ${issue.name}`,
+        date: dateValue,
+        icon: ticketIcon(issue.type_id, 14),
+      };
     })
     .filter((i) => /^\d{4}-\d{2}-\d{2}$/.test(i.date));
 
@@ -852,6 +863,8 @@ export function WorkItemsPage() {
     const end = endBase < start ? start : endBase;
     return { issue, start: `${start}T00:00:00.000Z`, end: `${end}T00:00:00.000Z` };
   });
+  const ganttRowIcons: Record<string, React.ReactNode> = {};
+  for (const { issue } of ganttIssues) ganttRowIcons[issue.id] = ticketIcon(issue.type_id, 14);
   const ganttWindow = (() => {
     if (!ganttIssues.length) {
       const now = Date.now();
@@ -1467,7 +1480,8 @@ export function WorkItemsPage() {
                               return (
                                 <article key={issue.id} className="mobile-card">
                                   <button type="button" className="mobile-card-main" onClick={() => openIssue(issue)}>
-                                    <span className="mono muted" style={{ fontSize: 10 }}>
+                                    <span className="mono muted ticket-key" style={{ fontSize: 10 }}>
+                                      {ticketIcon(issue.type_id, 14)}
                                       {project.identifier}-{issue.sequence_id}
                                     </span>
                                     <span className="row-title" style={{ fontSize: 13, fontWeight: 600 }}>
@@ -1539,7 +1553,8 @@ export function WorkItemsPage() {
                                           className="mobile-sub-issue"
                                           onClick={() => openIssue(child)}
                                         >
-                                          <span className="mono muted" style={{ fontSize: 10 }}>
+                                          <span className="mono muted ticket-key" style={{ fontSize: 10 }}>
+                                            {ticketIcon(child.type_id, 14)}
                                             {project.identifier}-{child.sequence_id}
                                           </span>
                                           <span>{child.name}</span>
@@ -1612,7 +1627,8 @@ export function WorkItemsPage() {
                       const itemName = memberNameFor((item.assignee_ids ?? [])[0]);
                       return (
                         <button type="button" className={className} onClick={onOpen}>
-                          <span className="mono muted" style={{ width: 78, flex: "none", fontSize: 11 }}>
+                          <span className="mono muted ticket-key" style={{ minWidth: 78, flex: "none", fontSize: 11 }}>
+                            {ticketIcon(item.type_id, 14)}
                             {project.identifier}-{item.sequence_id}
                           </span>
                           <span className="row-title" style={{ flex: 1, minWidth: 0 }}>
@@ -1753,7 +1769,10 @@ export function WorkItemsPage() {
                         />
                       </td>
                       <td className="mono" style={{ fontSize: 11 }}>
-                        {project.identifier}-{issue.sequence_id}
+                        <span className="ticket-key">
+                          {ticketIcon(issue.type_id, 14)}
+                          {project.identifier}-{issue.sequence_id}
+                        </span>
                       </td>
                       <td>
                         <button
@@ -1873,6 +1892,7 @@ export function WorkItemsPage() {
                 }))}
                 lanes={[{ id: "work", name: "Work items" }]}
                 window={ganttWindow}
+                rowIcons={ganttRowIcons}
                 zoom={ganttZoom}
                 now={Date.now()}
                 legend={[{ label: "Work items", color: "color.chart.series.1", value: ganttIssues.length }]}
