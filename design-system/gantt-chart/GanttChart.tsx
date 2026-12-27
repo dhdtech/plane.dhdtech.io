@@ -56,6 +56,8 @@ export interface GanttChartProps extends Omit<HTMLAttributes<HTMLElement>, 'id'>
   legend?: LegendItem[];
   /** Optional leading icons keyed by row id, rendered before the row label in the sidebar list. */
   rowIcons?: Readonly<Record<string, ReactNode>>;
+  /** Optional bar/popup labels keyed by row id; the sidebar and accessible names keep the full row label. */
+  barLabels?: Readonly<Record<string, string>>;
 }
 
 const ROW_HEIGHT = 'h-[var(--component-timeline-row-height)]';
@@ -107,7 +109,7 @@ export const GanttChart = forwardRef<HTMLElement, GanttChartProps>(function Gant
     now, status, onBarChange, onBarSelect, legend, quarterScale = false, fullscreen = false,
     onFullscreenChange, selectable = false, selection, onSelectionChange, resizeHandles = false,
     reorderable = false, onRowReorder, addRow = false, addDate = null, onAddRow, hasMore = false,
-    onLoadMore, loadingMore = false, lazyRows = 0, scrollSync = false, rowHeight = null, rowIcons, className, ...rest
+    onLoadMore, loadingMore = false, lazyRows = 0, scrollSync = false, rowHeight = null, rowIcons, barLabels, className, ...rest
   },
   ref,
 ) {
@@ -161,6 +163,7 @@ export const GanttChart = forwardRef<HTMLElement, GanttChartProps>(function Gant
   const drawn = (narrow ? allRows.filter((r) => r.laneId === lane) : allRows).slice(0, lazyRows > 0 ? lazyCount : allRows.length);
 
   const label = (r: GRow): string => (typeof r.label === 'string' ? r.label : r.id);
+  const barLabel = (r: GRow): string => barLabels?.[r.id] ?? label(r);
   const rowOf = (barId: string): GRow | undefined =>
     allRows.find((r) => r.id === barId) ?? allRows.find((r) => r.id.replaceAll(' ', '_') === barId);
   /** The record a bar stands for, in the shape this library's other charts hand over. */
@@ -182,7 +185,7 @@ export const GanttChart = forwardRef<HTMLElement, GanttChartProps>(function Gant
    *  set on every build and `rows` is never rewritten. */
   const tasks = drawn.map((r) => ({
     id: r.id,
-    name: escapeText(label(r)),
+    name: escapeText(barLabel(r)),
     start: isoDay(toMs(r.start)),
     end: isoDay(toMs(r.end)),
     dependencies: (Array.isArray(r[dependencyField]) ? (r[dependencyField] as Array<unknown>) : [])

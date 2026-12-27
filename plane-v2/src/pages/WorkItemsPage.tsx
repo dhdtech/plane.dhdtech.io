@@ -864,7 +864,11 @@ export function WorkItemsPage() {
     return { issue, start: `${start}T00:00:00.000Z`, end: `${end}T00:00:00.000Z` };
   });
   const ganttRowIcons: Record<string, React.ReactNode> = {};
-  for (const { issue } of ganttIssues) ganttRowIcons[issue.id] = ticketIcon(issue.type_id, 14);
+  const ganttBarLabels: Record<string, string> = {};
+  for (const { issue } of ganttIssues) {
+    ganttRowIcons[issue.id] = ticketIcon(issue.type_id, 14);
+    ganttBarLabels[issue.id] = issue.name;
+  }
   const ganttWindow = (() => {
     if (!ganttIssues.length) {
       const now = Date.now();
@@ -1893,6 +1897,7 @@ export function WorkItemsPage() {
                 lanes={[{ id: "work", name: "Work items" }]}
                 window={ganttWindow}
                 rowIcons={ganttRowIcons}
+                barLabels={ganttBarLabels}
                 zoom={ganttZoom}
                 now={Date.now()}
                 legend={[{ label: "Work items", color: "color.chart.series.1", value: ganttIssues.length }]}
