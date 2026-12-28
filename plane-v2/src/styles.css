@@ -77,9 +77,7 @@ a {
   flex: 1;
   min-width: 0;
   padding: 24px;
-  max-width: 1480px;
   width: 100%;
-  margin: 0 auto;
 }
 .app-frame[data-shell="project"] .app-content {
   padding-bottom: 108px;
@@ -1268,6 +1266,20 @@ a {
   padding-bottom: 12px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--color-text-muted) 45%, transparent) transparent;
+}
+/* Chromium ignores ::-webkit-scrollbar when scrollbar-width/color are non-auto and falls
+   back to auto-hiding overlay scrollbars; keep the standard props for Firefox only. */
+@supports selector(::-webkit-scrollbar) {
+  .board-wrap {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+/* Let the board's bordered frame span every lane so the outer .board-wrap owns the scroll. */
+.board-wrap > [data-ui="kanban-board"][data-narrow="false"] {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
 }
 .board-wrap::-webkit-scrollbar {
   height: 10px;
