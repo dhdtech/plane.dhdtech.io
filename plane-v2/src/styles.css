@@ -1301,9 +1301,22 @@ a {
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    display: flex;
+    flex-direction: column;
   }
   .wi-page[data-view="board"] .board-wrap > [data-ui="kanban-board"] {
+    flex: 1 1 0%;
+    height: auto;
+    min-height: 0;
+  }
+  .wi-page[data-view="board"] .board-wrap > [data-ui="kanban-board"] [data-part="board-column"] {
+    align-self: stretch;
     height: 100%;
+    min-height: 0;
+  }
+  .wi-page[data-view="board"] .board-wrap > [data-ui="kanban-board"] [data-part="board-column"] > [data-part="column-body"] {
+    flex: 1 1 0%;
+    min-height: 0;
   }
 }
 .board-wrap::-webkit-scrollbar {

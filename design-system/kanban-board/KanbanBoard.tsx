@@ -826,7 +826,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           isArmed ? 'border-focus-ring motion-safe:scale-[1.005]' : 'border-border-card',
           // The frame is the container's: narrow fills it, wide uses lane widths.
           narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0',
-          fillHeight && !narrow ? 'min-h-0' : '',
+          fillHeight && !narrow ? 'min-h-0 h-full self-stretch' : '',
         ].join(' ')}
       >
         {rail !== null && <div data-part="rail" aria-hidden="true" style={{ background: rail }} className={`h-[var(--space-1)] w-full shrink-0 [transform-origin:var(--origin-inline-start)] rounded-full ${over ? 'ds-at-risk-pulse' : 'ds-active-wash'}`} />}
@@ -863,7 +863,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
               : <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-text-muted">{col.count} / {col.wipLimit}</span>)}
           </span>
         </div>
-        {!collapsed && <div className={`flex min-w-0 grow flex-col rounded-sm ${GAP} ${isArmed ? 'bg-surface-selected' : ''} ${fillHeight && !narrow ? 'min-h-0 overflow-y-auto' : ''}`}>{body}</div>}
+        {!collapsed && <div data-part="column-body" className={`flex min-w-0 grow flex-col rounded-sm ${GAP} ${isArmed ? 'bg-surface-selected' : ''} ${fillHeight && !narrow ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>{body}</div>}
       </div>
     );
   };
@@ -945,7 +945,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
 
       {loading ? (
         // The skeleton mirrors the loaded tree so the reserved height matches.
-        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1' : ''}`}>
+        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1 items-stretch' : ''}`}>
           {visibleCols.map((c) => (
             <div key={c.id} className={`flex min-w-0 flex-col rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-2 ${GAP} ${narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0'} ${fillHeight && !narrow ? 'min-h-0' : ''}`}>
               <div data-part="column-header" className={`flex ${narrow ? 'flex-col gap-1' : 'items-baseline justify-between gap-1'}`}>
@@ -968,7 +968,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           ))}
         </div>
       ) : (
-        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1' : ''}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
+        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1 items-stretch' : ''}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
       )}
 
       {deletable && (
