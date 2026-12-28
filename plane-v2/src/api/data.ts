@@ -1,9 +1,10 @@
-import { apiGet, apiPatch, apiPost } from './client';
+import { apiDelete, apiGet, apiPatch, apiPost } from './client';
 import type {
   PlaneActivityItem,
   PlaneComment,
   PlaneCycle,
   PlaneEstimate,
+  PlaneEstimatePoint,
   PlaneInstanceConfig,
   PlaneInvitation,
   PlaneIssue,
@@ -210,10 +211,73 @@ export async function getInstanceConfig(): Promise<PlaneInstanceConfig> {
   return payload?.config ?? {};
 }
 
-export function getProjectEstimates(slug: string, projectId: string): Promise<PlaneEstimate[]> {
-  return apiGet<PlaneEstimate[] | { results?: PlaneEstimate[] }>(`/api/workspaces/${slug}/projects/${projectId}/estimates/`)
-    .then((payload) => (Array.isArray(payload) ? payload : payload?.results ?? []))
-    .catch(() => [] as PlaneEstimate[]);
+export function getProjectEstimates(slug: string, projectId: string, strict = false): Promise<PlaneEstimate[]> {
+  const request = apiGet<PlaneEstimate[] | { results?: PlaneEstimate[] }>(
+    `/api/workspaces/${slug}/projects/${projectId}/estimates/`,
+  ).then((payload) => (Array.isArray(payload) ? payload : payload?.results ?? []));
+  return strict ? request : request.catch(() => [] as PlaneEstimate[]);
+}
+
+export function createProjectLabel(
+  slug: string,
+  projectId: string,
+  data: { name: string; color?: string },
+): Promise<PlaneLabel> {
+  return apiPost<PlaneLabel>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/`, data);
+}
+
+export function deleteProjectLabel(slug: string, projectId: string, labelId: string): Promise<void> {
+  return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/${labelId}/`);
+}
+
+export function createProjectState(
+  slug: string,
+  projectId: string,
+  data: { name: string; color: string; group?: string; sequence?: number },
+): Promise<PlaneState> {
+  return apiPost<PlaneState>(`/api/workspaces/${slug}/projects/${projectId}/states/`, data);
+}
+
+export function deleteProjectState(slug: string, projectId: string, stateId: string): Promise<void> {
+  return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/states/${stateId}/`);
+}
+
+export function createProjectEstimate(
+  slug: string,
+  projectId: string,
+  payload: {
+    estimate: { name: string; type?: string };
+    estimate_points?: Array<{ key: number; value: string; description?: string }>;
+  },
+): Promise<PlaneEstimate> {
+  return apiPost<PlaneEstimate>(`/api/workspaces/${slug}/projects/${projectId}/estimates/`, payload);
+}
+
+export function deleteProjectEstimate(slug: string, projectId: string, estimateId: string): Promise<void> {
+  return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/`);
+}
+
+export function createEstimatePoint(
+  slug: string,
+  projectId: string,
+  estimateId: string,
+  data: { key: number; value: string; description?: string },
+): Promise<PlaneEstimatePoint> {
+  return apiPost<PlaneEstimatePoint>(
+    `/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/estimate-points/`,
+    data,
+  );
+}
+
+export function deleteEstimatePoint(
+  slug: string,
+  projectId: string,
+  estimateId: string,
+  pointId: string,
+): Promise<unknown> {
+  return apiDelete<unknown>(
+    `/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/estimate-points/${pointId}/`,
+  );
 }
 
 export function createIssueRelation(

@@ -6,27 +6,35 @@ import { getActiveProjectId, persistActiveProjectId } from '../app/activeProject
 import type { NavigateOptions } from '../app/router';
 import { usePlane } from '../app/workspace';
 import {
+  createEstimatePoint,
+  createProjectEstimate,
+  createProjectLabel,
+  createProjectState,
+  deleteEstimatePoint,
+  deleteProjectEstimate,
+  deleteProjectLabel,
+  deleteProjectState,
   getInvitations,
   getProjectCore,
+  getProjectEstimates,
   getTicketTypes,
+  invalidateProjectCache,
   updateProject,
   updateProjectState,
   updateWorkspace,
 } from '../api/data';
-import type { PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
+import type { PlaneEstimate, PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
 import { ErrorBlock } from '../components/ui';
 import { GitHubIntegrationPanel } from '../components/GitHubIntegrationPanel';
 
-const STATUS_PALETTE: Array<{ name: string; value: string }> = [
-  { name: 'Slate', value: '#64748b' },
-  { name: 'Blue', value: '#2563eb' },
-  { name: 'Cyan', value: '#0891b2' },
-  { name: 'Green', value: '#16a34a' },
-  { name: 'Amber', value: '#d97706' },
-  { name: 'Red', value: '#dc2626' },
-  { name: 'Purple', value: '#7c3aed' },
-  { name: 'Pink', value: '#db2777' },
-];
+const LABEL_COLORS = ['#2563eb', '#16a34a', '#d97706', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#64748b'];
+
+const FEATURE_FIELDS: Record<string, 'cycle_view' | 'module_view' | 'page_view' | 'inbox_view'> = {
+  'f-cycles': 'cycle_view',
+  'f-modules': 'module_view',
+  'f-pages': 'page_view',
+  'f-intake': 'inbox_view',
+};
 
 const WORKSPACE_BASE = {
   workspaceName: 'Workspace',
@@ -117,7 +125,7 @@ function roleForWorkspace(role: number): string {
 
 export function SettingsPage() {
   const { path, previewState, setPreviewState, navigate } = useApp();
-  const { workspace, projects, members, refresh, user } = usePlane();
+  const { workspace, projects, members, refresh, user, setProjects } = usePlane();
   const isProject = path.startsWith('/app/settings/project');
 
   if (!workspace) {
@@ -138,6 +146,7 @@ export function SettingsPage() {
       previewState={previewState}
       setPreviewState={setPreviewState}
       navigate={navigate}
+      setProjects={setProjects}
     />
   ) : (
     <WorkspaceSettingsPage
@@ -260,6 +269,7 @@ function ProjectSettingsPage({
   previewState,
   setPreviewState,
   navigate,
+  setProjects,
 }: {
   workspaceSlug: string;
   workspaceRole: number;
@@ -269,6 +279,7 @@ function ProjectSettingsPage({
   previewState: string;
   setPreviewState: (state: 'ready') => void;
   navigate: (path: string, options?: NavigateOptions) => void;
+  setProjects: ReturnType<typeof usePlane>['setProjects'];
 }) {
   const [projectId, setProjectId] = useState(() => getActiveProjectId(path, projects, lastProjectId) ?? '');
   const [category, setCategory] = useState(() => {
@@ -278,8 +289,10 @@ function ProjectSettingsPage({
   const [shellKey, setShellKey] = useState(0);
   const [states, setStates] = useState<PlaneState[]>([]);
   const [labels, setLabels] = useState<PlaneLabel[]>([]);
+  const [estimates, setEstimates] = useState<PlaneEstimate[]>([]);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(false);
 
   useEffect(() => {
@@ -303,34 +316,39 @@ function ProjectSettingsPage({
   }, [path, projects, category, projectId]);
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+  const projectKey = project?.id ?? '';
 
   useEffect(() => {
-    if (!project) return;
+    if (!projectKey) return;
     try {
-      const value = localStorage.getItem(`plane:board:always-show-statuses:${project.id}`);
+      const value = localStorage.getItem(`plane:board:always-show-statuses:${projectKey}`);
       setAlwaysShowStatuses(value !== 'false');
     } catch {
       setAlwaysShowStatuses(true);
     }
-  }, [project]);
+  }, [projectKey]);
 
   const load = useCallback(async () => {
-    if (!project) {
+    if (!projectKey) {
       setLoading(false);
       return;
     }
     setLoading(true);
     setFailure(null);
     try {
-      const core = await getProjectCore(workspaceSlug, project.id);
+      const [core, estimateList] = await Promise.all([
+        getProjectCore(workspaceSlug, projectKey),
+        getProjectEstimates(workspaceSlug, projectKey, true),
+      ]);
       setStates(core.states);
       setLabels(core.labels);
+      setEstimates(estimateList);
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'Could not load project settings.');
     } finally {
       setLoading(false);
     }
-  }, [workspaceSlug, project]);
+  }, [workspaceSlug, projectKey]);
 
   useEffect(() => {
     void load();
@@ -361,6 +379,73 @@ function ProjectSettingsPage({
   };
   const canManageGitHub = project.member_role === 20 || workspaceRole === 20 || workspaceRole === 15;
 
+  const patchProject = (projectIdToPatch: string, patch: Partial<PlaneProject>) => {
+    setProjects((previous) => previous.map((entry) => (entry.id === projectIdToPatch ? { ...entry, ...patch } : entry)));
+  };
+
+  const updateProjectFields = async (patch: Partial<PlaneProject> & Record<string, unknown>, errorMessage: string) => {
+    setActionError(null);
+    const previous = projects.find((entry) => entry.id === project.id) ?? project;
+    patchProject(project.id, patch);
+    try {
+      const updated = await updateProject(workspaceSlug, project.id, patch);
+      if (updated && typeof updated === 'object') patchProject(project.id, updated);
+      return true;
+    } catch (err) {
+      patchProject(project.id, previous);
+      setActionError(err instanceof Error ? err.message : errorMessage);
+      return false;
+    }
+  };
+
+  const reloadEstimates = async () => {
+    const list = await getProjectEstimates(workspaceSlug, project.id, true);
+    setEstimates(list);
+  };
+
+  const defaultCloseStateId = () =>
+    project.default_state ?? states.find((state) => state.group === 'cancelled')?.id ?? null;
+
+  const automationRules = useMemo(() => {
+    const archiveIn = Number(project.archive_in ?? 0);
+    const closeIn = Number(project.close_in ?? 0);
+    const defaultStateId = project.default_state ?? states.find((state) => state.group === 'cancelled')?.id ?? null;
+    return [
+      {
+        id: 'auto-archive',
+        type: 'auto-archive' as const,
+        title: 'Auto-archive',
+        enabled: archiveIn > 0,
+        month: archiveIn > 0 ? archiveIn : 1,
+      },
+      {
+        id: 'auto-close',
+        type: 'auto-close' as const,
+        title: 'Auto-close',
+        enabled: closeIn > 0,
+        month: closeIn > 0 ? closeIn : 1,
+        stateId: defaultStateId,
+      },
+    ];
+  }, [project.archive_in, project.close_in, project.default_state, states]);
+
+  const estimateItems = useMemo(
+    () =>
+      estimates.map((estimate) => ({
+        id: estimate.id,
+        name: estimate.name || 'Estimate',
+        type: estimate.type,
+        points: (estimate.points ?? []).map((point) => ({
+          id: point.id,
+          key: point.key,
+          value: point.value,
+          description: point.description,
+        })),
+        isActive: project.estimate === estimate.id,
+      })),
+    [estimates, project.estimate],
+  );
+
   const props = {
     ...PROJECT_BASE,
     projectName: project.name,
@@ -371,12 +456,29 @@ function ProjectSettingsPage({
       { id: 'f-cycles', label: 'Cycles', flag: 'PROJECT_CYCLES', enabled: Boolean(project.cycle_view), locked: false },
       { id: 'f-modules', label: 'Modules', flag: 'PROJECT_MODULES', enabled: Boolean(project.module_view), locked: false },
       { id: 'f-pages', label: 'Pages', flag: 'PROJECT_PAGES', enabled: Boolean(project.page_view), locked: false },
-      { id: 'f-intake', label: 'Intake', flag: 'PROJECT_INTAKE', enabled: Boolean(project.inbox_view), locked: false },
+      { id: 'f-intake', label: 'Intake', flag: 'PROJECT_INTAKE', enabled: Boolean(project.inbox_view ?? project.intake_view), locked: false },
     ],
-    labels: labels.map((label) => ({ id: label.id, name: label.name, color: label.color || 'gray' })),
-    states: states.map((state) => ({ id: state.id, name: state.name, group: state.group })),
-    estimates: [],
-    automationRules: [],
+    labels: labels.map((label) => ({ id: label.id, name: label.name, color: label.color || '#64748b' })),
+    states: states.map((state) => ({
+      id: state.id,
+      name: state.name,
+      group: state.group,
+      color: state.color,
+      sequence: state.sequence ?? state.order,
+      default: state.default,
+    })),
+    alwaysShowStatuses,
+    estimates: estimateItems,
+    automationRules,
+    actionError,
+    integrations:
+      category === 'integrations' ? (
+        <GitHubIntegrationPanel
+          workspaceSlug={workspaceSlug}
+          projectId={project.id}
+          canManage={canManageGitHub}
+        />
+      ) : null,
     loading: loading || previewState === 'loading',
     error: Boolean(failure) || previewState === 'error',
     onCategoryChange: (next: string) => {
@@ -385,24 +487,232 @@ function ProjectSettingsPage({
     },
     onSaveGeneral: async (general: { name?: string; description?: string }) => {
       try {
-        await updateProject(workspaceSlug, project.id, { name: general?.name || project.name, description_html: `<p>${(general?.description || '').replace(/</g, '&lt;')}</p>` });
+        await updateProjectFields(
+          {
+            name: general?.name || project.name,
+            description_html: `<p>${(general?.description || '').replace(/</g, '&lt;')}</p>`,
+          },
+          'Could not save project settings.',
+        );
       } catch (err) {
         setFailure(err instanceof Error ? err.message : 'Could not save project settings.');
       }
     },
-    onToggleFeature: async (feature: { flag: string }, enabled: boolean) => {
-      const fieldMap: Record<string, string> = {
-        PROJECT_CYCLES: 'cycle_view',
-        PROJECT_MODULES: 'module_view',
-        PROJECT_PAGES: 'page_view',
-        PROJECT_INTAKE: 'inbox_view',
-      };
-      const field = fieldMap[feature.flag];
+    onToggleFeature: (id: string, enabled: boolean) => {
+      const field = FEATURE_FIELDS[id];
       if (!field) return;
+      void updateProjectFields({ [field]: enabled }, 'Could not update feature.');
+    },
+    onCreateLabel: async (name: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) {
+        setActionError('Enter a label name.');
+        return;
+      }
+      setActionError(null);
       try {
-        await updateProject(workspaceSlug, project.id, { [field]: enabled });
+        const color = LABEL_COLORS[labels.length % LABEL_COLORS.length];
+        const created = await createProjectLabel(workspaceSlug, project.id, { name: trimmed, color });
+        setLabels((previous) => [...previous, created]);
+        invalidateProjectCache(project.id);
       } catch (err) {
-        setFailure(err instanceof Error ? err.message : 'Could not update feature.');
+        setActionError(err instanceof Error ? err.message : 'Could not create label.');
+      }
+    },
+    onDeleteLabel: async (id: string) => {
+      setActionError(null);
+      try {
+        await deleteProjectLabel(workspaceSlug, project.id, id);
+        setLabels((previous) => previous.filter((label) => label.id !== id));
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not delete label.');
+      }
+    },
+    onCreateState: async (payload: { name: string; color: string; group?: string }) => {
+      const trimmed = payload.name.trim();
+      if (!trimmed) {
+        setActionError('Enter a state name.');
+        return;
+      }
+      setActionError(null);
+      try {
+        const created = await createProjectState(workspaceSlug, project.id, {
+          name: trimmed,
+          color: payload.color || '#64748b',
+          group: payload.group || 'backlog',
+        });
+        setStates((previous) =>
+          [...previous, created].sort(
+            (a, b) => (a.sequence ?? a.order ?? 0) - (b.sequence ?? b.order ?? 0),
+          ),
+        );
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not create state.');
+      }
+    },
+    onUpdateState: async (id: string, changes: { name?: string; color?: string; group?: string }) => {
+      if (changes.name !== undefined && !changes.name.trim()) {
+        setActionError('Enter a state name.');
+        return;
+      }
+      setActionError(null);
+      try {
+        const payload = {
+          ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
+          ...(changes.color !== undefined ? { color: changes.color } : {}),
+          ...(changes.group !== undefined ? { group: changes.group } : {}),
+        };
+        const updated = await updateProjectState(workspaceSlug, project.id, id, payload);
+        setStates((previous) => previous.map((state) => (state.id === id ? { ...state, ...payload, ...(updated || {}) } : state)));
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not update state.');
+      }
+    },
+    onDeleteState: async (id: string) => {
+      setActionError(null);
+      try {
+        await deleteProjectState(workspaceSlug, project.id, id);
+        setStates((previous) => previous.filter((state) => state.id !== id));
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not delete state.');
+      }
+    },
+    onReorderStates: async (orderedIds: string[]) => {
+      if (orderedIds.length !== states.length) return;
+      const nextStates: PlaneState[] = [];
+      orderedIds.forEach((id, index) => {
+        const current = states.find((state) => state.id === id);
+        if (current) nextStates.push({ ...current, sequence: index * 15000 });
+      });
+      if (nextStates.length !== states.length) return;
+      setActionError(null);
+      setStates(nextStates);
+      try {
+        await Promise.all(
+          nextStates.map((state) =>
+            updateProjectState(workspaceSlug, project.id, state.id, { sequence: state.sequence }),
+          ),
+        );
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not save the state order.');
+        try {
+          const core = await getProjectCore(workspaceSlug, project.id, true);
+          setStates(core.states);
+        } catch {
+          /* keep the optimistic order */
+        }
+      }
+    },
+    onAlwaysShowStatusesChange: (next: boolean) => {
+      setAlwaysShowStatuses(next);
+      try {
+        localStorage.setItem(`plane:board:always-show-statuses:${project.id}`, String(next));
+      } catch {
+        /* storage unavailable */
+      }
+    },
+    onCreateEstimate: async (name: string, type: string) => {
+      const trimmed = name.trim();
+      if (!trimmed) {
+        setActionError('Enter an estimate name.');
+        return;
+      }
+      setActionError(null);
+      try {
+        await createProjectEstimate(workspaceSlug, project.id, {
+          estimate: { name: trimmed, type: type || 'categories' },
+          estimate_points: [],
+        });
+        await reloadEstimates();
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not create estimate.');
+      }
+    },
+    onDeleteEstimate: async (estimateId: string) => {
+      setActionError(null);
+      try {
+        await deleteProjectEstimate(workspaceSlug, project.id, estimateId);
+        setEstimates((previous) => previous.filter((estimate) => estimate.id !== estimateId));
+        if (project.estimate === estimateId) patchProject(project.id, { estimate: null });
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not delete estimate.');
+      }
+    },
+    onAddEstimatePoint: async (estimateId: string, value: string) => {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        setActionError('Enter an estimate point value.');
+        return;
+      }
+      setActionError(null);
+      try {
+        const estimate = estimates.find((entry) => entry.id === estimateId);
+        const keys = (estimate?.points ?? []).map((point) => point.key ?? 0);
+        const key = keys.length ? Math.max(...keys) + 1 : 1;
+        await createEstimatePoint(workspaceSlug, project.id, estimateId, { key, value: trimmed });
+        await reloadEstimates();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not add estimate point.');
+      }
+    },
+    onDeleteEstimatePoint: async (estimateId: string, pointId: string) => {
+      setActionError(null);
+      try {
+        await deleteEstimatePoint(workspaceSlug, project.id, estimateId, pointId);
+        await reloadEstimates();
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not delete estimate point.');
+      }
+    },
+    onSelectEstimate: async (estimateId: string) => {
+      await updateProjectFields({ estimate: estimateId }, 'Could not set the active estimate.');
+    },
+    onToggleAutomation: async (id: string, enabled: boolean) => {
+      if (id === 'auto-archive') {
+        const month = Number(project.archive_in ?? 0) > 0 ? Number(project.archive_in) : 1;
+        await updateProjectFields({ archive_in: enabled ? month : 0 }, 'Could not update automation.');
+        return;
+      }
+      if (id === 'auto-close') {
+        const month = Number(project.close_in ?? 0) > 0 ? Number(project.close_in) : 1;
+        await updateProjectFields(
+          enabled
+            ? { close_in: month, default_state: defaultCloseStateId() }
+            : { close_in: 0, default_state: null },
+          'Could not update automation.',
+        );
+      }
+    },
+    onSaveAutomation: async (rule: { id: string; type: string; enabled?: boolean; month?: number | null; stateId?: string | null }) => {
+      const month = Math.min(12, Math.max(1, Number(rule.month ?? 1)));
+      if (rule.type === 'auto-archive') {
+        await updateProjectFields({ archive_in: rule.enabled === false ? 0 : month }, 'Could not update automation.');
+        return;
+      }
+      if (rule.type === 'auto-close') {
+        await updateProjectFields(
+          {
+            close_in: rule.enabled === false ? 0 : month,
+            default_state: rule.enabled === false ? null : rule.stateId ?? defaultCloseStateId(),
+          },
+          'Could not update automation.',
+        );
+      }
+    },
+    onDeleteAutomation: async (id: string) => {
+      if (id === 'auto-archive') {
+        await updateProjectFields({ archive_in: 0 }, 'Could not update automation.');
+        return;
+      }
+      if (id === 'auto-close') {
+        await updateProjectFields({ close_in: 0, default_state: null }, 'Could not update automation.');
       }
     },
   };
@@ -421,64 +731,6 @@ function ProjectSettingsPage({
       <div className="ds-screen">
         <ProjectSettings key={shellKey} {...(props as any)} />
       </div>
-      {category === 'states' ? (
-        <div className="card stack" style={{ gap: 12 }}>
-          <div>
-            <h2 className="card-title">Status display and colors</h2>
-            <p className="card-sub">Choose accessible status colors from the predefined palette and control empty status visibility on the board.</p>
-          </div>
-          <label className="row" style={{ gap: 8 }}>
-            <input
-              type="checkbox"
-              checked={alwaysShowStatuses}
-              onChange={(e) => {
-                const next = e.target.checked;
-                setAlwaysShowStatuses(next);
-                try {
-                  localStorage.setItem(`plane:board:always-show-statuses:${project.id}`, String(next));
-                } catch {
-                  /* storage unavailable */
-                }
-              }}
-            />
-            Always show statuses even if empty
-          </label>
-          <div className="state-color-list">
-            {states.map((state) => (
-              <div key={state.id} className="state-color-row">
-                <strong style={{ minWidth: 120, fontSize: 12 }}>{state.name}</strong>
-                <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                  {STATUS_PALETTE.map((swatch) => (
-                    <button
-                      key={swatch.value}
-                      type="button"
-                      className="state-color-swatch"
-                      style={{ background: swatch.value }}
-                      aria-label={`${swatch.name} for ${state.name}`}
-                      aria-pressed={state.color?.toLowerCase() === swatch.value}
-                      onClick={async () => {
-                        try {
-                          const updated = await updateProjectState(workspaceSlug, project.id, state.id, { color: swatch.value });
-                          setStates((prev) => prev.map((entry) => (entry.id === state.id ? { ...entry, ...updated, color: swatch.value } : entry)));
-                        } catch (err) {
-                          setFailure(err instanceof Error ? err.message : 'Could not update status color.');
-                        }
-                      }}
-                    />
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {category === 'integrations' ? (
-        <GitHubIntegrationPanel
-          workspaceSlug={workspaceSlug}
-          projectId={project.id}
-          canManage={canManageGitHub}
-        />
-      ) : null}
     </div>
   );
 }

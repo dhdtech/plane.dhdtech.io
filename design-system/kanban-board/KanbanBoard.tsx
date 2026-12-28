@@ -45,6 +45,8 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   swimlanes?: ReadonlyArray<{ id: string; label: string }>;
   /** Inline quick-add per column/lane. */
   quickAdd?: boolean;
+  /** Constrain the board to its parent's height and scroll each column body vertically. */
+  fillHeight?: boolean;
   onQuickAdd?: (payload: { columnId: string; laneId: string | null; label: string }) => void;
   /** Drag-to-delete zone and confirmation. */
   deletable?: boolean;
@@ -247,7 +249,7 @@ function CardList({ columnId, items, store, props, t, say, label, slotAt, slot, 
 export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function KanbanBoard(
   {
     id, columns, cards, lanes = [], keyboardMove = true, saving = false, error = null, status, label = null,
-    filterLabel = null, total = null, onMove, onCardOpen, onLaneToggle, swimlanes = [], quickAdd = false,
+    filterLabel = null, total = null, onMove, onCardOpen, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false,
     onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
     onLoadMore, loadingMore = false, loadMoreError = null, onRetryLoadMore, lazyRows = 0, subIssues = [],
     onSubIssueToggle, dragPreview, className, ...rest
@@ -824,6 +826,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           isArmed ? 'border-focus-ring motion-safe:scale-[1.005]' : 'border-border-card',
           // The frame is the container's: narrow fills it, wide uses lane widths.
           narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0',
+          fillHeight && !narrow ? 'min-h-0' : '',
         ].join(' ')}
       >
         {rail !== null && <div data-part="rail" aria-hidden="true" style={{ background: rail }} className={`h-[var(--space-1)] w-full shrink-0 [transform-origin:var(--origin-inline-start)] rounded-full ${over ? 'ds-at-risk-pulse' : 'ds-active-wash'}`} />}
@@ -860,7 +863,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
               : <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-text-muted">{col.count} / {col.wipLimit}</span>)}
           </span>
         </div>
-        {!collapsed && <div className={`flex min-w-0 grow flex-col rounded-sm ${GAP} ${isArmed ? 'bg-surface-selected' : ''}`}>{body}</div>}
+        {!collapsed && <div className={`flex min-w-0 grow flex-col rounded-sm ${GAP} ${isArmed ? 'bg-surface-selected' : ''} ${fillHeight && !narrow ? 'min-h-0 overflow-y-auto' : ''}`}>{body}</div>}
       </div>
     );
   };
@@ -882,7 +885,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
       onKeyDown={onKeyDown}
       onKeyDownCapture={onKeyDownCapture}
       onKeyUpCapture={onKeyUpCapture}
-      className={`group relative flex w-full min-w-0 flex-col gap-2 rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-default bg-surface-default p-3 text-text-body shadow-sm ds-suspends ${className ?? ''}`}
+      className={`group relative flex w-full min-w-0 flex-col gap-2 rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-default bg-surface-default p-3 text-text-body shadow-sm ds-suspends ${fillHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`}
     >
       <div data-part="toolbar" role="toolbar" className="flex flex-wrap items-center gap-2">
         <div className={`relative ${narrow ? 'w-full' : ''}`}>
@@ -942,9 +945,9 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
 
       {loading ? (
         // The skeleton mirrors the loaded tree so the reserved height matches.
-        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP}`}>
+        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1' : ''}`}>
           {visibleCols.map((c) => (
-            <div key={c.id} className={`flex min-w-0 flex-col rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-2 ${GAP} ${narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0'}`}>
+            <div key={c.id} className={`flex min-w-0 flex-col rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-2 ${GAP} ${narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0'} ${fillHeight && !narrow ? 'min-h-0' : ''}`}>
               <div data-part="column-header" className={`flex ${narrow ? 'flex-col gap-1' : 'items-baseline justify-between gap-1'}`}>
                 <span data-part="skeleton" className="block h-[var(--component-field-height)] w-24 rounded-sm bg-[color:color-mix(in_srgb,var(--color-surface-sunken)_calc(var(--opacity-surface-faint)*100%),transparent)] ds-pulse" />
                 <span data-part="skeleton" className="block h-[var(--component-field-height)] w-8 shrink-0 rounded-full bg-[color:color-mix(in_srgb,var(--color-surface-sunken)_calc(var(--opacity-surface-faint)*100%),transparent)] ds-pulse" />
@@ -965,7 +968,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           ))}
         </div>
       ) : (
-        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
+        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1' : ''}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
       )}
 
       {deletable && (

@@ -908,12 +908,8 @@ export function WorkItemsPage() {
   })();
 
   return (
-    <div className="page wi-page">
-      <PageHeader
-        eyebrow={project.name}
-        title="Work items"
-        subtitle="Board, list, spreadsheet, calendar and timeline views of work items in the project."
-      />
+    <div className="page wi-page" data-view={view}>
+      <PageHeader title={project.name} />
 
       {notice ? (
         <div className="notice-bar" role="status">
@@ -1360,6 +1356,7 @@ export function WorkItemsPage() {
               cards={cards}
               subIssues={boardSubIssues}
               quickAdd
+              fillHeight
               onMove={(moved) => {
                 void moveCard(moved);
               }}

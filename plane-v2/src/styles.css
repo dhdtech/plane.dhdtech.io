@@ -1281,6 +1281,31 @@ a {
   min-width: 100%;
   max-width: none;
 }
+/* Work items board: bound the page to the viewport below the 56px topbar so the
+   horizontal scrollbar stays visible instead of sitting below the fold. */
+@media (min-width: 761px) {
+  .app-content:has(> .wi-page[data-view="board"]) {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    height: calc(100vh - 56px);
+    height: calc(100dvh - 56px);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .wi-page[data-view="board"] {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .wi-page[data-view="board"] .board-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+  .wi-page[data-view="board"] .board-wrap > [data-ui="kanban-board"] {
+    height: 100%;
+  }
+}
 .board-wrap::-webkit-scrollbar {
   height: 10px;
 }

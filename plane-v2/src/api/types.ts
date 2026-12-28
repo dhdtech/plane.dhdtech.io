@@ -37,11 +37,16 @@ export interface PlaneProject {
   module_view?: boolean;
   page_view?: boolean;
   inbox_view?: boolean;
+  intake_view?: boolean;
   issue_views_view?: boolean;
   logo_props?: Record<string, unknown>;
   created_at?: string;
   updated_at?: string;
   intake_count?: number;
+  archive_in?: number;
+  close_in?: number;
+  default_state?: string | null;
+  estimate?: string | null;
 }
 
 export interface PlaneState {
@@ -283,6 +288,8 @@ export interface PlaneEstimate {
   id: string;
   name?: string;
   description?: string;
+  type?: string;
+  last_used?: boolean;
   points?: PlaneEstimatePoint[];
   project_id?: string;
   workspace_id?: string;

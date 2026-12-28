@@ -1,7 +1,16 @@
 /** Project settings shell: categories, feature flags, label/state/estimate editors and automation forms. */
-import { forwardRef, useState, type HTMLAttributes } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react';
+import { GripVertical } from 'lucide-react';
 import { Badge } from '../badge/Badge';
 import { Button } from '../button/Button';
+import { ColorPicker } from '../color-picker/ColorPicker';
 import { Dialog } from '../dialog/Dialog';
 import { InlineAlert } from '../inline-alert/InlineAlert';
 import { InputSelect } from '../input-select/InputSelect';
@@ -39,12 +48,25 @@ export interface ProjectState {
   id: string;
   name: string;
   group?: string;
+  color?: string;
+  sequence?: number;
+  default?: boolean;
+}
+
+export interface ProjectEstimatePointItem {
+  id: string;
+  key?: number;
+  value: string;
+  description?: string | null;
 }
 
 export interface ProjectEstimate {
   id: string;
   name: string;
+  type?: string;
   value?: string;
+  points?: Array<ProjectEstimatePointItem>;
+  isActive?: boolean;
 }
 
 export interface ProjectAutomationRule {
@@ -55,6 +77,12 @@ export interface ProjectAutomationRule {
   stateId?: string | null;
   month?: number | null;
   day?: number | null;
+}
+
+export interface StateDraft {
+  name: string;
+  color: string;
+  group?: string;
 }
 
 export interface ProjectSettingsProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'onChange'> {
@@ -71,15 +99,24 @@ export interface ProjectSettingsProps extends Omit<HTMLAttributes<HTMLDivElement
   onCreateLabel?: (name: string) => void;
   onDeleteLabel?: (id: string) => void;
   states?: Array<ProjectState>;
-  onCreateState?: (name: string) => void;
+  onCreateState?: (payload: StateDraft) => void;
+  onUpdateState?: (id: string, changes: Partial<StateDraft>) => void;
   onDeleteState?: (id: string) => void;
+  onReorderStates?: (orderedIds: Array<string>) => void;
+  alwaysShowStatuses?: boolean;
+  onAlwaysShowStatusesChange?: (next: boolean) => void;
   estimates?: Array<ProjectEstimate>;
-  onCreateEstimate?: (name: string) => void;
+  onCreateEstimate?: (name: string, type: string) => void;
   onDeleteEstimate?: (id: string) => void;
+  onAddEstimatePoint?: (estimateId: string, value: string) => void;
+  onDeleteEstimatePoint?: (estimateId: string, pointId: string) => void;
+  onSelectEstimate?: (id: string) => void;
   automationRules?: Array<ProjectAutomationRule>;
   onToggleAutomation?: (id: string, enabled: boolean) => void;
   onSaveAutomation?: (rule: ProjectAutomationRule) => void;
   onDeleteAutomation?: (id: string) => void;
+  integrations?: ReactNode;
+  actionError?: string | null;
   readOnly?: boolean;
   loading?: boolean;
   error?: boolean;
@@ -94,6 +131,8 @@ const EN: Record<string, string> = {
   states: 'States',
   estimates: 'Estimates',
   automation: 'Automation',
+  integrations: 'Integrations',
+  noIntegrations: 'No integrations available.',
   name: 'Project name',
   identifier: 'Identifier',
   description: 'Description',
@@ -107,10 +146,25 @@ const EN: Record<string, string> = {
   addLabel: 'Add label',
   labelName: 'Label name',
   delete: 'Delete',
+  edit: 'Edit',
   addState: 'Add state',
   stateName: 'State name',
+  color: 'Color',
+  group: 'Group',
+  dragToReorder: 'Drag to reorder',
+  alwaysShowStatuses: 'Always show statuses even if empty',
   addEstimate: 'Add estimate',
   estimateName: 'Estimate name',
+  estimateType: 'Type',
+  typeCategories: 'Categories',
+  typePoints: 'Points',
+  points: 'Points',
+  noPoints: 'No estimate points yet.',
+  pointValue: 'Point value',
+  addPoint: 'Add point',
+  deletePoint: 'Delete point',
+  active: 'Active',
+  useEstimate: 'Use for project',
   autoArchive: 'Auto-archive',
   autoClose: 'Auto-close',
   customRule: 'Custom rule',
@@ -119,18 +173,44 @@ const EN: Record<string, string> = {
   state: 'Target state',
   schedule: 'Schedule',
   scheduleValue: '{month} {day}',
-  scheduleUnset: 'No schedule',
+  scheduleMonths: 'Every {months} months',
+  scheduleUnset: 'Off',
   chooseSchedule: 'Choose schedule',
   saveRule: 'Save rule',
   month: 'Month',
   day: 'Day',
   apply: 'Apply',
   cancel: 'Cancel',
-  monthTitle: 'Schedule month and day',
+  monthTitle: 'Schedule month',
   on: 'On',
   off: 'Off',
   categoriesLabel: 'Settings categories',
+  stateGroups: 'backlog:Backlog,unstarted:Todo,started:In progress,completed:Completed,cancelled:Cancelled',
 };
+
+const STATE_PALETTE = [
+  '#64748b',
+  '#2563eb',
+  '#0891b2',
+  '#16a34a',
+  '#d97706',
+  '#dc2626',
+  '#7c3aed',
+  '#db2777',
+];
+
+const EMPTY_AUTOMATION_RULES: Array<ProjectAutomationRule> = [];
+const STATE_GROUPS: Array<Option> = [
+  { value: 'backlog', label: 'Backlog' },
+  { value: 'unstarted', label: 'Todo' },
+  { value: 'started', label: 'In progress' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+const ESTIMATE_TYPES: Array<Option> = [
+  { value: 'categories', label: 'Categories' },
+  { value: 'points', label: 'Points' },
+];
 
 const FOCUS =
   'focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width)] focus-visible:ring-focus-ring focus-visible:ring-offset-[length:var(--focus-ring-offset)] focus-visible:ring-offset-surface-default';
@@ -138,7 +218,7 @@ const ROOT = 'flex w-full min-w-0 max-w-full flex-col gap-4 text-text-body';
 const HEADER = 'flex w-full min-w-0 flex-col gap-1';
 const TITLE = 'm-0 text-heading font-semibold text-text-heading';
 const LAYOUT = 'flex w-full min-w-0 flex-col gap-4 md:flex-row';
-const NAV = 'flex w-full min-w-0 flex-wrap gap-1 md:w-48 md:flex-col';
+const NAV = 'flex min-w-0 flex-wrap gap-1 md:w-48 md:shrink-0 md:flex-col';
 const CATEGORY = `inline-flex min-h-[var(--component-field-height)] min-w-[var(--component-field-height)] items-center rounded-md px-3 text-start text-body text-text-body hover:bg-surface-hover aria-[current=true]:bg-surface-selected ${FOCUS}`;
 const CONTENT = 'flex min-w-0 flex-1 flex-col gap-4';
 const SECTION = 'flex w-full min-w-0 flex-col gap-3 rounded-lg border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-4';
@@ -148,6 +228,10 @@ const TEXT = 'min-w-0 flex-1 text-body text-text-body break-words';
 const MUTED = 'text-caption text-text-muted';
 const FIELD_ROW = 'flex w-full min-w-0 flex-wrap items-end gap-2';
 const FLAG = 'rounded-sm bg-surface-hover px-2 py-1 font-mono text-caption text-text-muted';
+const SWITCH_CONTROL = `inline-flex min-h-[var(--component-field-height)] min-w-[var(--component-field-height)] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-full px-1 disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)] ${FOCUS}`;
+const SWITCH_TRACK = 'relative inline-flex h-[var(--size-6)] w-[var(--size-10)] shrink-0 items-center rounded-full border-[length:var(--border-width-hairline)] motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard';
+const SWITCH_KNOB = 'absolute top-1/2 size-[var(--icon-size-sm)] -translate-y-1/2 rounded-full shadow-sm motion-safe:transition-[left,scale] motion-safe:duration-[var(--duration-aggressive)] motion-safe:ease-[var(--easing-standard)]';
+const SWATCH = 'inline-block size-[var(--size-4)] shrink-0 rounded-full border-[length:var(--border-width-hairline)] border-border-default';
 
 /**
  * Project settings shell with category navigation and editable settings sections.
@@ -168,14 +252,23 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
     onDeleteLabel,
     states = [],
     onCreateState,
+    onUpdateState,
     onDeleteState,
+    onReorderStates,
+    alwaysShowStatuses = false,
+    onAlwaysShowStatusesChange,
     estimates = [],
     onCreateEstimate,
     onDeleteEstimate,
-    automationRules = [],
+    onAddEstimatePoint,
+    onDeleteEstimatePoint,
+    onSelectEstimate,
+    automationRules = EMPTY_AUTOMATION_RULES,
     onToggleAutomation,
     onSaveAutomation,
     onDeleteAutomation,
+    integrations,
+    actionError = null,
     readOnly = false,
     loading = false,
     error = false,
@@ -208,19 +301,33 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const [draft, setDraft] = useState<ProjectGeneral>(general ?? { name: projectName, identifier: '', description: '' });
   const [labelName, setLabelName] = useState('');
   const [stateName, setStateName] = useState('');
+  const [stateColor, setStateColor] = useState(STATE_PALETTE[0]);
+  const [stateGroup, setStateGroup] = useState('backlog');
+  const [editingStateId, setEditingStateId] = useState<string | null>(null);
+  const [editStateName, setEditStateName] = useState('');
+  const [editStateColor, setEditStateColor] = useState(STATE_PALETTE[0]);
+  const [editStateGroup, setEditStateGroup] = useState('backlog');
+  const [dragStateId, setDragStateId] = useState<string | null>(null);
+  const [dragOverStateId, setDragOverStateId] = useState<string | null>(null);
   const [estimateName, setEstimateName] = useState('');
+  const [estimateType, setEstimateType] = useState('categories');
+  const [pointDrafts, setPointDrafts] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Array<ProjectAutomationRule>>(automationRules);
   const [modalRuleId, setModalRuleId] = useState<string | null>(null);
   const [monthDraft, setMonthDraft] = useState('1');
-  const [dayDraft, setDayDraft] = useState('1');
+
+  useEffect(() => {
+    setRules(automationRules);
+  }, [automationRules]);
 
   const months = Array.from({ length: 12 }, (_, i) => i + 1);
-  const days = Array.from({ length: 31 }, (_, i) => i + 1);
   const monthFmt = new Intl.DateTimeFormat(locale, { month: 'long' });
   const numFmt = new Intl.NumberFormat(locale);
   const monthOptions: Array<Option> = months.map((m) => ({ value: String(m), label: `${numFmt.format(m)} ${monthFmt.format(new Date(2026, m - 1, 1))}` }));
-  const dayOptions: Array<Option> = days.map((d) => ({ value: String(d), label: numFmt.format(d) }));
   const stateOptions: Array<Option> = states.map((s) => ({ value: s.id, label: s.name }));
+  const cancelledStateOptions: Array<Option> = states.filter((s) => s.group === 'cancelled').map((s) => ({ value: s.id, label: s.name }));
+  const closeStateOptions = cancelledStateOptions.length ? cancelledStateOptions : stateOptions;
+  const stateGroupLabel = (group?: string) => STATE_GROUPS.find((g) => g.value === group)?.label ?? group ?? '';
   const typeLabel = (type: ProjectAutomationRule['type']) => t(type === 'auto-archive' ? 'autoArchive' : type === 'auto-close' ? 'autoClose' : 'customRule');
   const titleOf = (rule: ProjectAutomationRule) => rule.title ?? typeLabel(rule.type);
 
@@ -232,14 +339,80 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const openSchedule = (rule: ProjectAutomationRule) => {
     setModalRuleId(rule.id);
     setMonthDraft(String(rule.month ?? 1));
-    setDayDraft(String(rule.day ?? 1));
+  };
+
+  const saveRule = (rule: ProjectAutomationRule) => {
+    setRules((prev) => prev.map((r) => (r.id === rule.id ? rule : r)));
+    onSaveAutomation?.(rule);
   };
 
   const applySchedule = () => {
     if (!modalRuleId) return;
-    setRules((prev) => prev.map((r) => (r.id === modalRuleId ? { ...r, month: Number(monthDraft), day: Number(dayDraft) } : r)));
+    const next = { ...(rules.find((r) => r.id === modalRuleId) ?? {}), month: Number(monthDraft) } as ProjectAutomationRule;
+    if (!next.id) return;
     setModalRuleId(null);
+    saveRule(next);
   };
+
+  const updateRuleState = (rule: ProjectAutomationRule, stateId: string) => {
+    saveRule({ ...rule, stateId });
+  };
+
+  const stateDrop = (event: ReactDragEvent<HTMLElement>, targetId: string) => {
+    event.preventDefault();
+    const sourceId = dragStateId ?? '';
+    setDragStateId(null);
+    setDragOverStateId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const ids = states.map((s) => s.id);
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, sourceId);
+    onReorderStates?.(ids);
+  };
+
+  const startStateEdit = (state: ProjectState) => {
+    setEditingStateId(state.id);
+    setEditStateName(state.name);
+    setEditStateColor(state.color || STATE_PALETTE[0]);
+    setEditStateGroup(state.group || 'backlog');
+  };
+
+  const submitStateEdit = (stateId: string) => {
+    onUpdateState?.(stateId, { name: editStateName, color: editStateColor, group: editStateGroup });
+    setEditingStateId(null);
+  };
+
+  const switchControl = (
+    checked: boolean,
+    label: string,
+    part: string,
+    onToggle: () => void,
+    switchDisabled: boolean,
+  ) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      data-part={part}
+      disabled={switchDisabled}
+      onClick={onToggle}
+      className={SWITCH_CONTROL}
+    >
+      <span
+        aria-hidden="true"
+        className={`${SWITCH_TRACK} ${checked ? 'border-transparent bg-surface-brand' : 'border-border-control bg-surface-sunken'}`}
+      >
+        <span
+          className={`${SWITCH_KNOB} ${checked ? 'start-[calc(100%-var(--icon-size-sm))] bg-surface-raised' : 'start-[var(--border-width-thin)] bg-text-body'}`}
+        />
+      </span>
+      <span className="whitespace-nowrap text-caption text-text-muted">{checked ? t('on') : t('off')}</span>
+    </button>
+  );
 
   return (
     <div
@@ -279,7 +452,9 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
           ))}
         </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className={CONTENT}>
+          {actionError ? <InlineAlert tone="error" title={actionError} /> : null}
+
           <section data-part="section" data-section="general" hidden={category !== 'general'} className={SECTION} aria-label={t('general')}>
             <div data-part="form" className="flex w-full min-w-0 flex-col gap-3">
               <InputText label={t('name')} value={draft.name} disabled={blocked} onChange={(v) => setDraft({ ...draft, name: v })} />
@@ -299,16 +474,13 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                 <li key={feature.id} data-part="feature" className={ROW}>
                   <span className={TEXT}>{feature.label}</span>
                   <code data-part="feature-flag" className={FLAG}>{t('featureFlag', { flag: feature.flag })}</code>
-                  <Button
-                    role="switch"
-                    aria-checked={feature.enabled}
-                    aria-label={feature.enabled ? t('disableFeature', { label: feature.label }) : t('enableFeature', { label: feature.label })}
-                    data-part="feature-toggle"
-                    disabled={blocked || feature.locked}
-                    onClick={() => onToggleFeature?.(feature.id, !feature.enabled)}
-                  >
-                    {feature.enabled ? t('on') : t('off')}
-                  </Button>
+                  {switchControl(
+                    feature.enabled,
+                    feature.enabled ? t('disableFeature', { label: feature.label }) : t('enableFeature', { label: feature.label }),
+                    'feature-toggle',
+                    () => onToggleFeature?.(feature.id, !feature.enabled),
+                    blocked || Boolean(feature.locked),
+                  )}
                 </li>
               ))}
             </ul>
@@ -316,14 +488,25 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
 
           <section data-part="section" data-section="labels" hidden={category !== 'labels'} className={SECTION} aria-label={t('labels')}>
             <div className={FIELD_ROW}>
-              <InputText label={t('labelName')} value={labelName} disabled={blocked} onChange={setLabelName} />
-              <Button data-part="add-label" disabled={blocked} onClick={() => onCreateLabel?.(labelName)}>{t('addLabel')}</Button>
+              <div className="min-w-[180px] flex-1">
+                <InputText label={t('labelName')} value={labelName} disabled={blocked} onChange={setLabelName} />
+              </div>
+              <Button
+                data-part="add-label"
+                disabled={blocked}
+                onClick={() => {
+                  onCreateLabel?.(labelName);
+                  setLabelName('');
+                }}
+              >
+                {t('addLabel')}
+              </Button>
             </div>
             <ul data-part="label-list" className={LIST}>
               {labels.map((label) => (
                 <li key={label.id} data-part="label-row" className={ROW}>
+                  <span aria-hidden="true" data-part="label-color" style={{ background: label.color || STATE_PALETTE[0] }} className={SWATCH} />
                   <span className={TEXT}>{label.name}</span>
-                  <Badge tone="neutral" label={label.color ?? 'neutral'} />
                   <Button variant="ghost" data-part="delete-label" disabled={blocked} onClick={() => onDeleteLabel?.(label.id)}>{t('delete')}</Button>
                 </li>
               ))}
@@ -332,31 +515,193 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
 
           <section data-part="section" data-section="states" hidden={category !== 'states'} className={SECTION} aria-label={t('states')}>
             <div className={FIELD_ROW}>
-              <InputText label={t('stateName')} value={stateName} disabled={blocked} onChange={setStateName} />
-              <Button data-part="add-state" disabled={blocked} onClick={() => onCreateState?.(stateName)}>{t('addState')}</Button>
+              <div className="min-w-[160px] flex-1">
+                <InputText label={t('stateName')} value={stateName} disabled={blocked} onChange={setStateName} />
+              </div>
+              <div className="min-w-[140px] flex-1">
+                <InputSelect label={t('group')} options={STATE_GROUPS} value={stateGroup} disabled={blocked} onChange={(v) => setStateGroup(String(v))} />
+              </div>
+              <div className="min-w-[180px] flex-1">
+                <ColorPicker label={t('color')} value={stateColor} presets={STATE_PALETTE} disabled={blocked} onChange={setStateColor} />
+              </div>
+              <Button
+                data-part="add-state"
+                disabled={blocked}
+                onClick={() => {
+                  onCreateState?.({ name: stateName, color: stateColor, group: stateGroup });
+                  setStateName('');
+                }}
+              >
+                {t('addState')}
+              </Button>
             </div>
+            <label className="flex w-fit items-center gap-2 text-body text-text-body">
+              <input
+                type="checkbox"
+                data-part="always-show-statuses"
+                checked={Boolean(alwaysShowStatuses)}
+                disabled={blocked}
+                onChange={(event) => onAlwaysShowStatusesChange?.(event.target.checked)}
+              />
+              <span>{t('alwaysShowStatuses')}</span>
+            </label>
             <ul data-part="state-list" className={LIST}>
-              {states.map((state) => (
-                <li key={state.id} data-part="state" className={ROW}>
-                  <span className={TEXT}>{state.name}{state.group ? ` · ${state.group}` : ''}</span>
-                  <Button variant="ghost" data-part="delete-state" disabled={blocked} onClick={() => onDeleteState?.(state.id)}>{t('delete')}</Button>
-                </li>
-              ))}
+              {states.map((state) => {
+                const editing = editingStateId === state.id;
+                const isOver = dragOverStateId === state.id;
+                return (
+                  <li
+                    key={state.id}
+                    data-part="state"
+                    draggable={!blocked && !editing}
+                    onDragStart={(event) => {
+                      setDragStateId(state.id);
+                      try {
+                        event.dataTransfer?.setData('text/plain', state.id);
+                        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+                      } catch {
+                        /* jsdom */
+                      }
+                    }}
+                    onDragOver={(event) => {
+                      if (!dragStateId) return;
+                      event.preventDefault();
+                      if (dragStateId !== state.id) setDragOverStateId(state.id);
+                    }}
+                    onDrop={(event) => stateDrop(event, state.id)}
+                    onDragEnd={() => {
+                      setDragStateId(null);
+                      setDragOverStateId(null);
+                    }}
+                    className={`${ROW} ${isOver ? 'border-focus-ring bg-surface-selected' : ''}`}
+                  >
+                    {editing ? (
+                      <div className={FIELD_ROW}>
+                        <div className="min-w-[160px] flex-1">
+                          <InputText label={t('stateName')} value={editStateName} disabled={blocked} onChange={setEditStateName} />
+                        </div>
+                        <div className="min-w-[140px] flex-1">
+                          <InputSelect label={t('group')} options={STATE_GROUPS} value={editStateGroup} disabled={blocked} onChange={(v) => setEditStateGroup(String(v))} />
+                        </div>
+                        <div className="min-w-[180px] flex-1">
+                          <ColorPicker label={t('color')} value={editStateColor} presets={STATE_PALETTE} disabled={blocked} onChange={setEditStateColor} />
+                        </div>
+                        <Button data-part="save-state" disabled={blocked} onClick={() => submitStateEdit(state.id)}>{t('save')}</Button>
+                        <Button variant="ghost" data-part="cancel-state" onClick={() => setEditingStateId(null)}>{t('cancel')}</Button>
+                      </div>
+                    ) : (
+                      <>
+                        <span aria-hidden="true" title={t('dragToReorder')} className="inline-flex shrink-0 cursor-grab text-text-muted">
+                          <GripVertical className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)]" />
+                        </span>
+                        <span aria-hidden="true" style={{ background: state.color || STATE_PALETTE[0] }} className={SWATCH} />
+                        <span className={TEXT}>
+                          {state.name}
+                          {state.group ? <span className={MUTED}> · {stateGroupLabel(state.group)}</span> : null}
+                          {state.default ? <span className={MUTED}> · Default</span> : null}
+                        </span>
+                        <Button variant="ghost" data-part="edit-state" disabled={blocked} onClick={() => startStateEdit(state)}>{t('edit')}</Button>
+                        <Button variant="ghost" data-part="delete-state" disabled={blocked} onClick={() => onDeleteState?.(state.id)}>{t('delete')}</Button>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
           <section data-part="section" data-section="estimates" hidden={category !== 'estimates'} className={SECTION} aria-label={t('estimates')}>
             <div className={FIELD_ROW}>
-              <InputText label={t('estimateName')} value={estimateName} disabled={blocked} onChange={setEstimateName} />
-              <Button data-part="add-estimate" disabled={blocked} onClick={() => onCreateEstimate?.(estimateName)}>{t('addEstimate')}</Button>
+              <div className="min-w-[180px] flex-1">
+                <InputText label={t('estimateName')} value={estimateName} disabled={blocked} onChange={setEstimateName} />
+              </div>
+              <div className="min-w-[150px] flex-1">
+                <InputSelect label={t('estimateType')} options={ESTIMATE_TYPES} value={estimateType} disabled={blocked} onChange={(v) => setEstimateType(String(v))} />
+              </div>
+              <Button
+                data-part="add-estimate"
+                disabled={blocked}
+                onClick={() => {
+                  onCreateEstimate?.(estimateName, estimateType);
+                  setEstimateName('');
+                }}
+              >
+                {t('addEstimate')}
+              </Button>
             </div>
             <ul data-part="estimate-list" className={LIST}>
-              {estimates.map((estimate) => (
-                <li key={estimate.id} data-part="estimate" className={ROW}>
-                  <span className={TEXT}>{estimate.name}{estimate.value ? ` · ${estimate.value}` : ''}</span>
-                  <Button variant="ghost" data-part="delete-estimate" disabled={blocked} onClick={() => onDeleteEstimate?.(estimate.id)}>{t('delete')}</Button>
-                </li>
-              ))}
+              {estimates.map((estimate) => {
+                const points = [...(estimate.points ?? [])].sort((a, b) => (a.key ?? 0) - (b.key ?? 0));
+                const draftValue = pointDrafts[estimate.id] ?? '';
+                return (
+                  <li key={estimate.id} data-part="estimate" className={ROW}>
+                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="text-body text-text-heading">{estimate.name}</strong>
+                        {estimate.type ? <span className={MUTED}>{estimate.type}</span> : null}
+                        {estimate.isActive ? <Badge tone="brand" label={t('active')} /> : null}
+                        {points.length ? (
+                          <span className="flex flex-wrap items-center gap-1">
+                            {points.map((point) => (
+                              <span key={point.id} data-part="estimate-point" className="inline-flex items-center gap-1 rounded-sm border-[length:var(--border-width-hairline)] border-border-default px-2 py-1 text-caption text-text-body">
+                                <span className="tabular-nums">{point.key ?? ''}</span>
+                                <span>{point.value}</span>
+                                {onDeleteEstimatePoint ? (
+                                  <button
+                                    type="button"
+                                    data-part="delete-estimate-point"
+                                    aria-label={`${t('deletePoint')} ${point.value}`}
+                                    disabled={blocked}
+                                    onClick={() => onDeleteEstimatePoint(estimate.id, point.id)}
+                                    className={`inline-flex size-[var(--size-6)] items-center justify-center rounded-full text-text-muted hover:bg-surface-hover ${FOCUS}`}
+                                  >
+                                    ×
+                                  </button>
+                                ) : null}
+                              </span>
+                            ))}
+                          </span>
+                        ) : estimate.value ? (
+                          <span className={MUTED}>{estimate.value}</span>
+                        ) : (
+                          <span className={MUTED}>{t('noPoints')}</span>
+                        )}
+                      </div>
+                      <div className={FIELD_ROW}>
+                        <div className="min-w-[140px] flex-1">
+                          <InputText
+                            label={t('pointValue')}
+                            value={draftValue}
+                            disabled={blocked}
+                            onChange={(v) => setPointDrafts((prev) => ({ ...prev, [estimate.id]: v }))}
+                          />
+                        </div>
+                        <Button
+                          data-part="add-estimate-point"
+                          disabled={blocked}
+                          onClick={() => {
+                            onAddEstimatePoint?.(estimate.id, draftValue);
+                            setPointDrafts((prev) => ({ ...prev, [estimate.id]: '' }));
+                          }}
+                        >
+                          {t('addPoint')}
+                        </Button>
+                      </div>
+                    </div>
+                    {onSelectEstimate ? (
+                      <Button
+                        variant="secondary"
+                        data-part="select-estimate"
+                        disabled={blocked || Boolean(estimate.isActive)}
+                        onClick={() => onSelectEstimate(estimate.id)}
+                      >
+                        {estimate.isActive ? t('active') : t('useEstimate')}
+                      </Button>
+                    ) : null}
+                    <Button variant="ghost" data-part="delete-estimate" disabled={blocked} onClick={() => onDeleteEstimate?.(estimate.id)}>{t('delete')}</Button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
@@ -366,35 +711,38 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                 <li key={rule.id} data-part="automation-rule" className={ROW}>
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <strong className="text-body text-text-heading">{titleOf(rule)}</strong>
-                    <InputSelect
-                      label={t('state')}
-                      options={stateOptions}
-                      value={rule.stateId ?? ''}
-                      disabled={blocked}
-                      onChange={(v) => setRules((prev) => prev.map((r) => (r.id === rule.id ? { ...r, stateId: String(v) } : r)))}
-                    />
+                    {rule.type === 'auto-close' ? (
+                      <InputSelect
+                        label={t('state')}
+                        options={closeStateOptions}
+                        value={rule.stateId ?? ''}
+                        disabled={blocked || !rule.enabled}
+                        onChange={(v) => updateRuleState(rule, String(v))}
+                      />
+                    ) : null}
                     <span data-part="month-summary" className={MUTED}>
-                      {rule.month && rule.day
-                        ? t('scheduleValue', { month: monthFmt.format(new Date(2026, rule.month - 1, 1)), day: numFmt.format(rule.day) })
+                      {rule.enabled
+                        ? t('scheduleMonths', { months: rule.month ?? 1 })
                         : t('scheduleUnset')}
                     </span>
                   </div>
-                  <Button data-part="month-select" disabled={blocked} onClick={() => openSchedule(rule)}>{t('chooseSchedule')}</Button>
-                  <Button
-                    role="switch"
-                    aria-checked={rule.enabled}
-                    aria-label={rule.enabled ? t('disableRule', { title: titleOf(rule) }) : t('enableRule', { title: titleOf(rule) })}
-                    data-part="automation-toggle"
-                    disabled={blocked}
-                    onClick={() => onToggleAutomation?.(rule.id, !rule.enabled)}
-                  >
-                    {rule.enabled ? t('on') : t('off')}
-                  </Button>
+                  <Button data-part="month-select" disabled={blocked || !rule.enabled} onClick={() => openSchedule(rule)}>{t('chooseSchedule')}</Button>
+                  {switchControl(
+                    rule.enabled,
+                    rule.enabled ? t('disableRule', { title: titleOf(rule) }) : t('enableRule', { title: titleOf(rule) }),
+                    'automation-toggle',
+                    () => onToggleAutomation?.(rule.id, !rule.enabled),
+                    blocked,
+                  )}
                   <Button data-part="save-auto" disabled={blocked} onClick={() => onSaveAutomation?.(rule)}>{t('saveRule')}</Button>
                   <Button variant="ghost" data-part="delete-auto" disabled={blocked} onClick={() => onDeleteAutomation?.(rule.id)}>{t('delete')}</Button>
                 </li>
               ))}
             </ul>
+          </section>
+
+          <section data-part="section" data-section="integrations" hidden={category !== 'integrations'} className={SECTION} aria-label={t('integrations')}>
+            {integrations ?? <span className={MUTED}>{t('noIntegrations')}</span>}
           </section>
         </div>
       </div>
@@ -408,7 +756,6 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
         content={
           <div className="flex w-full min-w-0 flex-col gap-3">
             <InputSelect label={t('month')} options={monthOptions} value={monthDraft} onChange={(v) => setMonthDraft(String(v))} />
-            <InputSelect label={t('day')} options={dayOptions} value={dayDraft} onChange={(v) => setDayDraft(String(v))} />
           </div>
         }
         footer={
