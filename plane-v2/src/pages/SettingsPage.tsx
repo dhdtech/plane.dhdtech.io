@@ -19,7 +19,10 @@ import {
   getProjectEstimates,
   getTicketTypes,
   invalidateProjectCache,
+  updateEstimatePoint,
   updateProject,
+  updateProjectEstimate,
+  updateProjectLabel,
   updateProjectState,
   updateWorkspace,
 } from '../api/data';
@@ -529,6 +532,26 @@ function ProjectSettingsPage({
         setActionError(err instanceof Error ? err.message : 'Could not delete label.');
       }
     },
+    onUpdateLabel: async (id: string, changes: { name?: string; color?: string }) => {
+      if (changes.name !== undefined && !changes.name.trim()) {
+        setActionError('Enter a label name.');
+        return;
+      }
+      setActionError(null);
+      try {
+        const payload = {
+          ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
+          ...(changes.color !== undefined ? { color: changes.color } : {}),
+        };
+        const updated = await updateProjectLabel(workspaceSlug, project.id, id, payload);
+        setLabels((previous) =>
+          previous.map((label) => (label.id === id ? { ...label, ...payload, ...(updated || {}) } : label)),
+        );
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not update label.');
+      }
+    },
     onCreateState: async (payload: { name: string; color: string; group?: string }) => {
       const trimmed = payload.name.trim();
       if (!trimmed) {
@@ -634,6 +657,37 @@ function ProjectSettingsPage({
         setActionError(err instanceof Error ? err.message : 'Could not create estimate.');
       }
     },
+    onUpdateEstimate: async (id: string, changes: { name?: string; type?: string }) => {
+      if (changes.name !== undefined && !changes.name.trim()) {
+        setActionError('Enter an estimate name.');
+        return;
+      }
+      setActionError(null);
+      const estimate = estimates.find((entry) => entry.id === id);
+      if (!estimate) return;
+      const existingPoints = (estimate.points ?? []).map((point) => ({
+        id: point.id,
+        key: point.key ?? 0,
+        value: point.value,
+      }));
+      try {
+        const updated = await updateProjectEstimate(workspaceSlug, project.id, id, {
+          estimate: {
+            ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
+            ...(changes.type !== undefined ? { type: changes.type } : {}),
+          },
+          estimate_points: existingPoints,
+        });
+        if (updated && typeof updated === 'object') {
+          setEstimates((previous) => previous.map((entry) => (entry.id === id ? { ...entry, ...updated } : entry)));
+        } else {
+          await reloadEstimates();
+        }
+        invalidateProjectCache(project.id);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not update estimate.');
+      }
+    },
     onDeleteEstimate: async (estimateId: string) => {
       setActionError(null);
       try {
@@ -660,6 +714,34 @@ function ProjectSettingsPage({
         await reloadEstimates();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Could not add estimate point.');
+      }
+    },
+    onUpdateEstimatePoint: async (estimateId: string, pointId: string, changes: { value?: string; key?: number }) => {
+      if (changes.value !== undefined && !changes.value.trim()) {
+        setActionError('Enter an estimate point value.');
+        return;
+      }
+      setActionError(null);
+      const payload = {
+        ...(changes.value !== undefined ? { value: changes.value.trim() } : {}),
+        ...(changes.key !== undefined ? { key: changes.key } : {}),
+      };
+      try {
+        const updated = await updateEstimatePoint(workspaceSlug, project.id, estimateId, pointId, payload);
+        setEstimates((previous) =>
+          previous.map((entry) =>
+            entry.id === estimateId
+              ? {
+                  ...entry,
+                  points: (entry.points ?? []).map((point) =>
+                    point.id === pointId ? { ...point, ...payload, ...(updated || {}) } : point,
+                  ),
+                }
+              : entry,
+          ),
+        );
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not update estimate point.');
       }
     },
     onDeleteEstimatePoint: async (estimateId: string, pointId: string) => {

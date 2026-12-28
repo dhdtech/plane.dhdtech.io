@@ -7,10 +7,11 @@ import { loadAllProjectCores, type ProjectCore } from '../api/data';
 import type { PlaneIssue, PlaneProject } from '../api/types';
 import { ErrorBlock, LoadingBlock } from '../components/ui';
 import { TicketTypeIcon } from '../components/TicketTypeIcon';
+import { ApiTokensPanel, ChangePasswordPanel, NotificationPreferencesPanel } from '../components/ProfileSettingsPanels';
 
 export function ProfilePage() {
   const { previewState, setPreviewState } = useApp();
-  const { user, workspace, projects, ticketTypesById } = usePlane();
+  const { user, workspace, projects, ticketTypesById, refresh } = usePlane();
   const [activeSection, setActiveSection] = useState('profile');
   const [cores, setCores] = useState<Array<{ project: PlaneProject; core: ProjectCore }>>([]);
   const [loading, setLoading] = useState(true);
@@ -55,11 +56,24 @@ export function ProfilePage() {
   const completedCount = assigned.filter((row) => row.issue.state__group === 'completed').length;
   const pendingCount = assigned.filter((row) => row.issue.state__group !== 'completed' && row.issue.state__group !== 'cancelled').length;
 
+  const stateOrder = useMemo(() => {
+    const order = new Map<string, number>();
+    let index = 0;
+    for (const { core } of cores) {
+      for (const state of core.states) {
+        if (!order.has(state.name)) order.set(state.name, index++);
+      }
+    }
+    return order;
+  }, [cores]);
+
   const stateDistribution = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of assigned) counts.set(row.stateName, (counts.get(row.stateName) ?? 0) + 1);
-    return Array.from(counts.entries()).map(([label, count]) => ({ label, count }));
-  }, [assigned]);
+    return Array.from(counts.entries())
+      .sort((a, b) => (stateOrder.get(a[0]) ?? Number.MAX_SAFE_INTEGER) - (stateOrder.get(b[0]) ?? Number.MAX_SAFE_INTEGER))
+      .map(([label, count]) => ({ label, count }));
+  }, [assigned, stateOrder]);
 
   const priorityDistribution = useMemo(() => {
     const counts = new Map<string, number>();
@@ -105,6 +119,14 @@ export function ProfilePage() {
       stateDistribution: stateDistribution.length ? stateDistribution : [{ label: 'No work items', count: 0 }],
       priorityDistribution: priorityDistribution.length ? priorityDistribution : [{ label: 'None', count: 0 }],
       notificationPreferences: [],
+      notificationForm: <NotificationPreferencesPanel />,
+      securityForm: (
+        <ChangePasswordPanel
+          isPasswordAutoset={user?.is_password_autoset}
+          onChanged={() => { void refresh(); }}
+        />
+      ),
+      apiTokenForm: <ApiTokensPanel />,
       loading,
       error: Boolean(failure),
       disabled: false,
@@ -113,7 +135,7 @@ export function ProfilePage() {
       onToggleNotification: () => undefined,
       onClose: () => undefined,
     }),
-    [user, workspace, roleName, activeSection, assigned, completedCount, pendingCount, projects.length, stateDistribution, priorityDistribution, loading, failure, ticketTypesById],
+    [user, workspace, roleName, activeSection, assigned, completedCount, pendingCount, projects.length, stateDistribution, priorityDistribution, loading, failure, ticketTypesById, refresh],
   );
 
   if (previewState === 'loading' || loading) {

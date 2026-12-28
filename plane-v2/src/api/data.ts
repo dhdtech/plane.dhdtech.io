@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from './client';
 import type {
   PlaneActivityItem,
+  PlaneApiToken,
   PlaneComment,
   PlaneCycle,
   PlaneEstimate,
@@ -13,6 +14,7 @@ import type {
   PlaneLabel,
   PlaneModule,
   PlaneNotification,
+  PlaneNotificationPreference,
   PlanePage,
   PlaneProject,
   PlaneProjectMember,
@@ -226,6 +228,15 @@ export function createProjectLabel(
   return apiPost<PlaneLabel>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/`, data);
 }
 
+export function updateProjectLabel(
+  slug: string,
+  projectId: string,
+  labelId: string,
+  data: { name?: string; color?: string },
+): Promise<PlaneLabel> {
+  return apiPatch<PlaneLabel>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/${labelId}/`, data);
+}
+
 export function deleteProjectLabel(slug: string, projectId: string, labelId: string): Promise<void> {
   return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/issue-labels/${labelId}/`);
 }
@@ -253,6 +264,21 @@ export function createProjectEstimate(
   return apiPost<PlaneEstimate>(`/api/workspaces/${slug}/projects/${projectId}/estimates/`, payload);
 }
 
+export function updateProjectEstimate(
+  slug: string,
+  projectId: string,
+  estimateId: string,
+  payload: {
+    estimate?: { name?: string; type?: string };
+    estimate_points: Array<{ id: string; key?: number; value: string }>;
+  },
+): Promise<PlaneEstimate> {
+  return apiPatch<PlaneEstimate>(
+    `/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/`,
+    payload,
+  );
+}
+
 export function deleteProjectEstimate(slug: string, projectId: string, estimateId: string): Promise<void> {
   return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/`);
 }
@@ -265,6 +291,19 @@ export function createEstimatePoint(
 ): Promise<PlaneEstimatePoint> {
   return apiPost<PlaneEstimatePoint>(
     `/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/estimate-points/`,
+    data,
+  );
+}
+
+export function updateEstimatePoint(
+  slug: string,
+  projectId: string,
+  estimateId: string,
+  pointId: string,
+  data: { key?: number; value?: string },
+): Promise<PlaneEstimatePoint> {
+  return apiPatch<PlaneEstimatePoint>(
+    `/api/workspaces/${slug}/projects/${projectId}/estimates/${estimateId}/estimate-points/${pointId}/`,
     data,
   );
 }
@@ -358,4 +397,43 @@ export async function getWorkspaceStatusHistory(slug: string, projectIds?: strin
   const rows = Array.isArray(payload) ? payload : payload?.results;
   if (!Array.isArray(rows)) throw new Error('Status history response was incomplete.');
   return rows;
+}
+
+export function getNotificationPreferences(): Promise<PlaneNotificationPreference> {
+  return apiGet<PlaneNotificationPreference>('/api/users/me/notification-preferences/');
+}
+
+export function updateNotificationPreferences(
+  data: Partial<PlaneNotificationPreference>,
+): Promise<PlaneNotificationPreference> {
+  return apiPatch<PlaneNotificationPreference>('/api/users/me/notification-preferences/', data);
+}
+
+export function changePassword(data: { old_password?: string; new_password: string }): Promise<{ message?: string }> {
+  return apiPost<{ message?: string }>('/auth/change-password/', data);
+}
+
+export function getApiTokens(): Promise<PlaneApiToken[]> {
+  return apiGet<PlaneApiToken[] | { results?: PlaneApiToken[] }>('/api/users/api-tokens/').then((payload) =>
+    Array.isArray(payload) ? payload : payload?.results ?? [],
+  );
+}
+
+export function createApiToken(data: {
+  label: string;
+  description?: string;
+  expired_at?: string | null;
+}): Promise<PlaneApiToken> {
+  return apiPost<PlaneApiToken>('/api/users/api-tokens/', data);
+}
+
+export function updateApiToken(
+  id: string,
+  data: { label?: string; description?: string },
+): Promise<PlaneApiToken> {
+  return apiPatch<PlaneApiToken>(`/api/users/api-tokens/${id}/`, data);
+}
+
+export function deleteApiToken(id: string): Promise<void> {
+  return apiDelete<void>(`/api/users/api-tokens/${id}/`);
 }

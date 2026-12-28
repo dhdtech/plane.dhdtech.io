@@ -9,6 +9,7 @@ export interface PlaneUser {
   date_joined: string;
   user_timezone?: string;
   is_email_verified?: boolean;
+  is_password_autoset?: boolean;
   last_project_id?: string | null;
 }
 
@@ -326,4 +327,28 @@ export interface PlaneStatusHistoryEntry {
   source: 'create' | 'individual' | 'bulk' | 'move' | string;
   actor_id: string | null;
   transitioned_at: string;
+}
+
+export interface PlaneNotificationPreference {
+  id?: string;
+  property_change: boolean;
+  state_change: boolean;
+  comment: boolean;
+  mention: boolean;
+  issue_completed: boolean;
+}
+
+export interface PlaneApiToken {
+  id: string;
+  label: string;
+  description?: string;
+  token?: string;
+  is_active?: boolean;
+  last_used?: string | null;
+  expired_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  user_type?: number;
+  allowed_rate_limit?: string;
+  is_service?: boolean;
 }

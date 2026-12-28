@@ -88,14 +88,24 @@ export function AnalyticsPage() {
 
   const stateCounts = useMemo(() => {
     const counts = new Map<string, { name: string; count: number; color: string }>();
+    const order: string[] = [];
+    for (const entry of loaded ?? []) {
+      for (const state of entry.core.states) {
+        if (!counts.has(state.name)) {
+          counts.set(state.name, { name: state.name, count: 0, color: state.color || 'var(--color-brand-500)' });
+          order.push(state.name);
+        }
+      }
+    }
     for (const { issue, state } of rows) {
       const name = state?.name ?? 'Backlog';
       const item = counts.get(name) ?? { name, count: 0, color: state?.color || 'var(--color-brand-500)' };
+      if (!counts.has(name)) order.push(name);
       item.count += 1;
       counts.set(name, item);
     }
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
-  }, [rows]);
+    return order.map((name) => counts.get(name)!);
+  }, [loaded, rows]);
 
   const projectInsights = useMemo(() => {
     if (!loaded) return [];

@@ -704,12 +704,11 @@ export function collectStatusOptions(dataset: ReportDataset | null): StatusFilte
   }
   const nameCounts = new Map<string, number>();
   for (const option of raw) nameCounts.set(option.name, (nameCounts.get(option.name) ?? 0) + 1);
-  return raw
-    .map((option) => ({
-      ...option,
-      label: (nameCounts.get(option.name) ?? 0) > 1 ? `${option.name} · ${option.projectName}` : option.name,
-    }))
-    .sort((a, b) => a.projectName.localeCompare(b.projectName) || a.label.localeCompare(b.label));
+  // Preserve project order and each project's configured state sequence.
+  return raw.map((option) => ({
+    ...option,
+    label: (nameCounts.get(option.name) ?? 0) > 1 ? `${option.name} · ${option.projectName}` : option.name,
+  }));
 }
 
 export function defaultCompletedStatusIds(options: StatusFilterOption[]): string[] {

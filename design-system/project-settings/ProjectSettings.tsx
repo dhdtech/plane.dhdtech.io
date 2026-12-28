@@ -1,7 +1,9 @@
 /** Project settings shell: categories, feature flags, label/state/estimate editors and automation forms. */
 import {
   forwardRef,
+  useCallback,
   useEffect,
+  useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type HTMLAttributes,
@@ -16,8 +18,9 @@ import { InlineAlert } from '../inline-alert/InlineAlert';
 import { InputSelect } from '../input-select/InputSelect';
 import { InputText } from '../input-text/InputText';
 import { InputTextarea } from '../input-textarea/InputTextarea';
+import { PaginatedTable, type PaginatedTableHandle } from '../paginated-table/PaginatedTable';
 import { translatorFor } from '../messages';
-import type { Option } from '../types';
+import type { Column, Option, PageResult, RowAction } from '../types';
 
 export interface ProjectSettingsCategory {
   id: string;
@@ -97,6 +100,7 @@ export interface ProjectSettingsProps extends Omit<HTMLAttributes<HTMLDivElement
   onToggleFeature?: (id: string, enabled: boolean) => void;
   labels?: Array<ProjectLabel>;
   onCreateLabel?: (name: string) => void;
+  onUpdateLabel?: (id: string, changes: { name?: string; color?: string }) => void;
   onDeleteLabel?: (id: string) => void;
   states?: Array<ProjectState>;
   onCreateState?: (payload: StateDraft) => void;
@@ -107,8 +111,10 @@ export interface ProjectSettingsProps extends Omit<HTMLAttributes<HTMLDivElement
   onAlwaysShowStatusesChange?: (next: boolean) => void;
   estimates?: Array<ProjectEstimate>;
   onCreateEstimate?: (name: string, type: string) => void;
+  onUpdateEstimate?: (id: string, changes: { name?: string; type?: string }) => void;
   onDeleteEstimate?: (id: string) => void;
   onAddEstimatePoint?: (estimateId: string, value: string) => void;
+  onUpdateEstimatePoint?: (estimateId: string, pointId: string, changes: { value?: string; key?: number }) => void;
   onDeleteEstimatePoint?: (estimateId: string, pointId: string) => void;
   onSelectEstimate?: (id: string) => void;
   automationRules?: Array<ProjectAutomationRule>;
@@ -137,6 +143,7 @@ const EN: Record<string, string> = {
   identifier: 'Identifier',
   description: 'Description',
   save: 'Save changes',
+  saveShort: 'Save',
   loading: 'Loading project settings',
   error: 'Could not load project settings.',
   readOnly: 'Your role gives you read-only access to these settings.',
@@ -156,11 +163,10 @@ const EN: Record<string, string> = {
   addEstimate: 'Add estimate',
   estimateName: 'Estimate name',
   estimateType: 'Type',
-  typeCategories: 'Categories',
-  typePoints: 'Points',
   points: 'Points',
   noPoints: 'No estimate points yet.',
   pointValue: 'Point value',
+  key: 'Key',
   addPoint: 'Add point',
   deletePoint: 'Delete point',
   active: 'Active',
@@ -172,7 +178,6 @@ const EN: Record<string, string> = {
   disableRule: 'Disable {title}',
   state: 'Target state',
   schedule: 'Schedule',
-  scheduleValue: '{month} {day}',
   scheduleMonths: 'Every {months} months',
   scheduleUnset: 'Off',
   chooseSchedule: 'Choose schedule',
@@ -185,7 +190,16 @@ const EN: Record<string, string> = {
   on: 'On',
   off: 'Off',
   categoriesLabel: 'Settings categories',
-  stateGroups: 'backlog:Backlog,unstarted:Todo,started:In progress,completed:Completed,cancelled:Cancelled',
+  noFeatures: 'No features',
+  noFeaturesHint: 'Project features appear here.',
+  noLabels: 'No labels yet',
+  noLabelsHint: 'Create a label with a name and color.',
+  noStates: 'No states yet',
+  noStatesHint: 'Create a workflow state to organize work items.',
+  noEstimates: 'No estimates yet',
+  noEstimatesHint: 'Create an estimate and add its points.',
+  noAutomation: 'No automation rules',
+  noAutomationHint: 'Auto-archive and auto-close rules appear here.',
 };
 
 const STATE_PALETTE = [
@@ -212,6 +226,45 @@ const ESTIMATE_TYPES: Array<Option> = [
   { value: 'points', label: 'Points' },
 ];
 
+const EDIT_DELETE_ACTIONS: Array<RowAction> = [
+  { id: 'edit', label: 'Edit' },
+  { id: 'delete', label: 'Delete' },
+];
+const STATE_ROW_ACTIONS: Array<RowAction> = [
+  { id: 'edit', label: 'Edit' },
+  { id: 'move-up', label: 'Move up' },
+  { id: 'move-down', label: 'Move down' },
+  { id: 'delete', label: 'Delete' },
+];
+
+const FEATURE_COLUMNS: Array<Column> = [
+  { key: 'label', header: 'Feature', text: 'wrap', narrow: 'title' },
+  { key: 'flag', header: 'Feature flag', narrow: 'inline' },
+  { key: 'enabled', header: 'Enabled', align: 'center', narrow: 'inline' },
+];
+const LABEL_COLUMNS: Array<Column> = [
+  { key: 'name', header: 'Name', text: 'wrap', narrow: 'title' },
+  { key: 'color', header: 'Color', narrow: 'value' },
+];
+const STATE_COLUMNS: Array<Column> = [
+  { key: 'order', header: 'Order', width: 84, narrow: 'inline' },
+  { key: 'name', header: 'Name', text: 'wrap', narrow: 'title' },
+  { key: 'group', header: 'Group', narrow: 'inline' },
+  { key: 'color', header: 'Color', narrow: 'inline' },
+];
+const ESTIMATE_COLUMNS: Array<Column> = [
+  { key: 'name', header: 'Estimate', text: 'wrap', narrow: 'title' },
+  { key: 'type', header: 'Type', narrow: 'inline' },
+  { key: 'points', header: 'Points', text: 'wrap', narrow: 'hidden' },
+  { key: 'active', header: 'Active', narrow: 'inline' },
+];
+const AUTOMATION_COLUMNS: Array<Column> = [
+  { key: 'title', header: 'Rule', text: 'wrap', narrow: 'title' },
+  { key: 'schedule', header: 'Schedule', narrow: 'inline' },
+  { key: 'target', header: 'Target state', narrow: 'inline' },
+  { key: 'enabled', header: 'Enabled', align: 'center', narrow: 'inline' },
+];
+
 const FOCUS =
   'focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width)] focus-visible:ring-focus-ring focus-visible:ring-offset-[length:var(--focus-ring-offset)] focus-visible:ring-offset-surface-default';
 const ROOT = 'flex w-full min-w-0 max-w-full flex-col gap-4 text-text-body';
@@ -222,9 +275,6 @@ const NAV = 'flex min-w-0 flex-wrap gap-1 md:w-48 md:shrink-0 md:flex-col';
 const CATEGORY = `inline-flex min-h-[var(--component-field-height)] min-w-[var(--component-field-height)] items-center rounded-md px-3 text-start text-body text-text-body hover:bg-surface-hover aria-[current=true]:bg-surface-selected ${FOCUS}`;
 const CONTENT = 'flex min-w-0 flex-1 flex-col gap-4';
 const SECTION = 'flex w-full min-w-0 flex-col gap-3 rounded-lg border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-4';
-const LIST = 'm-0 flex w-full list-none flex-col gap-2 p-0';
-const ROW = 'flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border-[length:var(--border-width-hairline)] border-border-default p-2';
-const TEXT = 'min-w-0 flex-1 text-body text-text-body break-words';
 const MUTED = 'text-caption text-text-muted';
 const FIELD_ROW = 'flex w-full min-w-0 flex-wrap items-end gap-2';
 const FLAG = 'rounded-sm bg-surface-hover px-2 py-1 font-mono text-caption text-text-muted';
@@ -232,6 +282,32 @@ const SWITCH_CONTROL = `inline-flex min-h-[var(--component-field-height)] min-w-
 const SWITCH_TRACK = 'relative inline-flex h-[var(--size-6)] w-[var(--size-10)] shrink-0 items-center rounded-full border-[length:var(--border-width-hairline)] motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard';
 const SWITCH_KNOB = 'absolute top-1/2 size-[var(--icon-size-sm)] -translate-y-1/2 rounded-full shadow-sm motion-safe:transition-[left,scale] motion-safe:duration-[var(--duration-aggressive)] motion-safe:ease-[var(--easing-standard)]';
 const SWATCH = 'inline-block size-[var(--size-4)] shrink-0 rounded-full border-[length:var(--border-width-hairline)] border-border-default';
+
+/**
+ * Local-mode table rows: the data source reads the latest rows from a ref, and a row change reloads once.
+ *
+ * @param rows - Current row set for the table.
+ * @returns The table ref and a stable local data source.
+ */
+function useLocalTableRows(rows: Array<Record<string, unknown>>) {
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const tableRef = useRef<PaginatedTableHandle | null>(null);
+  const dataSource = useCallback(async (): Promise<PageResult> => ({
+    count: rowsRef.current.length,
+    next: null,
+    previous: null,
+    results: rowsRef.current,
+  }), []);
+  const signature = JSON.stringify(rows);
+  const lastSignature = useRef(signature);
+  useEffect(() => {
+    if (lastSignature.current === signature) return;
+    lastSignature.current = signature;
+    tableRef.current?.reload();
+  }, [signature]);
+  return { tableRef, dataSource };
+}
 
 /**
  * Project settings shell with category navigation and editable settings sections.
@@ -249,6 +325,7 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
     onToggleFeature,
     labels = [],
     onCreateLabel,
+    onUpdateLabel,
     onDeleteLabel,
     states = [],
     onCreateState,
@@ -259,8 +336,10 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
     onAlwaysShowStatusesChange,
     estimates = [],
     onCreateEstimate,
+    onUpdateEstimate,
     onDeleteEstimate,
     onAddEstimatePoint,
+    onUpdateEstimatePoint,
     onDeleteEstimatePoint,
     onSelectEstimate,
     automationRules = EMPTY_AUTOMATION_RULES,
@@ -300,6 +379,9 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const [category, setCategory] = useState(activeCategory);
   const [draft, setDraft] = useState<ProjectGeneral>(general ?? { name: projectName, identifier: '', description: '' });
   const [labelName, setLabelName] = useState('');
+  const [editingLabelId, setEditingLabelId] = useState<string | null>(null);
+  const [editLabelName, setEditLabelName] = useState('');
+  const [editLabelColor, setEditLabelColor] = useState(STATE_PALETTE[0]);
   const [stateName, setStateName] = useState('');
   const [stateColor, setStateColor] = useState(STATE_PALETTE[0]);
   const [stateGroup, setStateGroup] = useState('backlog');
@@ -311,6 +393,12 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const [dragOverStateId, setDragOverStateId] = useState<string | null>(null);
   const [estimateName, setEstimateName] = useState('');
   const [estimateType, setEstimateType] = useState('categories');
+  const [editingEstimateId, setEditingEstimateId] = useState<string | null>(null);
+  const [editEstimateName, setEditEstimateName] = useState('');
+  const [editEstimateType, setEditEstimateType] = useState('categories');
+  const [editingPoint, setEditingPoint] = useState<{ estimateId: string; pointId: string } | null>(null);
+  const [editPointValue, setEditPointValue] = useState('');
+  const [editPointKey, setEditPointKey] = useState('0');
   const [pointDrafts, setPointDrafts] = useState<Record<string, string>>({});
   const [rules, setRules] = useState<Array<ProjectAutomationRule>>(automationRules);
   const [modalRuleId, setModalRuleId] = useState<string | null>(null);
@@ -330,6 +418,54 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const stateGroupLabel = (group?: string) => STATE_GROUPS.find((g) => g.value === group)?.label ?? group ?? '';
   const typeLabel = (type: ProjectAutomationRule['type']) => t(type === 'auto-archive' ? 'autoArchive' : type === 'auto-close' ? 'autoClose' : 'customRule');
   const titleOf = (rule: ProjectAutomationRule) => rule.title ?? typeLabel(rule.type);
+
+  const featureRows = features.map((feature) => ({
+    id: feature.id,
+    label: feature.label,
+    flag: feature.flag,
+    enabled: Boolean(feature.enabled),
+    locked: Boolean(feature.locked),
+  }));
+  const labelRows = labels.map((label) => ({
+    id: label.id,
+    name: label.name,
+    color: label.color || STATE_PALETTE[0],
+  }));
+  const stateRows = states.map((state, index) => ({
+    id: state.id,
+    order: String(index + 1),
+    name: state.name,
+    group: state.group || 'backlog',
+    color: state.color || STATE_PALETTE[0],
+    sequence: state.sequence ?? index,
+    default: Boolean(state.default),
+  }));
+  const estimateRows = estimates.map((estimate) => ({
+    id: estimate.id,
+    name: estimate.name,
+    type: estimate.type || 'categories',
+    isActive: Boolean(estimate.isActive),
+    points: (estimate.points ?? []).map((point) => ({
+      id: point.id,
+      key: point.key ?? 0,
+      value: point.value,
+    })),
+    value: estimate.value ?? '',
+  }));
+  const automationRows = rules.map((rule) => ({
+    id: rule.id,
+    title: titleOf(rule),
+    type: rule.type,
+    enabled: Boolean(rule.enabled),
+    month: rule.month ?? 1,
+    stateId: rule.stateId ?? '',
+  }));
+
+  const featuresTable = useLocalTableRows(featureRows);
+  const labelsTable = useLocalTableRows(labelRows);
+  const statesTable = useLocalTableRows(stateRows);
+  const estimatesTable = useLocalTableRows(estimateRows);
+  const automationTable = useLocalTableRows(automationRows);
 
   const choose = (id: string) => {
     setCategory(id);
@@ -373,6 +509,36 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
     onReorderStates?.(ids);
   };
 
+  const stateDropProps = (targetId: string) => ({
+    onDragOver: (event: ReactDragEvent<HTMLElement>) => {
+      if (!dragStateId) return;
+      event.preventDefault();
+      if (dragStateId !== targetId) setDragOverStateId(targetId);
+    },
+    onDrop: (event: ReactDragEvent<HTMLElement>) => stateDrop(event, targetId),
+  });
+
+  const moveStateBy = (stateId: string, delta: number) => {
+    const ids = states.map((state) => state.id);
+    const at = ids.indexOf(stateId);
+    const to = at + delta;
+    if (at < 0 || to < 0 || to >= ids.length) return;
+    ids.splice(at, 1);
+    ids.splice(to, 0, stateId);
+    onReorderStates?.(ids);
+  };
+
+  const startLabelEdit = (label: ProjectLabel) => {
+    setEditingLabelId(label.id);
+    setEditLabelName(label.name);
+    setEditLabelColor(label.color || STATE_PALETTE[0]);
+  };
+
+  const submitLabelEdit = (labelId: string) => {
+    onUpdateLabel?.(labelId, { name: editLabelName, color: editLabelColor });
+    setEditingLabelId(null);
+  };
+
   const startStateEdit = (state: ProjectState) => {
     setEditingStateId(state.id);
     setEditStateName(state.name);
@@ -383,6 +549,32 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const submitStateEdit = (stateId: string) => {
     onUpdateState?.(stateId, { name: editStateName, color: editStateColor, group: editStateGroup });
     setEditingStateId(null);
+  };
+
+  const startEstimateEdit = (estimate: ProjectEstimate) => {
+    setEditingEstimateId(estimate.id);
+    setEditEstimateName(estimate.name);
+    setEditEstimateType(estimate.type || 'categories');
+  };
+
+  const submitEstimateEdit = (estimateId: string) => {
+    onUpdateEstimate?.(estimateId, { name: editEstimateName, type: editEstimateType });
+    setEditingEstimateId(null);
+  };
+
+  const startPointEdit = (estimateId: string, point: ProjectEstimatePointItem) => {
+    setEditingPoint({ estimateId, pointId: point.id });
+    setEditPointValue(point.value);
+    setEditPointKey(String(point.key ?? 0));
+  };
+
+  const submitPointEdit = (estimateId: string, pointId: string) => {
+    const parsedKey = Number(editPointKey);
+    onUpdateEstimatePoint?.(estimateId, pointId, {
+      value: editPointValue,
+      ...(Number.isFinite(parsedKey) ? { key: Math.max(0, Math.floor(parsedKey)) } : {}),
+    });
+    setEditingPoint(null);
   };
 
   const switchControl = (
@@ -413,6 +605,8 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
       <span className="whitespace-nowrap text-caption text-text-muted">{checked ? t('on') : t('off')}</span>
     </button>
   );
+
+  const tableEmpty = (title: string, description: string) => ({ emptyTitle: title, emptyDescription: description });
 
   return (
     <div
@@ -469,21 +663,34 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
           </section>
 
           <section data-part="section" data-section="features" hidden={category !== 'features'} className={SECTION} aria-label={t('features')}>
-            <ul data-part="feature-list" className={LIST}>
-              {features.map((feature) => (
-                <li key={feature.id} data-part="feature" className={ROW}>
-                  <span className={TEXT}>{feature.label}</span>
-                  <code data-part="feature-flag" className={FLAG}>{t('featureFlag', { flag: feature.flag })}</code>
-                  {switchControl(
-                    feature.enabled,
-                    feature.enabled ? t('disableFeature', { label: feature.label }) : t('enableFeature', { label: feature.label }),
+            <PaginatedTable
+              ref={featuresTable.tableRef}
+              id="project-settings-features"
+              columns={FEATURE_COLUMNS}
+              dataSource={featuresTable.dataSource}
+              tableAction="local"
+              rowKey="id"
+              pageSizeOptions={[5, 10]}
+              toolbar={false}
+              columnsMenu={false}
+              {...tableEmpty(t('noFeatures'), t('noFeaturesHint'))}
+              renderCell={(column, row) => {
+                if (column.key === 'flag') {
+                  return <code data-part="feature-flag" className={FLAG}>{t('featureFlag', { flag: String(row.flag ?? '') })}</code>;
+                }
+                if (column.key === 'enabled') {
+                  const label = String(row.label ?? '');
+                  return switchControl(
+                    Boolean(row.enabled),
+                    row.enabled ? t('disableFeature', { label }) : t('enableFeature', { label }),
                     'feature-toggle',
-                    () => onToggleFeature?.(feature.id, !feature.enabled),
-                    blocked || Boolean(feature.locked),
-                  )}
-                </li>
-              ))}
-            </ul>
+                    () => onToggleFeature?.(String(row.id), !row.enabled),
+                    blocked || Boolean(row.locked),
+                  );
+                }
+                return null;
+              }}
+            />
           </section>
 
           <section data-part="section" data-section="labels" hidden={category !== 'labels'} className={SECTION} aria-label={t('labels')}>
@@ -502,15 +709,57 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                 {t('addLabel')}
               </Button>
             </div>
-            <ul data-part="label-list" className={LIST}>
-              {labels.map((label) => (
-                <li key={label.id} data-part="label-row" className={ROW}>
-                  <span aria-hidden="true" data-part="label-color" style={{ background: label.color || STATE_PALETTE[0] }} className={SWATCH} />
-                  <span className={TEXT}>{label.name}</span>
-                  <Button variant="ghost" data-part="delete-label" disabled={blocked} onClick={() => onDeleteLabel?.(label.id)}>{t('delete')}</Button>
-                </li>
-              ))}
-            </ul>
+            <PaginatedTable
+              ref={labelsTable.tableRef}
+              id="project-settings-labels"
+              columns={LABEL_COLUMNS}
+              dataSource={labelsTable.dataSource}
+              tableAction="local"
+              rowKey="id"
+              pageSizeOptions={[5, 10]}
+              toolbar={false}
+              columnsMenu={false}
+              rowActions={EDIT_DELETE_ACTIONS}
+              onRowAction={(event) => {
+                if (event.action === 'delete') {
+                  onDeleteLabel?.(event.rowId);
+                  return;
+                }
+                if (event.action === 'edit') {
+                  const label = labels.find((entry) => entry.id === event.rowId);
+                  if (label) startLabelEdit(label);
+                }
+              }}
+              {...tableEmpty(t('noLabels'), t('noLabelsHint'))}
+              renderCell={(column, row) => {
+                const label = labels.find((entry) => entry.id === row.id);
+                if (!label) return null;
+                if (column.key === 'name') {
+                  if (editingLabelId === label.id) {
+                    return (
+                      <span className="flex min-w-0 flex-wrap items-end gap-2">
+                        <InputText label={t('labelName')} value={editLabelName} disabled={blocked} onChange={setEditLabelName} />
+                        <Button data-part="save-label" disabled={blocked} onClick={() => submitLabelEdit(label.id)}>{t('saveShort')}</Button>
+                        <Button variant="ghost" data-part="cancel-label" onClick={() => setEditingLabelId(null)}>{t('cancel')}</Button>
+                      </span>
+                    );
+                  }
+                  return <span className="min-w-0 break-words">{label.name}</span>;
+                }
+                if (column.key === 'color') {
+                  if (editingLabelId === label.id) {
+                    return <ColorPicker label={t('color')} value={editLabelColor} presets={STATE_PALETTE} disabled={blocked} onChange={setEditLabelColor} />;
+                  }
+                  return (
+                    <span className="inline-flex items-center gap-2">
+                      <span aria-hidden="true" data-part="label-color" style={{ background: label.color || STATE_PALETTE[0] }} className={SWATCH} />
+                      <span className="font-mono text-caption text-text-muted">{label.color || STATE_PALETTE[0]}</span>
+                    </span>
+                  );
+                }
+                return null;
+              }}
+            />
           </section>
 
           <section data-part="section" data-section="states" hidden={category !== 'states'} className={SECTION} aria-label={t('states')}>
@@ -545,69 +794,107 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
               />
               <span>{t('alwaysShowStatuses')}</span>
             </label>
-            <ul data-part="state-list" className={LIST}>
-              {states.map((state) => {
-                const editing = editingStateId === state.id;
-                const isOver = dragOverStateId === state.id;
-                return (
-                  <li
-                    key={state.id}
-                    data-part="state"
-                    draggable={!blocked && !editing}
-                    onDragStart={(event) => {
-                      setDragStateId(state.id);
-                      try {
-                        event.dataTransfer?.setData('text/plain', state.id);
-                        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-                      } catch {
-                        /* jsdom */
-                      }
-                    }}
-                    onDragOver={(event) => {
-                      if (!dragStateId) return;
-                      event.preventDefault();
-                      if (dragStateId !== state.id) setDragOverStateId(state.id);
-                    }}
-                    onDrop={(event) => stateDrop(event, state.id)}
-                    onDragEnd={() => {
-                      setDragStateId(null);
-                      setDragOverStateId(null);
-                    }}
-                    className={`${ROW} ${isOver ? 'border-focus-ring bg-surface-selected' : ''}`}
-                  >
-                    {editing ? (
-                      <div className={FIELD_ROW}>
-                        <div className="min-w-[160px] flex-1">
+            <PaginatedTable
+              ref={statesTable.tableRef}
+              id="project-settings-states"
+              columns={STATE_COLUMNS}
+              dataSource={statesTable.dataSource}
+              tableAction="local"
+              rowKey="id"
+              pageSizeOptions={[5, 10]}
+              toolbar={false}
+              columnsMenu={false}
+              rowActions={STATE_ROW_ACTIONS}
+              onRowAction={(event) => {
+                if (event.action === 'delete') {
+                  onDeleteState?.(event.rowId);
+                  return;
+                }
+                if (event.action === 'move-up') {
+                  moveStateBy(event.rowId, -1);
+                  return;
+                }
+                if (event.action === 'move-down') {
+                  moveStateBy(event.rowId, 1);
+                  return;
+                }
+                if (event.action === 'edit') {
+                  const state = states.find((entry) => entry.id === event.rowId);
+                  if (state) startStateEdit(state);
+                }
+              }}
+              {...tableEmpty(t('noStates'), t('noStatesHint'))}
+              renderCell={(column, row) => {
+                const state = states.find((entry) => entry.id === row.id);
+                if (!state) return null;
+                if (column.key === 'order') {
+                  return (
+                    <span {...stateDropProps(state.id)} className={`inline-flex items-center gap-1 rounded-sm ${dragOverStateId === state.id ? 'bg-surface-selected' : ''}`}>
+                      <button
+                        type="button"
+                        data-part="state-drag-handle"
+                        draggable={!blocked && editingStateId !== state.id}
+                        aria-label={`${t('dragToReorder')}: ${state.name}`}
+                        title={t('dragToReorder')}
+                        disabled={blocked}
+                        onDragStart={(event) => {
+                          setDragStateId(state.id);
+                          try {
+                            event.dataTransfer?.setData('text/plain', state.id);
+                            if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+                          } catch {
+                            /* jsdom */
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDragStateId(null);
+                          setDragOverStateId(null);
+                        }}
+                        className={`inline-flex min-h-[var(--component-field-height)] cursor-grab items-center justify-center px-1 text-text-muted ${FOCUS}`}
+                      >
+                        <GripVertical className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)]" />
+                      </button>
+                    </span>
+                  );
+                }
+                if (column.key === 'name') {
+                  return (
+                    <span {...stateDropProps(state.id)} className={`flex min-w-0 flex-wrap items-end gap-2 rounded-sm ${dragOverStateId === state.id ? 'bg-surface-selected' : ''}`}>
+                      {editingStateId === state.id ? (
+                        <>
                           <InputText label={t('stateName')} value={editStateName} disabled={blocked} onChange={setEditStateName} />
-                        </div>
-                        <div className="min-w-[140px] flex-1">
-                          <InputSelect label={t('group')} options={STATE_GROUPS} value={editStateGroup} disabled={blocked} onChange={(v) => setEditStateGroup(String(v))} />
-                        </div>
-                        <div className="min-w-[180px] flex-1">
-                          <ColorPicker label={t('color')} value={editStateColor} presets={STATE_PALETTE} disabled={blocked} onChange={setEditStateColor} />
-                        </div>
-                        <Button data-part="save-state" disabled={blocked} onClick={() => submitStateEdit(state.id)}>{t('save')}</Button>
-                        <Button variant="ghost" data-part="cancel-state" onClick={() => setEditingStateId(null)}>{t('cancel')}</Button>
-                      </div>
-                    ) : (
-                      <>
-                        <span aria-hidden="true" title={t('dragToReorder')} className="inline-flex shrink-0 cursor-grab text-text-muted">
-                          <GripVertical className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)]" />
-                        </span>
-                        <span aria-hidden="true" style={{ background: state.color || STATE_PALETTE[0] }} className={SWATCH} />
-                        <span className={TEXT}>
+                          <Button data-part="save-state" disabled={blocked} onClick={() => submitStateEdit(state.id)}>{t('saveShort')}</Button>
+                          <Button variant="ghost" data-part="cancel-state" onClick={() => setEditingStateId(null)}>{t('cancel')}</Button>
+                        </>
+                      ) : (
+                        <span className="min-w-0 break-words">
                           {state.name}
-                          {state.group ? <span className={MUTED}> · {stateGroupLabel(state.group)}</span> : null}
                           {state.default ? <span className={MUTED}> · Default</span> : null}
                         </span>
-                        <Button variant="ghost" data-part="edit-state" disabled={blocked} onClick={() => startStateEdit(state)}>{t('edit')}</Button>
-                        <Button variant="ghost" data-part="delete-state" disabled={blocked} onClick={() => onDeleteState?.(state.id)}>{t('delete')}</Button>
-                      </>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                      )}
+                    </span>
+                  );
+                }
+                if (column.key === 'group') {
+                  if (editingStateId === state.id) {
+                    return <InputSelect label={t('group')} options={STATE_GROUPS} value={editStateGroup} disabled={blocked} onChange={(v) => setEditStateGroup(String(v))} />;
+                  }
+                  return <span>{stateGroupLabel(state.group)}</span>;
+                }
+                if (column.key === 'color') {
+                  if (editingStateId === state.id) {
+                    return <ColorPicker label={t('color')} value={editStateColor} presets={STATE_PALETTE} disabled={blocked} onChange={setEditStateColor} />;
+                  }
+                  return (
+                    <span className="inline-flex items-center gap-2">
+                      <span aria-hidden="true" style={{ background: state.color || STATE_PALETTE[0] }} className={SWATCH} />
+                      <span className="font-mono text-caption text-text-muted">{state.color || STATE_PALETTE[0]}</span>
+                    </span>
+                  );
+                }
+                return null;
+              }}
+            />
           </section>
 
           <section data-part="section" data-section="estimates" hidden={category !== 'estimates'} className={SECTION} aria-label={t('estimates')}>
@@ -629,23 +916,94 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                 {t('addEstimate')}
               </Button>
             </div>
-            <ul data-part="estimate-list" className={LIST}>
-              {estimates.map((estimate) => {
-                const points = [...(estimate.points ?? [])].sort((a, b) => (a.key ?? 0) - (b.key ?? 0));
-                const draftValue = pointDrafts[estimate.id] ?? '';
-                return (
-                  <li key={estimate.id} data-part="estimate" className={ROW}>
-                    <div className="flex min-w-0 flex-1 flex-col gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <strong className="text-body text-text-heading">{estimate.name}</strong>
-                        {estimate.type ? <span className={MUTED}>{estimate.type}</span> : null}
-                        {estimate.isActive ? <Badge tone="brand" label={t('active')} /> : null}
+            <PaginatedTable
+              ref={estimatesTable.tableRef}
+              id="project-settings-estimates"
+              columns={ESTIMATE_COLUMNS}
+              dataSource={estimatesTable.dataSource}
+              tableAction="local"
+              rowKey="id"
+              pageSizeOptions={[5, 10]}
+              toolbar={false}
+              columnsMenu={false}
+              rowActions={EDIT_DELETE_ACTIONS}
+              onRowAction={(event) => {
+                if (event.action === 'delete') {
+                  onDeleteEstimate?.(event.rowId);
+                  return;
+                }
+                if (event.action === 'edit') {
+                  const estimate = estimates.find((entry) => entry.id === event.rowId);
+                  if (estimate) startEstimateEdit(estimate);
+                }
+              }}
+              {...tableEmpty(t('noEstimates'), t('noEstimatesHint'))}
+              renderCell={(column, row) => {
+                const estimate = estimates.find((entry) => entry.id === row.id);
+                if (!estimate) return null;
+                const editingEstimate = editingEstimateId === estimate.id;
+                if (column.key === 'name') {
+                  if (editingEstimate) {
+                    return (
+                      <span className="flex min-w-0 flex-wrap items-end gap-2">
+                        <InputText label={t('estimateName')} value={editEstimateName} disabled={blocked} onChange={setEditEstimateName} />
+                        <Button data-part="save-estimate" disabled={blocked} onClick={() => submitEstimateEdit(estimate.id)}>{t('saveShort')}</Button>
+                        <Button variant="ghost" data-part="cancel-estimate" onClick={() => setEditingEstimateId(null)}>{t('cancel')}</Button>
+                      </span>
+                    );
+                  }
+                  return <span className="min-w-0 break-words">{estimate.name}</span>;
+                }
+                if (column.key === 'type') {
+                  if (editingEstimate) {
+                    return <InputSelect label={t('estimateType')} options={ESTIMATE_TYPES} value={editEstimateType} disabled={blocked} onChange={(v) => setEditEstimateType(String(v))} />;
+                  }
+                  return <span>{estimate.type || 'categories'}</span>;
+                }
+                if (column.key === 'active') {
+                  if (estimate.isActive) return <Badge tone="brand" label={t('active')} />;
+                  return onSelectEstimate ? (
+                    <Button
+                      variant="secondary"
+                      data-part="select-estimate"
+                      disabled={blocked}
+                      onClick={() => onSelectEstimate(estimate.id)}
+                    >
+                      {t('useEstimate')}
+                    </Button>
+                  ) : null;
+                }
+                if (column.key === 'points') {
+                  const points = [...(estimate.points ?? [])].sort((a, b) => (a.key ?? 0) - (b.key ?? 0));
+                  const draftValue = pointDrafts[estimate.id] ?? '';
+                  return (
+                    <span className="flex min-w-0 flex-col gap-2">
+                      <span className="flex flex-wrap items-center gap-1">
                         {points.length ? (
-                          <span className="flex flex-wrap items-center gap-1">
-                            {points.map((point) => (
+                          points.map((point) =>
+                            editingPoint?.estimateId === estimate.id && editingPoint.pointId === point.id ? (
+                              <span key={point.id} className="flex flex-wrap items-end gap-2">
+                                <InputText label={t('pointValue')} value={editPointValue} disabled={blocked} onChange={setEditPointValue} />
+                                <InputText label={t('key')} value={editPointKey} disabled={blocked} inputMode="numeric" onChange={setEditPointKey} />
+                                <Button data-part="save-estimate-point" disabled={blocked} onClick={() => submitPointEdit(estimate.id, point.id)}>{t('saveShort')}</Button>
+                                <Button variant="ghost" data-part="cancel-estimate-point" onClick={() => setEditingPoint(null)}>{t('cancel')}</Button>
+                              </span>
+                            ) : (
                               <span key={point.id} data-part="estimate-point" className="inline-flex items-center gap-1 rounded-sm border-[length:var(--border-width-hairline)] border-border-default px-2 py-1 text-caption text-text-body">
                                 <span className="tabular-nums">{point.key ?? ''}</span>
                                 <span>{point.value}</span>
+                                {onUpdateEstimatePoint ? (
+                                  <button
+                                    type="button"
+                                    data-part="edit-estimate-point"
+                                    aria-label={`${t('edit')} ${point.value}`}
+                                    disabled={blocked}
+                                    onClick={() => startPointEdit(estimate.id, point)}
+                                    className={`inline-flex min-h-[var(--size-6)] items-center justify-center rounded-full px-1 text-text-muted hover:bg-surface-hover ${FOCUS}`}
+                                  >
+                                    {t('edit')}
+                                  </button>
+                                ) : null}
                                 {onDeleteEstimatePoint ? (
                                   <button
                                     type="button"
@@ -659,23 +1017,21 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                                   </button>
                                 ) : null}
                               </span>
-                            ))}
-                          </span>
+                            ),
+                          )
                         ) : estimate.value ? (
                           <span className={MUTED}>{estimate.value}</span>
                         ) : (
                           <span className={MUTED}>{t('noPoints')}</span>
                         )}
-                      </div>
-                      <div className={FIELD_ROW}>
-                        <div className="min-w-[140px] flex-1">
-                          <InputText
-                            label={t('pointValue')}
-                            value={draftValue}
-                            disabled={blocked}
-                            onChange={(v) => setPointDrafts((prev) => ({ ...prev, [estimate.id]: v }))}
-                          />
-                        </div>
+                      </span>
+                      <span className="flex flex-wrap items-end gap-2">
+                        <InputText
+                          label={t('pointValue')}
+                          value={draftValue}
+                          disabled={blocked}
+                          onChange={(v) => setPointDrafts((prev) => ({ ...prev, [estimate.id]: v }))}
+                        />
                         <Button
                           data-part="add-estimate-point"
                           disabled={blocked}
@@ -686,59 +1042,75 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
                         >
                           {t('addPoint')}
                         </Button>
-                      </div>
-                    </div>
-                    {onSelectEstimate ? (
-                      <Button
-                        variant="secondary"
-                        data-part="select-estimate"
-                        disabled={blocked || Boolean(estimate.isActive)}
-                        onClick={() => onSelectEstimate(estimate.id)}
-                      >
-                        {estimate.isActive ? t('active') : t('useEstimate')}
-                      </Button>
-                    ) : null}
-                    <Button variant="ghost" data-part="delete-estimate" disabled={blocked} onClick={() => onDeleteEstimate?.(estimate.id)}>{t('delete')}</Button>
-                  </li>
-                );
-              })}
-            </ul>
+                      </span>
+                    </span>
+                  );
+                }
+                return null;
+              }}
+            />
           </section>
 
           <section data-part="section" data-section="automation" hidden={category !== 'automation'} className={SECTION} aria-label={t('automation')}>
-            <ul data-part="automation-list" className={LIST}>
-              {rules.map((rule) => (
-                <li key={rule.id} data-part="automation-rule" className={ROW}>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <strong className="text-body text-text-heading">{titleOf(rule)}</strong>
-                    {rule.type === 'auto-close' ? (
-                      <InputSelect
-                        label={t('state')}
-                        options={closeStateOptions}
-                        value={rule.stateId ?? ''}
-                        disabled={blocked || !rule.enabled}
-                        onChange={(v) => updateRuleState(rule, String(v))}
-                      />
-                    ) : null}
-                    <span data-part="month-summary" className={MUTED}>
-                      {rule.enabled
-                        ? t('scheduleMonths', { months: rule.month ?? 1 })
-                        : t('scheduleUnset')}
+            <PaginatedTable
+              ref={automationTable.tableRef}
+              id="project-settings-automation"
+              columns={AUTOMATION_COLUMNS}
+              dataSource={automationTable.dataSource}
+              tableAction="local"
+              rowKey="id"
+              pageSizeOptions={[5, 10]}
+              toolbar={false}
+              columnsMenu={false}
+              rowActions={EDIT_DELETE_ACTIONS}
+              onRowAction={(event) => {
+                if (event.action === 'delete') {
+                  onDeleteAutomation?.(event.rowId);
+                  return;
+                }
+                if (event.action === 'edit') {
+                  const rule = rules.find((entry) => entry.id === event.rowId);
+                  if (rule) openSchedule(rule);
+                }
+              }}
+              {...tableEmpty(t('noAutomation'), t('noAutomationHint'))}
+              renderCell={(column, row) => {
+                const rule = rules.find((entry) => entry.id === row.id);
+                if (!rule) return null;
+                if (column.key === 'schedule') {
+                  return (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Button data-part="month-select" disabled={blocked || !rule.enabled} onClick={() => openSchedule(rule)}>{t('chooseSchedule')}</Button>
+                      <span data-part="month-summary" className={MUTED}>
+                        {rule.enabled ? t('scheduleMonths', { months: rule.month ?? 1 }) : t('scheduleUnset')}
+                      </span>
                     </span>
-                  </div>
-                  <Button data-part="month-select" disabled={blocked || !rule.enabled} onClick={() => openSchedule(rule)}>{t('chooseSchedule')}</Button>
-                  {switchControl(
+                  );
+                }
+                if (column.key === 'target') {
+                  if (rule.type !== 'auto-close') return <span className={MUTED}>—</span>;
+                  return (
+                    <InputSelect
+                      label={t('state')}
+                      options={closeStateOptions}
+                      value={rule.stateId ?? ''}
+                      disabled={blocked || !rule.enabled}
+                      onChange={(v) => updateRuleState(rule, String(v))}
+                    />
+                  );
+                }
+                if (column.key === 'enabled') {
+                  return switchControl(
                     rule.enabled,
                     rule.enabled ? t('disableRule', { title: titleOf(rule) }) : t('enableRule', { title: titleOf(rule) }),
                     'automation-toggle',
                     () => onToggleAutomation?.(rule.id, !rule.enabled),
                     blocked,
-                  )}
-                  <Button data-part="save-auto" disabled={blocked} onClick={() => onSaveAutomation?.(rule)}>{t('saveRule')}</Button>
-                  <Button variant="ghost" data-part="delete-auto" disabled={blocked} onClick={() => onDeleteAutomation?.(rule.id)}>{t('delete')}</Button>
-                </li>
-              ))}
-            </ul>
+                  );
+                }
+                return null;
+              }}
+            />
           </section>
 
           <section data-part="section" data-section="integrations" hidden={category !== 'integrations'} className={SECTION} aria-label={t('integrations')}>
