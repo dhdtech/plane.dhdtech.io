@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -36,12 +37,20 @@ import {
   User,
   X,
 } from "lucide-react";
-import { CommandPaletteScreen } from "@ds/command-palette-screen/CommandPaletteScreen";
-import { getActiveProjectId, persistActiveProjectId } from "../app/activeProject";
+import {
+  CommandPaletteScreen,
+  type CommandItem,
+  type CommandResult,
+  type CommandResultSection,
+  type CommandScope,
+} from "@ds/command-palette-screen/CommandPaletteScreen";
+import { getActiveProjectId, persistActiveProjectId, projectAccent } from "../app/activeProject";
 import { useApp } from "../app/context";
-import { parseProjectRoute, userInitials, userName } from "../app/util";
+import { issueKey, parseProjectRoute, priorityLabel, priorityTone, statusTone, userInitials, userName } from "../app/util";
 import { usePlane } from "../app/workspace";
-import type { PlaneUser, PlaneWorkspace } from "../api/types";
+import { getProjectCore, stateGroupLabel, type ProjectCore } from "../api/data";
+import type { PlaneIssue, PlaneProject, PlaneUser, PlaneWorkspace } from "../api/types";
+import { TicketTypeIcon } from "./TicketTypeIcon";
 import { LogoLockup } from "./ui";
 
 interface PopoverAnchor {
@@ -598,12 +607,17 @@ function WorkspaceLauncher({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { path, navigate, requestCreate, paletteOpen, setPaletteOpen } = useApp();
-  const { workspace, workspaces, projects, user, signOut, switchWorkspace, recordLastProject } = usePlane();
+  const { workspace, workspaces, projects, user, signOut, switchWorkspace, recordLastProject, membersById, ticketTypesById } =
+    usePlane();
   const [popoverAnchor, setPopoverAnchor] = useState<PopoverAnchor | null>(null);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">(readTheme);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [paletteScope, setPaletteScope] = useState<CommandScope>("current");
+  const [paletteCores, setPaletteCores] = useState<Record<string, ProjectCore>>({});
+  const [paletteLoading, setPaletteLoading] = useState(false);
+  const [paletteError, setPaletteError] = useState(false);
   const recordedProjectRef = useRef<string | null>(null);
 
   const pathname = path.split("?")[0];
@@ -620,6 +634,170 @@ export function AppShell({ children }: { children: ReactNode }) {
     ? `/app/projects/${activeProject.id}/reports/developed`
     : "/app/reports/developed";
   const workspaceName = workspace?.name ?? "Workspace";
+  const paletteScopeProjects = useMemo(
+    () => (paletteScope === "workspace" ? projects : activeProject ? [activeProject] : []),
+    [paletteScope, projects, activeProject],
+  );
+  const workspaceSlug = workspace?.slug;
+
+  useEffect(() => {
+    if (!paletteOpen) {
+      setPaletteQuery("");
+      setPaletteScope("current");
+    }
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    if (!paletteOpen || !workspaceSlug) return;
+    const targets = paletteScopeProjects;
+    if (!targets.length) {
+      setPaletteLoading(false);
+      setPaletteError(false);
+      return;
+    }
+    let cancelled = false;
+    setPaletteLoading(true);
+    setPaletteError(false);
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      Promise.all(
+        targets.map(async (project) => {
+          try {
+            return { projectId: project.id, core: await getProjectCore(workspaceSlug, project.id) };
+          } catch {
+            return { projectId: project.id, core: null };
+          }
+        }),
+      )
+        .then((loadedResults) => {
+          if (cancelled) return;
+          const loaded = loadedResults.filter(
+            (entry): entry is { projectId: string; core: ProjectCore } => entry.core !== null,
+          );
+          if (!loaded.length) {
+            setPaletteError(true);
+            return;
+          }
+          setPaletteCores((previous) => {
+            const next = { ...previous };
+            for (const entry of loaded) next[entry.projectId] = entry.core;
+            return next;
+          });
+        })
+        .catch(() => {
+          if (!cancelled) setPaletteError(true);
+        })
+        .finally(() => {
+          if (!cancelled) setPaletteLoading(false);
+        });
+    }, 120);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [paletteOpen, workspaceSlug, paletteScopeProjects]);
+
+  const paletteWorkItemEntries = useMemo(() => {
+    const entries: Array<{
+      project: PlaneProject;
+      issue: PlaneIssue;
+      result: CommandResult;
+      haystack: string;
+      updatedAt: string;
+    }> = [];
+    for (const project of paletteScopeProjects) {
+      const core = paletteCores[project.id];
+      if (!core) continue;
+      const stateById = new Map(core.states.map((state) => [state.id, state]));
+      for (const issue of core.issues) {
+        const state = stateById.get(issue.state_id);
+        const key = issueKey(project, issue);
+        const statusName = state?.name ?? stateGroupLabel(issue.state__group) ?? "Backlog";
+        const priority = priorityLabel(issue.priority);
+        const assigneeId = issue.assignee_ids?.[0];
+        const member = assigneeId ? membersById[assigneeId] : undefined;
+        const assigneeName = member
+          ? member.member.display_name ||
+            [member.member.first_name, member.member.last_name].filter(Boolean).join(" ") ||
+            member.member.email ||
+            null
+          : null;
+        const meta: string[] = [];
+        if (paletteScope === "workspace") meta.push(project.name);
+        if (assigneeName) meta.push(assigneeName);
+        const result: CommandResult = {
+          id: `/app/projects/${project.id}/issues/${key}`,
+          title: issue.name,
+          kind: "item",
+          key,
+          icon: <TicketTypeIcon typeId={issue.type_id} ticketTypesById={ticketTypesById} size={24} />,
+          badges: [
+            { label: statusName, tone: statusTone(state?.group ?? issue.state__group) },
+            { label: priority, tone: priorityTone(issue.priority) },
+          ],
+          meta,
+        };
+        const haystack =
+          `${key} ${issue.name} ${statusName} ${priority} ${project.name} ${project.identifier} ${assigneeName ?? ""}`.toLowerCase();
+        entries.push({ project, issue, result, haystack, updatedAt: issue.updated_at ?? issue.created_at ?? "" });
+      }
+    }
+    return entries;
+  }, [paletteScopeProjects, paletteCores, membersById, ticketTypesById, paletteScope]);
+
+  const paletteNeedle = paletteQuery.trim().toLowerCase();
+  const paletteRecentSection = useMemo<CommandResultSection | null>(() => {
+    if (paletteNeedle) return null;
+    if (!paletteScopeProjects.length) return null;
+    const recent = [...paletteWorkItemEntries]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, 3)
+      .map((entry) => entry.result);
+    return {
+      id: "recent",
+      title:
+        paletteScope === "workspace"
+          ? "Recent in the workspace"
+          : `Recent in ${activeProject?.name ?? "current project"}`,
+      hint: recent.length > 0 ? `${recent.length} ${recent.length === 1 ? "item" : "items"}` : null,
+      results: recent,
+    };
+  }, [paletteNeedle, paletteScopeProjects.length, paletteWorkItemEntries, paletteScope, activeProject?.name]);
+
+  const paletteSearchSections = useMemo<Array<CommandResultSection>>(() => {
+    if (!paletteNeedle) return [];
+    const sections: Array<CommandResultSection> = [];
+    const matches = paletteWorkItemEntries.filter((entry) => entry.haystack.includes(paletteNeedle));
+    if (matches.length > 0) {
+      sections.push({
+        id: "work-items",
+        title: "Work items",
+        hint: `${matches.length} ${matches.length === 1 ? "result" : "results"}`,
+        results: matches.slice(0, 10).map((entry) => entry.result),
+      });
+    }
+    if (paletteScope === "workspace") {
+      const projectMatches = projects.filter((project) =>
+        `${project.name} ${project.identifier} ${project.description ?? ""}`.toLowerCase().includes(paletteNeedle),
+      );
+      if (projectMatches.length > 0) {
+        sections.push({
+          id: "projects",
+          title: "Projects",
+          hint: `${projectMatches.length} ${projectMatches.length === 1 ? "result" : "results"}`,
+          results: projectMatches.slice(0, 6).map((project) => ({
+            id: `/app/projects/${project.id}/work-items`,
+            title: project.name,
+            kind: "project",
+            key: project.identifier.slice(0, 3).toUpperCase(),
+            color: projectAccent(project),
+            description: project.description || `${project.identifier} · Project`,
+          })),
+        });
+      }
+    }
+    return sections;
+  }, [paletteNeedle, paletteWorkItemEntries, paletteScope, projects]);
 
   useEffect(() => {
     setPopoverAnchor(null);
@@ -834,14 +1012,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     },
   ];
 
-  const paletteCommands = [
+  const paletteCommands: Array<CommandItem> = [
     {
       id: "new-issue",
       label: "New work item",
       group: "Create",
       shortcut: "N",
       keywords: ["issue", "task", "create"],
-      description: "Create a work item in the current project",
+      description: `Create a work item in ${activeProject?.name ?? "the current project"}`,
+      icon: <Plus size={16} aria-hidden="true" />,
     },
     {
       id: "/app/overview",
@@ -849,58 +1028,104 @@ export function AppShell({ children }: { children: ReactNode }) {
       group: "Navigate",
       shortcut: "G H",
       keywords: ["dashboard", "home", "control room"],
+      description: "Workspace home and recent activity",
+      icon: <Home size={16} aria-hidden="true" />,
     },
-    { id: "/app/inbox", label: "Go to Inbox", group: "Navigate", shortcut: "G I", keywords: ["requests"] },
-    { id: "/app/notifications", label: "Go to Notifications", group: "Navigate", keywords: ["alerts"] },
-    { id: "/app/projects", label: "Go to Projects", group: "Navigate", keywords: ["portfolio"] },
-    { id: workItemsHref, label: "Go to Work items", group: "Navigate", keywords: ["issues", "board"] },
+    {
+      id: "/app/inbox",
+      label: "Go to Inbox",
+      group: "Navigate",
+      shortcut: "G I",
+      keywords: ["requests"],
+      description: "Intake requests waiting for triage",
+      icon: <Inbox size={16} aria-hidden="true" />,
+    },
+    {
+      id: "/app/notifications",
+      label: "Go to Notifications",
+      group: "Navigate",
+      keywords: ["alerts"],
+      description: "Mentions, assignments and updates",
+      icon: <Bell size={16} aria-hidden="true" />,
+    },
+    {
+      id: "/app/projects",
+      label: "Go to Projects",
+      group: "Navigate",
+      keywords: ["portfolio"],
+      description: "Choose a project to work on",
+      icon: <FolderKanban size={16} aria-hidden="true" />,
+    },
+    {
+      id: workItemsHref,
+      label: "Go to Work items",
+      group: "Navigate",
+      keywords: ["issues", "board"],
+      description: `Open the ${activeProject?.name ?? "current"} work items board`,
+      icon: <ListTodo size={16} aria-hidden="true" />,
+    },
     ...projects.map((project) => ({
       id: `/app/projects/${project.id}/work-items`,
       label: `Project: ${project.name}`,
       group: "Projects",
       keywords: [project.identifier.toLowerCase(), project.name.toLowerCase()],
       description: project.identifier,
+      icon: <FolderKanban size={16} aria-hidden="true" />,
     })),
     {
       id: activeProject ? `/app/cycles?project=${activeProject.id}` : "/app/cycles",
       label: "Go to Cycles",
       group: "Navigate",
       keywords: ["sprints"],
+      description: "Track sprints and active cycles",
+      icon: <RefreshCw size={16} aria-hidden="true" />,
     },
     {
       id: activeProject ? `/app/modules?project=${activeProject.id}` : "/app/modules",
       label: "Go to Modules",
       group: "Navigate",
+      description: "Group related work into modules",
+      icon: <Boxes size={16} aria-hidden="true" />,
     },
     {
       id: activeProject ? `/app/pages?project=${activeProject.id}` : "/app/pages",
       label: "Go to Pages",
       group: "Navigate",
       keywords: ["docs", "wiki"],
+      description: "Project documents and notes",
+      icon: <FileText size={16} aria-hidden="true" />,
     },
     {
       id: activeProject ? `/app/stickies?project=${activeProject.id}` : "/app/stickies",
       label: "Go to Stickies",
       group: "Navigate",
       keywords: ["notes"],
+      description: "Capture quick notes and ideas",
+      icon: <StickyNote size={16} aria-hidden="true" />,
     },
     {
       id: "/app/reports/developed",
       label: "Go to Developed report",
       group: "Reports",
       keywords: ["reports", "developed"],
+      description: "Completed work over time",
+      icon: <BarChart3 size={16} aria-hidden="true" />,
     },
     {
       id: "/app/reports/velocity",
       label: "Go to Velocity report",
       group: "Reports",
       keywords: ["reports", "velocity"],
+      description: "Team throughput per cycle",
+      icon: <BarChart3 size={16} aria-hidden="true" />,
     },
     {
       id: "/app/reports/distribution",
       label: "Go to Distribution report",
       group: "Reports",
       keywords: ["reports", "distribution"],
+      description: "Work mix by state or type",
+      icon: <BarChart3 size={16} aria-hidden="true" />,
     },
     ...(activeProject
       ? [
@@ -914,7 +1139,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               activeProject.identifier.toLowerCase(),
               activeProject.name.toLowerCase(),
             ],
-            description: activeProject.identifier,
+            description: `Reports for ${activeProject.name}`,
+            icon: <BarChart3 size={16} aria-hidden="true" />,
           },
         ]
       : []),
@@ -923,19 +1149,60 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: "Open workspace settings",
       group: "Workspace",
       keywords: ["members", "webhooks"],
+      description: "Members, webhooks and workspace defaults",
+      icon: <Settings size={16} aria-hidden="true" />,
     },
     {
       id: settingsHref,
       label: "Open project settings",
       group: "Workspace",
       keywords: ["labels", "states"],
+      description: "Labels, states and project defaults",
+      icon: <Settings size={16} aria-hidden="true" />,
     },
-    { id: "/app/profile", label: "Open profile", group: "Account" },
-    { id: "/app/billing", label: "Open billing & plans", group: "Account" },
-    { id: "/admin", label: "Open admin console", group: "Workspace" },
-    { id: "/spaces/website-redesign", label: "Open public space", group: "Workspace" },
-    { id: "toggle-theme", label: "Toggle light / dark theme", group: "Preferences", shortcut: "T" },
-    { id: "sign-out", label: "Sign out", group: "Account" },
+    {
+      id: "/app/profile",
+      label: "Open profile",
+      group: "Account",
+      description: "Your name, avatar and timezone",
+      icon: <User size={16} aria-hidden="true" />,
+    },
+    {
+      id: "/app/billing",
+      label: "Open billing & plans",
+      group: "Account",
+      description: "Plan, billing and invoices",
+      icon: <CreditCard size={16} aria-hidden="true" />,
+    },
+    {
+      id: "/admin",
+      label: "Open admin console",
+      group: "Workspace",
+      description: "Manage your workspace instance",
+      icon: <Shield size={16} aria-hidden="true" />,
+    },
+    {
+      id: "/spaces/website-redesign",
+      label: "Open public space",
+      group: "Workspace",
+      description: "Open the shared public space",
+      icon: <Globe size={16} aria-hidden="true" />,
+    },
+    {
+      id: "toggle-theme",
+      label: "Toggle light / dark theme",
+      group: "Preferences",
+      shortcut: "T",
+      description: "Switch between light and dark appearance",
+      icon: <Moon size={16} aria-hidden="true" />,
+    },
+    {
+      id: "sign-out",
+      label: "Sign out",
+      group: "Account",
+      description: "End your session on this device",
+      icon: <LogOut size={16} aria-hidden="true" />,
+    },
   ];
 
   const onSelectCommand = async (id: string) => {
@@ -957,39 +1224,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
     if (id.startsWith("/")) navigate(id);
   };
-
-  const paletteResults = paletteQuery.trim()
-    ? [
-        ...projects
-          .filter((project) =>
-            `${project.name} ${project.identifier}`.toLowerCase().includes(paletteQuery.trim().toLowerCase()),
-          )
-          .slice(0, 6)
-          .map((project) => ({
-            id: `/app/projects/${project.id}/work-items`,
-            title: project.name,
-            subtitle: `${project.identifier} · Project`,
-          })),
-        ...(activeProject
-          ? [
-              {
-                id: `/app/projects/${activeProject.id}/work-items`,
-                title: `${activeProject.name} work items`,
-                subtitle: "Open board",
-              },
-            ]
-          : []),
-        ...(activeProject
-          ? [
-              {
-                id: `/app/projects/${activeProject.id}/reports/developed`,
-                title: `${activeProject.name} reports`,
-                subtitle: "Developed, Velocity, Distribution",
-              },
-            ]
-          : []),
-      ]
-    : [];
 
   return (
     <div className="app-frame" data-shell={projectShell ? "project" : "workspace"}>
@@ -1225,31 +1459,53 @@ export function AppShell({ children }: { children: ReactNode }) {
       {paletteOpen ? (
         <div className="cmdk-wrap">
           <CommandPaletteScreen
+            variant="search"
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
             context={workspaceName}
+            title="Search & commands"
+            placeholder="Search items, commands…"
+            logo={
+              <>
+                <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
+                <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+              </>
+            }
             query={paletteQuery}
             onQueryChange={setPaletteQuery}
             commands={paletteCommands}
             pages={[]}
-            results={paletteResults}
+            scope={paletteScope}
+            onScopeChange={setPaletteScope}
+            scopeProject={
+              activeProject
+                ? { name: activeProject.name, identifier: activeProject.identifier, color: projectAccent(activeProject) }
+                : null
+            }
+            recentSection={paletteRecentSection}
+            resultSections={paletteSearchSections}
+            resultsLoading={paletteLoading}
+            resultsError={paletteError}
             sequences={[{ id: "goto-inbox", keys: ["g", "i"], label: "Go to inbox" }]}
             onSelectCommand={onSelectCommand}
             onSelectResult={(id) => {
               setPaletteOpen(false);
               setPaletteQuery("");
+              setPaletteScope("current");
               if (id.startsWith("/")) navigate(id);
             }}
             onSequence={(id) => {
               if (id === "goto-inbox") {
                 setPaletteOpen(false);
                 setPaletteQuery("");
+                setPaletteScope("current");
                 navigate("/app/inbox");
               }
             }}
             onClose={() => {
               setPaletteOpen(false);
               setPaletteQuery("");
+              setPaletteScope("current");
             }}
           />
         </div>

@@ -109,7 +109,9 @@ function parseAddressState(address: string) {
   const viewValue = params.get("view");
   const sortValue = params.get("sort");
   const dirValue = params.get("dir");
-  const validView = VIEWS.some((entry) => entry.id === viewValue) ? (viewValue as ViewMode) : "board";
+  const fallbackView: ViewMode =
+    typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches ? "list" : "board";
+  const validView = VIEWS.some((entry) => entry.id === viewValue) ? (viewValue as ViewMode) : fallbackView;
   const validSort = SORT_OPTIONS.some((entry) => entry.value === sortValue) ? (sortValue as SortField) : "updated";
   const validDir: "asc" | "desc" = dirValue === "asc" ? "asc" : "desc";
   const displayParam = params.get("display");
@@ -183,6 +185,8 @@ export function WorkItemsPage() {
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches
   );
+  const [mobileSheet, setMobileSheet] = useState<null | "filters" | "options">(null);
+  const [mobileOptionsTab, setMobileOptionsTab] = useState<"sort" | "display" | "views">("sort");
   const [mobileLane, setMobileLane] = useState(0);
   const [expandedMobileParents, setExpandedMobileParents] = useState<Set<string>>(() => new Set());
   const [peekKey, setPeekKey] = useState<string | null>(() => {
@@ -200,7 +204,8 @@ export function WorkItemsPage() {
     // Wait for path-sync to rehydrate state when the URL changed externally (Back/Forward, project switch).
     if (statePathRef.current !== path) return;
     const params = new URLSearchParams();
-    if (view !== "board") params.set("view", view);
+    const defaultView: ViewMode = isMobile ? "list" : "board";
+    if (view !== defaultView) params.set("view", view);
     if (query) params.set("q", query);
     if (priorityFilter !== "all") params.set("priority", priorityFilter);
     if (statusFilter !== "all") params.set("status", statusFilter);
@@ -230,7 +235,7 @@ export function WorkItemsPage() {
       statePathRef.current = nextPath;
       navigate(nextPath, { replace: true });
     }
-  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display, navigate]);
+  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display, navigate, isMobile]);
 
   useEffect(() => {
     if (!parseProjectRoute(path).isWorkItems) return;
@@ -253,6 +258,7 @@ export function WorkItemsPage() {
       setMobileLane(0);
       setViewsOpen(false);
       setDisplayOpen(false);
+      setMobileSheet(null);
     }
     const historyPeek = (window.history.state as { planePeekKey?: string } | null)?.planePeekKey;
     setPeekKey(typeof historyPeek === "string" ? historyPeek : null);
@@ -332,11 +338,29 @@ export function WorkItemsPage() {
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 760px)");
-    const onChange = () => setIsMobile(media.matches);
+    const onChange = () => {
+      const matches = media.matches;
+      setIsMobile(matches);
+      if (matches) {
+        setDisplayOpen(false);
+        setViewsOpen(false);
+      } else {
+        setMobileSheet(null);
+      }
+    };
     onChange();
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
+
+  useEffect(() => {
+    if (!mobileSheet) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileSheet(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileSheet]);
 
   useEffect(() => {
     if (!project) return;
@@ -665,6 +689,7 @@ export function WorkItemsPage() {
     setSortDir(entry.sortDir);
     setDisplay({ ...DEFAULT_DISPLAY, ...entry.display });
     setViewsOpen(false);
+    setMobileSheet(null);
     setNotice(`Applied view “${entry.name}”.`);
   };
 
@@ -730,6 +755,13 @@ export function WorkItemsPage() {
   };
 
   const hasFilters = query !== "" || priorityFilter !== "all" || statusFilter !== "all" || assigneeFilter !== "all";
+  const activeFilterCount =
+    (priorityFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (assigneeFilter !== "all" ? 1 : 0);
+  const clearMobileFilters = () => {
+    setPriorityFilter("all");
+    setStatusFilter("all");
+    setAssigneeFilter("all");
+  };
 
   if (previewState === "loading" || loading) {
     return (
@@ -896,7 +928,7 @@ export function WorkItemsPage() {
   })();
 
   return (
-    <div className="page">
+    <div className="page wi-page">
       <PageHeader
         eyebrow={project.name}
         title="Work items"
@@ -922,6 +954,108 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
+      {isMobile ? (
+        <div className="wi-mobile-bar" role="group" aria-label="Work item toolbar">
+          <div className="wi-mobile-row">
+            <label className="wi-mobile-search">
+              <Search size={16} aria-hidden="true" />
+              <span className="sr-only" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+                Search work items
+              </span>
+              <input
+                type="search"
+                aria-label="Search work items"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search work items…"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="wi-mobile-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+            <button
+              type="button"
+              className="wi-mobile-icon-btn"
+              aria-label="Filters"
+              title="Filters"
+              aria-haspopup="dialog"
+              aria-expanded={mobileSheet === "filters"}
+              onClick={() => setMobileSheet("filters")}
+            >
+              <Filter size={17} aria-hidden="true" />
+              {activeFilterCount > 0 ? (
+                <span className="wi-mobile-badge" aria-hidden="true">
+                  {activeFilterCount}
+                </span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className="wi-mobile-icon-btn"
+              aria-label="Options"
+              title="Options"
+              aria-haspopup="dialog"
+              aria-expanded={mobileSheet === "options"}
+              onClick={() => {
+                setMobileOptionsTab("sort");
+                setMobileSheet("options");
+              }}
+            >
+              <SlidersHorizontal size={17} aria-hidden="true" />
+            </button>
+          </div>
+          {activeFilterCount > 0 ? (
+            <div className="wi-mobile-chips" role="group" aria-label="Active filters">
+              {priorityFilter !== "all" ? (
+                <span className="filter-chip wi-mobile-chip">
+                  Priority: {priorityLabel(priorityFilter)}
+                  <button
+                    type="button"
+                    aria-label="Remove priority filter"
+                    onClick={() => setPriorityFilter("all")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+              {statusFilter !== "all" ? (
+                <span className="filter-chip wi-mobile-chip">
+                  Status: {stateMap.get(statusFilter)?.name ?? statusFilter}
+                  <button
+                    type="button"
+                    aria-label="Remove status filter"
+                    onClick={() => setStatusFilter("all")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+              {assigneeFilter !== "all" ? (
+                <span className="filter-chip wi-mobile-chip">
+                  Assignee: {membersById[assigneeFilter]?.member.display_name ?? assigneeFilter}
+                  <button
+                    type="button"
+                    aria-label="Remove assignee filter"
+                    onClick={() => setAssigneeFilter("all")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+              <button type="button" className="filter-chip wi-mobile-chip-clear" onClick={clearMobileFilters}>
+                Clear all
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <div className="wi-toolbar" role="group" aria-label="Work item toolbar">
         <div className="wi-toolbar-top">
           <div className="view-tabs wi-views" role="tablist" aria-label="Work item views">
@@ -1083,8 +1217,9 @@ export function WorkItemsPage() {
           </div>
         </div>
       </div>
+      )}
 
-      {displayOpen ? (
+      {!isMobile && displayOpen ? (
         <div className="card stack" style={{ gap: 10 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <strong style={{ fontSize: 12 }}>Display options</strong>
@@ -1163,7 +1298,7 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
-      {viewsOpen ? (
+      {!isMobile && viewsOpen ? (
         <div className="card stack" style={{ gap: 10 }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <strong style={{ fontSize: 12 }}>Saved views</strong>
@@ -1330,7 +1465,8 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
-      {hasFilters ? (
+      {!isMobile ? (
+      hasFilters ? (
         <div className="row wi-filter-summary">
           {query ? (
             <span className="filter-chip">
@@ -1378,9 +1514,10 @@ export function WorkItemsPage() {
             Showing {issues.length} work items
           </span>
         </div>
-      )}
+      )
+      ) : null}
 
-      {hiddenEmptyColumns.length > 0 ? (
+      {!isMobile && hiddenEmptyColumns.length > 0 ? (
         <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           <span className="muted" style={{ fontSize: 11 }}>
             Empty statuses:
@@ -1924,6 +2061,373 @@ export function WorkItemsPage() {
               />
             </>
           )}
+        </div>
+      ) : null}
+
+      {isMobile && mobileSheet ? (
+        <div
+          className="wi-sheet-scrim"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileSheet(null);
+          }}
+        >
+          <section
+            className="wi-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={mobileSheet === "filters" ? "Filters" : "Options"}
+          >
+            <div className="wi-sheet-grabber" aria-hidden="true" />
+            <div className="wi-sheet-head">
+              <div style={{ minWidth: 0 }}>
+                <h2>{mobileSheet === "filters" ? "Filters" : "Options"}</h2>
+                <p>
+                  {sortedFiltered.length} item{sortedFiltered.length === 1 ? "" : "s"} shown
+                </p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn wi-sheet-close"
+                aria-label="Close"
+                onClick={() => setMobileSheet(null)}
+              >
+                <X size={17} aria-hidden="true" />
+              </button>
+            </div>
+
+            {mobileSheet === "filters" ? (
+              <>
+                <div className="wi-sheet-body">
+                  <section className="wi-sheet-group">
+                    <div className="wi-sheet-group-label">Priority</div>
+                    <div className="wi-sheet-opt-grid" role="group" aria-label="Priority">
+                      {[
+                        { value: "all", label: "All" },
+                        { value: "urgent", label: "Urgent" },
+                        { value: "high", label: "High" },
+                        { value: "medium", label: "Medium" },
+                        { value: "low", label: "Low" },
+                        { value: "none", label: "None" },
+                      ].map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className="wi-sheet-opt"
+                          aria-pressed={priorityFilter === option.value}
+                          onClick={() => setPriorityFilter(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="wi-sheet-group">
+                    <div className="wi-sheet-group-label">Status</div>
+                    <div className="wi-sheet-opt-grid" role="group" aria-label="Status">
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={statusFilter === "all"}
+                        onClick={() => setStatusFilter("all")}
+                      >
+                        All
+                      </button>
+                      {states.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className="wi-sheet-opt"
+                          aria-pressed={statusFilter === s.id}
+                          onClick={() => setStatusFilter(s.id)}
+                        >
+                          {s.name}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                  <section className="wi-sheet-group">
+                    <div className="wi-sheet-group-label">Assignee</div>
+                    <div className="wi-sheet-opt-grid" role="group" aria-label="Assignee">
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={assigneeFilter === "all"}
+                        onClick={() => setAssigneeFilter("all")}
+                      >
+                        All
+                      </button>
+                      {assignees.map((entry) => {
+                        const name =
+                          entry.member.display_name ||
+                          `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
+                          entry.member.email ||
+                          entry.member.id;
+                        return (
+                          <button
+                            key={entry.member.id}
+                            type="button"
+                            className="wi-sheet-opt"
+                            aria-pressed={assigneeFilter === entry.member.id}
+                            onClick={() => setAssigneeFilter(entry.member.id)}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </div>
+                <div className="wi-sheet-footer">
+                  {activeFilterCount > 0 ? (
+                    <button type="button" className="btn-secondary" onClick={clearMobileFilters}>
+                      Clear all
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn-primary wi-sheet-show"
+                    onClick={() => setMobileSheet(null)}
+                  >
+                    Show {sortedFiltered.length} item{sortedFiltered.length === 1 ? "" : "s"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="wi-sheet-tabs" role="tablist" aria-label="Options sections">
+                  {(
+                    [
+                      ["sort", "Sort"],
+                      ["display", "Display"],
+                      ["views", "Views"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      className="wi-sheet-tab"
+                      aria-selected={mobileOptionsTab === id}
+                      onClick={() => setMobileOptionsTab(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="wi-sheet-body" role="tabpanel" aria-label="Options">
+                  {mobileOptionsTab === "sort" ? (
+                    <>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Sort by</div>
+                        <select
+                          className="wi-sheet-select"
+                          aria-label="Sort by"
+                          value={sortBy}
+                          onChange={(e) => setSortBy(e.target.value as SortField)}
+                        >
+                          {SORT_OPTIONS.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </section>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Direction</div>
+                        <div className="wi-sheet-seg" role="group" aria-label="Sort direction">
+                          <button
+                            type="button"
+                            aria-pressed={sortDir === "asc"}
+                            onClick={() => setSortDir("asc")}
+                          >
+                            Ascending
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={sortDir === "desc"}
+                            onClick={() => setSortDir("desc")}
+                          >
+                            Descending
+                          </button>
+                        </div>
+                      </section>
+                    </>
+                  ) : null}
+                  {mobileOptionsTab === "display" ? (
+                    <>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Show on cards</div>
+                        <div className="wi-sheet-check-list">
+                          <label className="wi-sheet-check-row">
+                            <span>Show priority</span>
+                            <input
+                              type="checkbox"
+                              checked={display.showPriority}
+                              onChange={(e) =>
+                                setDisplay((d) => ({ ...d, showPriority: e.target.checked }))
+                              }
+                            />
+                          </label>
+                          <label className="wi-sheet-check-row">
+                            <span>Show assignee</span>
+                            <input
+                              type="checkbox"
+                              checked={display.showAssignee}
+                              onChange={(e) =>
+                                setDisplay((d) => ({ ...d, showAssignee: e.target.checked }))
+                              }
+                            />
+                          </label>
+                          <label className="wi-sheet-check-row">
+                            <span>Show points</span>
+                            <input
+                              type="checkbox"
+                              checked={display.showEstimate}
+                              onChange={(e) =>
+                                setDisplay((d) => ({ ...d, showEstimate: e.target.checked }))
+                              }
+                            />
+                          </label>
+                          <label className="wi-sheet-check-row">
+                            <span>Show target date</span>
+                            <input
+                              type="checkbox"
+                              checked={display.showTargetDate}
+                              onChange={(e) =>
+                                setDisplay((d) => ({ ...d, showTargetDate: e.target.checked }))
+                              }
+                            />
+                          </label>
+                          <label className="wi-sheet-check-row">
+                            <span>Show labels</span>
+                            <input
+                              type="checkbox"
+                              checked={display.showTags}
+                              onChange={(e) =>
+                                setDisplay((d) => ({ ...d, showTags: e.target.checked }))
+                              }
+                            />
+                          </label>
+                        </div>
+                      </section>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Density</div>
+                        <div className="wi-sheet-seg" role="group" aria-label="Density">
+                          <button
+                            type="button"
+                            aria-pressed={display.density === "comfortable"}
+                            onClick={() => setDisplay((d) => ({ ...d, density: "comfortable" }))}
+                          >
+                            Comfortable
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={display.density === "compact"}
+                            onClick={() => setDisplay((d) => ({ ...d, density: "compact" }))}
+                          >
+                            Compact
+                          </button>
+                        </div>
+                      </section>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Statuses</div>
+                        <div className="wi-sheet-check-list">
+                          <label className="wi-sheet-check-row">
+                            <span>Always show statuses even if empty</span>
+                            <input
+                              type="checkbox"
+                              checked={alwaysShowStatuses}
+                              onChange={(e) => setAlwaysShowStatuses(e.target.checked)}
+                            />
+                          </label>
+                        </div>
+                      </section>
+                    </>
+                  ) : null}
+                  {mobileOptionsTab === "views" ? (
+                    <>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">View</div>
+                        <div className="wi-sheet-opt-grid" role="group" aria-label="View">
+                          {VIEWS.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              className="wi-sheet-opt"
+                              aria-pressed={view === v.id}
+                              onClick={() => setView(v.id)}
+                            >
+                              {v.icon} {v.label}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                      <section className="wi-sheet-group">
+                        <div className="wi-sheet-group-label">Saved views</div>
+                        <div className="wi-sheet-saved-form">
+                          <input
+                            className="wi-sheet-input"
+                            aria-label="Saved view name"
+                            placeholder="View name"
+                            value={viewName}
+                            onChange={(e) => setViewName(e.target.value)}
+                          />
+                          <div className="wi-sheet-saved-buttons">
+                            <button type="button" className="btn-primary" onClick={saveView}>
+                              <Save size={14} aria-hidden="true" /> Save current view
+                            </button>
+                            <button type="button" className="btn-secondary" onClick={resetView}>
+                              Reset view
+                            </button>
+                          </div>
+                        </div>
+                        {savedViews.length === 0 ? (
+                          <span className="muted wi-sheet-saved-empty">
+                            No saved views yet. Save the current view, filters, sort and display to reuse it.
+                          </span>
+                        ) : (
+                          <div className="wi-sheet-saved-list">
+                            {savedViews.map((entry) => (
+                              <div key={entry.id} className="wi-sheet-saved-row">
+                                <span>{entry.name}</span>
+                                <span className="wi-sheet-saved-actions">
+                                  <button
+                                    type="button"
+                                    className="wi-sheet-saved-btn"
+                                    onClick={() => applyView(entry)}
+                                  >
+                                    Apply
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="wi-sheet-saved-btn danger"
+                                    aria-label={`Delete saved view ${entry.name}`}
+                                    onClick={() => deleteView(entry.id)}
+                                  >
+                                    Delete
+                                  </button>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    </>
+                  ) : null}
+                </div>
+                <div className="wi-sheet-footer">
+                  <button
+                    type="button"
+                    className="btn-primary wi-sheet-show"
+                    onClick={() => setMobileSheet(null)}
+                  >
+                    Show {sortedFiltered.length} item{sortedFiltered.length === 1 ? "" : "s"}
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
         </div>
       ) : null}
 

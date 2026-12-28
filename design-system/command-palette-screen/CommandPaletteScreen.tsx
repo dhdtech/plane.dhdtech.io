@@ -1,10 +1,13 @@
 /** Self-contained command palette screen: global shortcuts, sequences, groups, pages/back stack, search scope and states. */
-import { forwardRef, useEffect, useMemo, useRef, useState, type HTMLAttributes } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { ArrowLeft, Building2, Check, ChevronDown, ChevronRight, Command, X } from 'lucide-react';
 import { Button } from '../button/Button';
 import { InputSearch } from '../input-search/InputSearch';
 import { translatorFor } from '../messages';
+import './CommandPaletteScreen.css';
 
 export type CommandScope = 'workspace' | 'current';
+export type CommandPaletteVariant = 'classic' | 'search';
 
 export interface CommandItem {
   id: string;
@@ -17,6 +20,7 @@ export interface CommandItem {
   context?: string;
   page?: string | null;
   description?: string | null;
+  icon?: ReactNode;
 }
 
 export interface CommandPage {
@@ -25,10 +29,35 @@ export interface CommandPage {
   commands: Array<CommandItem>;
 }
 
+export interface CommandResultBadge {
+  label: string;
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'brand';
+}
+
 export interface CommandResult {
   id: string;
   title: string;
   subtitle?: string | null;
+  kind?: 'item' | 'project';
+  key?: string | null;
+  description?: string | null;
+  icon?: ReactNode;
+  badges?: Array<CommandResultBadge>;
+  meta?: Array<string>;
+  color?: string | null;
+}
+
+export interface CommandResultSection {
+  id: string;
+  title: string;
+  hint?: string | null;
+  results: Array<CommandResult>;
+}
+
+export interface CommandScopeProject {
+  name: string;
+  identifier: string;
+  color?: string | null;
 }
 
 export interface CommandSequence {
@@ -57,6 +86,16 @@ export interface CommandPaletteScreenProps extends Omit<HTMLAttributes<HTMLDivEl
   loading?: boolean;
   error?: boolean;
   disabled?: boolean;
+  /** `search` renders the full-screen mobile / centered desktop "Search + commands" layout. */
+  variant?: CommandPaletteVariant;
+  title?: string;
+  placeholder?: string;
+  logo?: ReactNode;
+  scopeProject?: CommandScopeProject | null;
+  recentSection?: CommandResultSection | null;
+  resultSections?: Array<CommandResultSection>;
+  resultsLoading?: boolean;
+  resultsError?: boolean;
 }
 
 const EN: Record<string, string> = {
@@ -70,6 +109,7 @@ const EN: Record<string, string> = {
   close: 'Close',
   commands: 'Commands',
   noResults: 'No results for "{query}"',
+  noResultsHint: 'Try a ticket key, title, project or a shorter word.',
   empty: 'No commands available in this context.',
   results: 'Workspace search results',
   loading: 'Loading commands',
@@ -79,6 +119,17 @@ const EN: Record<string, string> = {
   hintClose: 'Esc close',
   pageTitleFallback: 'Commands',
   disabledCommand: 'Disabled',
+  searchTitle: 'Search & commands',
+  searchPlaceholder: 'Search items, commands…',
+  scopeTrigger: 'Search scope: {scope}',
+  scopeMenu: 'Search in',
+  scopeCurrentProject: 'Current project',
+  scopeAllProjects: 'All projects',
+  scopeSearchAcross: 'Search across the workspace',
+  clearSearch: 'Clear search',
+  loadingResults: 'Loading work items',
+  errorResults: 'Could not load work items.',
+  noRecent: 'No recent work items.',
 };
 
 const FOCUS =
@@ -101,6 +152,12 @@ const EMPTY = 'flex w-full min-w-0 flex-col items-center gap-2 p-4 text-center t
 const FOOTER = 'flex w-full min-w-0 flex-wrap items-center gap-3 border-t-[length:var(--border-width-hairline)] border-border-default pt-2 text-caption text-text-muted';
 const HINT = 'inline-flex min-h-[var(--component-field-height)] items-center';
 const SEARCH_ROW = 'flex min-w-0 flex-1 items-end gap-2';
+
+interface SearchEntry {
+  key: string;
+  result?: CommandResult;
+  command?: CommandItem;
+}
 
 /**
  * Command palette screen with global shortcut toggling and selection page back stack.
@@ -126,11 +183,21 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
     loading = false,
     error = false,
     disabled = false,
+    variant = 'classic',
+    title,
+    placeholder,
+    logo,
+    scopeProject = null,
+    recentSection = null,
+    resultSections = [],
+    resultsLoading = false,
+    resultsError = false,
     className,
     ...rest
   },
   ref,
 ) {
+  const isSearch = variant === 'search';
   const source = translatorFor('command-palette-screen');
   const t = (key: string, params?: Record<string, string | number>) => {
     const v = source(key);
@@ -144,9 +211,13 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
   const [scope, setScope] = useState<CommandScope>(initialScope);
   const [pageStack, setPageStack] = useState<Array<string>>([]);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [popoverOpen, setPopoverOpen] = useState(false);
   const sequenceBuffer = useRef<Array<string>>([]);
   const callbacks = useRef({ onOpenChange, onSequence });
   callbacks.current = { onOpenChange, onSequence };
+  const fieldWrapRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
 
   const isOpen = open === undefined ? innerOpen : open;
   const states = [isOpen && 'open', loading && 'loading', error && 'error', disabled && 'disabled'].filter(Boolean).join(' ');
@@ -165,6 +236,8 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
         return;
       }
       if (mod || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) return;
       const key = event.key.toLowerCase();
       if (key.length !== 1) return;
       const buffer = [...sequenceBuffer.current, key].slice(-8);
@@ -188,11 +261,16 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
       sourceCommands.filter((cmd) => {
         if (cmd.visible === false) return false;
         if (!lowered) return true;
+        if (isSearch) {
+          return [cmd.label, cmd.description ?? '', cmd.group ?? '', ...(cmd.keywords ?? [])].some((value) =>
+            value.toLowerCase().includes(lowered),
+          );
+        }
         if (cmd.label.toLowerCase().includes(lowered)) return true;
         if ((cmd.keywords ?? []).some((k) => k.toLowerCase().includes(lowered))) return true;
         return false;
       }),
-    [sourceCommands, lowered],
+    [sourceCommands, lowered, isSearch],
   );
   const scopedResults = lowered && scope === 'workspace' ? results : [];
   const groups: Array<{ name: string; items: Array<CommandItem> }> = [];
@@ -207,7 +285,48 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
 
   useEffect(() => {
     setActiveIndex(0);
-  }, [query, pageStack.length]);
+  }, [query, pageStack.length, scope]);
+
+  const searchResultSections = isSearch && !currentPage ? (lowered ? resultSections : recentSection ? [recentSection] : []) : [];
+  const shownResultSections = searchResultSections.filter((section) => section.results.length > 0 || !lowered);
+  const searchEntries: Array<SearchEntry> = [];
+  if (isSearch) {
+    for (const section of shownResultSections) {
+      for (const result of section.results) searchEntries.push({ key: `result:${section.id}:${result.id}`, result });
+    }
+    for (const cmd of visibleCommands) searchEntries.push({ key: `command:${cmd.id}`, command: cmd });
+  }
+  const searchActiveIndex = Math.min(activeIndex, Math.max(searchEntries.length - 1, 0));
+  const activeEntry = searchEntries[searchActiveIndex] ?? null;
+  const searchHasResults = shownResultSections.some((section) => section.results.length > 0);
+  const searchNoResults =
+    lowered !== '' && visibleCommands.length === 0 && !searchHasResults && !resultsLoading && !resultsError;
+  const searchIsEmpty =
+    lowered === '' && visibleCommands.length === 0 && !recentSection && !resultsLoading && !resultsError;
+
+  useEffect(() => {
+    if (!isSearch || !popoverOpen) return;
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (fieldWrapRef.current && !fieldWrapRef.current.contains(event.target as Node)) setPopoverOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+    };
+  }, [isSearch, popoverOpen]);
+
+  useEffect(() => {
+    if (!isSearch || !isOpen) return;
+    searchInputRef.current?.focus({ preventScroll: true });
+  }, [isSearch, isOpen]);
+
+  useEffect(() => {
+    if (!isSearch) return;
+    const node = listRef.current?.querySelector<HTMLElement>('[data-current="true"]');
+    if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
+  }, [isSearch, activeIndex, lowered, scope, activeEntry?.key]);
 
   const setOpen = (next: boolean) => {
     if (open === undefined) setInnerOpen(next);
@@ -215,6 +334,7 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
   };
 
   const close = () => {
+    setPopoverOpen(false);
     setOpen(false);
     onClose?.();
   };
@@ -243,8 +363,414 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
     onQueryChange?.(value);
   };
 
+  const clearQuery = () => {
+    changeQuery('');
+    searchInputRef.current?.focus({ preventScroll: true });
+  };
+
+  const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!isOpen) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      close();
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (isSearch) {
+        const max = Math.max(searchEntries.length - 1, 0);
+        setActiveIndex((i) => Math.min(Math.min(i, max) + 1, max));
+      } else {
+        setActiveIndex((i) => Math.min(i + 1, Math.max(flat.length - 1, 0)));
+      }
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (isSearch) {
+        const max = Math.max(searchEntries.length - 1, 0);
+        setActiveIndex((i) => Math.max(Math.min(i, max) - 1, 0));
+      } else {
+        setActiveIndex((i) => Math.max(i - 1, 0));
+      }
+      return;
+    }
+    if (event.key === 'Enter') {
+      if (isSearch) {
+        if (!activeEntry) return;
+        event.preventDefault();
+        if (activeEntry.result) onSelectResult?.(activeEntry.result.id);
+        else if (activeEntry.command) choose(activeEntry.command);
+      } else if (active) {
+        event.preventDefault();
+        choose(active);
+      }
+    }
+  };
+
   const noResults = lowered !== '' && flat.length === 0 && scopedResults.length === 0;
   const isEmpty = !loading && !error && lowered === '' && flat.length === 0;
+
+  const selectSearchEntry = (entry: SearchEntry) => {
+    const index = searchEntries.findIndex((candidate) => candidate.key === entry.key);
+    setActiveIndex(index >= 0 ? index : 0);
+    if (entry.result) onSelectResult?.(entry.result.id);
+    else if (entry.command) choose(entry.command);
+  };
+
+  const renderSearchResult = (section: CommandResultSection, result: CommandResult) => {
+    const entryKey = `result:${section.id}:${result.id}`;
+    const isActive = activeEntry?.key === entryKey;
+    const entry: SearchEntry = { key: entryKey, result };
+    const currentProps = isActive ? { 'data-current': 'true', 'aria-current': 'true' as const } : {};
+    const shared = {
+      type: 'button' as const,
+      'data-part': 'result',
+      disabled: disabled,
+      className: 'cmdk-row',
+      onClick: () => selectSearchEntry(entry),
+    };
+    if (result.kind === 'item') {
+      return (
+        <button key={entryKey} {...shared} {...currentProps} data-result-kind="item">
+          <span className="cmdk-result-icon" aria-hidden="true">
+            {result.icon}
+          </span>
+          <span className="cmdk-result-copy">
+            <span className="cmdk-result-top">
+              {result.key ? <span className="cmdk-key">{result.key}</span> : null}
+              {(result.badges ?? []).map((badge, index) => (
+                <span
+                  key={`${badge.label}-${index}`}
+                  className={['cmdk-badge', badge.tone && badge.tone !== 'neutral' ? `cmdk-badge--${badge.tone}` : '']
+                    .filter(Boolean)
+                    .join(' ')}
+                >
+                  {badge.label}
+                </span>
+              ))}
+            </span>
+            <span className="cmdk-result-title">{result.title}</span>
+            {(result.meta ?? []).length > 0 ? (
+              <span className="cmdk-result-meta">
+                {(result.meta ?? []).map((item, index) => (
+                  <span key={`${item}-${index}`}>{item}</span>
+                ))}
+              </span>
+            ) : null}
+          </span>
+          <ChevronRight size={15} aria-hidden="true" className="cmdk-chevron" />
+        </button>
+      );
+    }
+    if (result.kind === 'project') {
+      return (
+        <button key={entryKey} {...shared} {...currentProps} data-result-kind="project">
+          <span className="cmdk-project-mark" style={{ background: result.color ?? undefined }} aria-hidden="true">
+            {result.key ?? result.title.slice(0, 2).toUpperCase()}
+          </span>
+          <span className="cmdk-result-copy">
+            <span className="cmdk-result-title">{result.title}</span>
+            {result.description ?? result.subtitle ? (
+              <span className="cmdk-result-meta">
+                <span>{result.description ?? result.subtitle}</span>
+              </span>
+            ) : null}
+          </span>
+          <ChevronRight size={15} aria-hidden="true" className="cmdk-chevron" />
+        </button>
+      );
+    }
+    return (
+      <button key={entryKey} {...shared} {...currentProps}>
+        <span className="cmdk-result-copy">
+          <span className="cmdk-result-title">{result.title}</span>
+          {result.subtitle ? (
+            <span className="cmdk-result-meta">
+              <span>{result.subtitle}</span>
+            </span>
+          ) : null}
+        </span>
+        <ChevronRight size={15} aria-hidden="true" className="cmdk-chevron" />
+      </button>
+    );
+  };
+
+  if (isSearch) {
+    const searchTriggerLabel = scope === 'current' ? (scopeProject?.name ?? t('scopeCurrentProject')) : t('scopeAllProjects');
+    const projectInitials = (scopeProject?.identifier ?? '').trim().slice(0, 3).toUpperCase() || 'PR';
+    const selectScope = (next: CommandScope) => {
+      setPopoverOpen(false);
+      changeScope(next);
+    };
+    const searchPlaceholder = placeholder ?? t('searchPlaceholder');
+    const searchTitle = title ?? t('searchTitle');
+    return (
+      <div
+        {...rest}
+        ref={ref}
+        data-ui="command-palette-screen"
+        data-part="root"
+        data-variant="search"
+        data-state={states || undefined}
+        role="region"
+        aria-label={t('palette')}
+        aria-busy={loading || resultsLoading || undefined}
+        aria-disabled={disabled || undefined}
+        className={['cmdk-root', 'cmdk-root--search', className].filter(Boolean).join(' ')}
+      >
+        <div data-part="scrim" aria-hidden="true" hidden={!isOpen} className={[SCRIM, 'cmdk-scrim'].join(' ')} />
+        <div
+          data-part="panel"
+          hidden={!isOpen}
+          role="dialog"
+          aria-modal={isOpen ? 'true' : undefined}
+          aria-label={searchTitle}
+          className="cmdk-panel cmdk-panel--search"
+          onKeyDown={onPanelKeyDown}
+        >
+          <div data-part="header" className="cmdk-topbar">
+            {logo ? <span className="cmdk-logo">{logo}</span> : null}
+            <span className="cmdk-title">{searchTitle}</span>
+            {pageStack.length > 0 ? (
+              <button type="button" data-part="back" className="cmdk-back" disabled={disabled} onClick={goBack}>
+                <ArrowLeft size={15} aria-hidden="true" /> {t('back')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              data-part="close"
+              className="cmdk-close"
+              aria-label={t('close')}
+              disabled={disabled}
+              onClick={close}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="cmdk-fields">
+            <div className="cmdk-field-wrap" ref={fieldWrapRef}>
+              <div className="cmdk-field" data-part="search-field">
+                <button
+                  type="button"
+                  data-part="scope-trigger"
+                  className="cmdk-scope-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={popoverOpen}
+                  aria-label={t('scopeTrigger', { scope: searchTriggerLabel })}
+                  disabled={disabled}
+                  onClick={() => setPopoverOpen((openPopover) => !openPopover)}
+                >
+                  {scope === 'current' ? (
+                    <span
+                      className="cmdk-mini-proj"
+                      style={{ background: scopeProject?.color ?? undefined }}
+                      aria-hidden="true"
+                    >
+                      {projectInitials}
+                    </span>
+                  ) : (
+                    <Building2 size={13} aria-hidden="true" />
+                  )}
+                  <span className="cmdk-scope-label">{searchTriggerLabel}</span>
+                  <ChevronDown size={12} aria-hidden="true" className="cmdk-chevron-trigger" />
+                </button>
+                <input
+                  ref={searchInputRef}
+                  data-part="search-input"
+                  className="cmdk-input"
+                  type="search"
+                  value={query}
+                  placeholder={searchPlaceholder}
+                  aria-label={searchPlaceholder}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={disabled}
+                  onChange={(event) => changeQuery(event.target.value)}
+                />
+                {query !== '' ? (
+                  <button
+                    type="button"
+                    data-part="clear-query"
+                    className="cmdk-field-clear"
+                    aria-label={t('clearSearch')}
+                    disabled={disabled}
+                    onClick={clearQuery}
+                  >
+                    <X size={15} aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+              {popoverOpen ? (
+                <div className="cmdk-popover" data-part="scope-popover" role="menu" aria-label={t('scopeMenu')}>
+                  <div className="cmdk-pop-head">{t('scopeMenu')}</div>
+                  <button
+                    type="button"
+                    data-part="scope-option"
+                    data-scope="current"
+                    role="menuitemradio"
+                    aria-checked={scope === 'current'}
+                    className="cmdk-pop-option"
+                    onClick={() => selectScope('current')}
+                  >
+                    <span
+                      className="cmdk-pop-icon cmdk-pop-icon--project"
+                      style={{ background: scopeProject?.color ?? undefined }}
+                      aria-hidden="true"
+                    >
+                      {projectInitials}
+                    </span>
+                    <span className="cmdk-pop-copy">
+                      <strong>{scopeProject?.name ?? t('scopeCurrentProject')}</strong>
+                      <span>{t('scopeCurrentProject')}</span>
+                    </span>
+                    {scope === 'current' ? (
+                      <span className="cmdk-pop-check">
+                        <Check size={14} aria-hidden="true" />
+                      </span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    data-part="scope-option"
+                    data-scope="workspace"
+                    role="menuitemradio"
+                    aria-checked={scope === 'workspace'}
+                    className="cmdk-pop-option"
+                    onClick={() => selectScope('workspace')}
+                  >
+                    <span className="cmdk-pop-icon" aria-hidden="true">
+                      <Building2 size={15} aria-hidden="true" />
+                    </span>
+                    <span className="cmdk-pop-copy">
+                      <strong>{t('scopeAllProjects')}</strong>
+                      <span>{t('scopeSearchAcross')}</span>
+                    </span>
+                    {scope === 'workspace' ? (
+                      <span className="cmdk-pop-check">
+                        <Check size={14} aria-hidden="true" />
+                      </span>
+                    ) : null}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div data-part="content" className="cmdk-scroll" ref={listRef}>
+            {loading ? (
+              <div data-part="loading-indicator" role="status" className="cmdk-inline-state">
+                {t('loading')}
+              </div>
+            ) : null}
+            {error ? (
+              <div data-part="error" role="alert" className="cmdk-inline-state cmdk-inline-error">
+                {t('error')}
+              </div>
+            ) : null}
+            {currentPage ? (
+              <h3 data-part="page-title" className="cmdk-section-title cmdk-page-title">
+                {currentPage.title}
+              </h3>
+            ) : null}
+
+            {shownResultSections.map((section) => (
+              <div key={section.id} data-part="result-set" className="cmdk-section">
+                <div className="cmdk-section-head">
+                  <h4 data-part="group-heading" className="cmdk-section-title">
+                    {section.title}
+                  </h4>
+                  {section.hint ? <span className="cmdk-section-hint">{section.hint}</span> : null}
+                </div>
+                {section.results.length > 0 ? (
+                  <div className="cmdk-list">{section.results.map((result) => renderSearchResult(section, result))}</div>
+                ) : !lowered ? (
+                  resultsLoading ? (
+                    <div data-part="loading-indicator" role="status" className="cmdk-inline-state">
+                      {t('loadingResults')}
+                    </div>
+                  ) : resultsError ? (
+                    <div data-part="error" role="alert" className="cmdk-inline-state cmdk-inline-error">
+                      {t('errorResults')}
+                    </div>
+                  ) : (
+                    <div className="cmdk-inline-state">{t('noRecent')}</div>
+                  )
+                ) : null}
+              </div>
+            ))}
+
+            {lowered && resultsLoading && !searchHasResults ? (
+              <div data-part="loading-indicator" role="status" className="cmdk-inline-state">
+                {t('loadingResults')}
+              </div>
+            ) : null}
+            {lowered && resultsError && !searchHasResults ? (
+              <div data-part="error" role="alert" className="cmdk-inline-state cmdk-inline-error">
+                {t('errorResults')}
+              </div>
+            ) : null}
+
+            {groups.map((group) => (
+              <div key={group.name} data-part="group" className="cmdk-section">
+                <div className="cmdk-section-head">
+                  <h4 data-part="group-heading" className="cmdk-section-title">
+                    {group.name}
+                  </h4>
+                </div>
+                <div className="cmdk-list">
+                  {group.items.map((cmd) => {
+                    const entryKey = `command:${cmd.id}`;
+                    const isActive = activeEntry?.key === entryKey;
+                    return (
+                      <button
+                        key={cmd.id}
+                        type="button"
+                        data-part="item"
+                        data-current={isActive ? 'true' : undefined}
+                        aria-current={isActive ? 'true' : undefined}
+                        disabled={disabled || cmd.enabled === false}
+                        className="cmdk-row cmdk-command-row"
+                        onClick={() => selectSearchEntry({ key: entryKey, command: cmd })}
+                      >
+                        <span className="cmdk-command-icon" aria-hidden="true">
+                          {cmd.icon ?? <Command size={16} aria-hidden="true" />}
+                        </span>
+                        <span className="cmdk-row-copy">
+                          <span data-part="item-label" className="cmdk-row-title">
+                            {cmd.label}
+                          </span>
+                          {cmd.description ? (
+                            <span data-part="description" className="cmdk-row-desc">
+                              {cmd.description}
+                            </span>
+                          ) : null}
+                        </span>
+                        <ChevronRight size={15} aria-hidden="true" className="cmdk-chevron" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {searchNoResults ? (
+              <div data-part="no-results" role="status" className="cmdk-empty">
+                <strong>{t('noResults', { query })}</strong>
+                <span>{t('noResultsHint')}</span>
+              </div>
+            ) : null}
+            {searchIsEmpty ? (
+              <div data-part="empty" role="status" className="cmdk-empty">
+                {t('empty')}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -267,22 +793,7 @@ export const CommandPaletteScreen = forwardRef<HTMLDivElement, CommandPaletteScr
         aria-modal={isOpen ? 'true' : undefined}
         aria-label={t('palette')}
         className={PANEL}
-        onKeyDown={(event) => {
-          if (!isOpen) return;
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            close();
-          } else if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            setActiveIndex((i) => Math.min(i + 1, Math.max(flat.length - 1, 0)));
-          } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            setActiveIndex((i) => Math.max(i - 1, 0));
-          } else if (event.key === 'Enter' && active) {
-            event.preventDefault();
-            choose(active);
-          }
-        }}
+        onKeyDown={onPanelKeyDown}
       >
         <div data-part="header" className={HEADER}>
           <div className={SEARCH_ROW}>
