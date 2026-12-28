@@ -883,53 +883,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     [navigate, switchWorkspace],
   );
 
-  const railItems = activeProject
-    ? [
-        {
-          id: "work-items",
-          label: "Work items",
-          icon: <ListTodo size={18} aria-hidden="true" />,
-          href: `/app/projects/${activeProject.id}/work-items`,
-          active: route.isWorkItems || route.isIssue || pathname === "/app/work-items",
-        },
-        {
-          id: "cycles",
-          label: "Cycles",
-          icon: <RefreshCw size={18} aria-hidden="true" />,
-          href: `/app/cycles?project=${activeProject.id}`,
-          active: pathname === "/app/cycles",
-        },
-        {
-          id: "modules",
-          label: "Modules",
-          icon: <Boxes size={18} aria-hidden="true" />,
-          href: `/app/modules?project=${activeProject.id}`,
-          active: pathname === "/app/modules",
-        },
-        {
-          id: "pages",
-          label: "Pages",
-          icon: <FileText size={18} aria-hidden="true" />,
-          href: `/app/pages?project=${activeProject.id}`,
-          active: pathname === "/app/pages",
-        },
-        {
-          id: "stickies",
-          label: "Stickies",
-          icon: <StickyNote size={18} aria-hidden="true" />,
-          href: `/app/stickies?project=${activeProject.id}`,
-          active: pathname === "/app/stickies",
-        },
-        {
-          id: "reports",
-          label: "Reports",
-          icon: <BarChart3 size={18} aria-hidden="true" />,
-          href: `/app/projects/${activeProject.id}/reports/developed`,
-          active: /^\/app\/projects\/[^/]+\/reports(?:\/|$)/.test(pathname),
-        },
-      ]
-    : [];
-
   const settingsHref = activeProject ? `/app/settings/project?project=${activeProject.id}` : "/app/settings/project";
   const settingsActive = pathname === "/app/settings/project";
 
@@ -1227,51 +1180,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-frame" data-shell={projectShell ? "project" : "workspace"}>
-      {projectShell ? (
-        <aside className="app-rail" aria-label="Project navigation">
-          <nav className="app-rail-nav" aria-label="Project pages">
-            {railItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="app-rail-btn"
-                data-active={item.active ? "true" : undefined}
-                aria-current={item.active ? "page" : undefined}
-                aria-label={item.label}
-                title={item.label}
-                onClick={() => navigate(item.href)}
-              >
-                {item.icon}
-              </button>
-            ))}
-          </nav>
-          <div className="app-rail-spacer" />
-          <button
-            type="button"
-            className="app-rail-btn"
-            data-active={settingsActive ? "true" : undefined}
-            aria-current={settingsActive ? "page" : undefined}
-            aria-label="Project settings"
-            title="Project settings"
-            onClick={() => navigate(settingsHref)}
-          >
-            <Settings size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="app-rail-workspace"
-            aria-label="Workspace launcher · ⌘⇧W"
-            title="Workspace launcher · ⌘⇧W"
-            onClick={openLauncher}
-          >
-            <Building2 size={18} aria-hidden="true" />
-            <span className="app-rail-shortcut" aria-hidden="true">
-              ⌘⇧W
-            </span>
-          </button>
-        </aside>
-      ) : null}
-
       <div className="app-main">
         {projectShell ? (
           <header className="app-topbar project-topbar">

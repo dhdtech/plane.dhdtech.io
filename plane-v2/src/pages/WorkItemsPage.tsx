@@ -1,8 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDownUp,
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -14,7 +12,6 @@ import {
   Search,
   SlidersHorizontal,
   Table2,
-  Trash2,
   X,
 } from "lucide-react";
 import { KanbanBoard } from "@ds/kanban-board/KanbanBoard";
@@ -167,7 +164,6 @@ export function WorkItemsPage() {
   const [calendarDate, setCalendarDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [ganttZoom, setGanttZoom] = useState<"day" | "week" | "month">("week");
   const [display, setDisplay] = useState<DisplayOptions>(initialAddress.display);
-  const [displayOpen, setDisplayOpen] = useState(false);
   const [sortBy, setSortBy] = useState<SortField>(initialAddress.sortBy);
   const [sortDir, setSortDir] = useState<"asc" | "desc">(initialAddress.sortDir);
   const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(() => {
@@ -179,7 +175,6 @@ export function WorkItemsPage() {
   });
   const [expandedEmptyStatuses, setExpandedEmptyStatuses] = useState<Set<string>>(() => new Set());
   const [savedViews, setSavedViews] = useState<SavedWorkItemView[]>(() => readSavedViews(projectId));
-  const [viewsOpen, setViewsOpen] = useState(false);
   const [viewName, setViewName] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [isMobile, setIsMobile] = useState(
@@ -256,8 +251,6 @@ export function WorkItemsPage() {
     if (pathSyncProjectRef.current !== projectId) {
       pathSyncProjectRef.current = projectId;
       setMobileLane(0);
-      setViewsOpen(false);
-      setDisplayOpen(false);
       setMobileSheet(null);
     }
     const historyPeek = (window.history.state as { planePeekKey?: string } | null)?.planePeekKey;
@@ -341,12 +334,7 @@ export function WorkItemsPage() {
     const onChange = () => {
       const matches = media.matches;
       setIsMobile(matches);
-      if (matches) {
-        setDisplayOpen(false);
-        setViewsOpen(false);
-      } else {
-        setMobileSheet(null);
-      }
+      if (!matches) setMobileSheet(null);
     };
     onChange();
     media.addEventListener("change", onChange);
@@ -688,7 +676,6 @@ export function WorkItemsPage() {
     setSortBy(entry.sortBy);
     setSortDir(entry.sortDir);
     setDisplay({ ...DEFAULT_DISPLAY, ...entry.display });
-    setViewsOpen(false);
     setMobileSheet(null);
     setNotice(`Applied view “${entry.name}”.`);
   };
@@ -816,17 +803,10 @@ export function WorkItemsPage() {
           eyebrow={project.name}
           title="Work items"
           subtitle="Track, triage and ship work across the project."
-          actions={
-            <button type="button" className="btn-primary" onClick={() => setCreateOpen(true)}>
-              <Plus size={14} aria-hidden="true" /> New work item
-            </button>
-          }
         />
         <EmptyBlock
           title="No work items yet"
           description={`Create the first work item for ${project.name}.`}
-          actionLabel="Create work item"
-          onAction={() => setCreateOpen(true)}
         />
         {createOpen ? (
           <CreateWorkItemModal
@@ -933,11 +913,6 @@ export function WorkItemsPage() {
         eyebrow={project.name}
         title="Work items"
         subtitle="Board, list, spreadsheet, calendar and timeline views of work items in the project."
-        actions={
-          <button type="button" className="btn-primary" onClick={() => setCreateOpen(true)}>
-            <Plus size={14} aria-hidden="true" /> New work item
-          </button>
-        }
       />
 
       {notice ? (
@@ -954,8 +929,7 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
-      {isMobile ? (
-        <div className="wi-mobile-bar" role="group" aria-label="Work item toolbar">
+      <div className="wi-mobile-bar" role="group" aria-label="Work item toolbar">
           <div className="wi-mobile-row">
             <label className="wi-mobile-search">
               <Search size={16} aria-hidden="true" />
@@ -1055,303 +1029,6 @@ export function WorkItemsPage() {
             </div>
           ) : null}
         </div>
-      ) : (
-      <div className="wi-toolbar" role="group" aria-label="Work item toolbar">
-        <div className="wi-toolbar-top">
-          <div className="view-tabs wi-views" role="tablist" aria-label="Work item views">
-            {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={view === v.id}
-                className="view-tab"
-                data-active={view === v.id ? "true" : undefined}
-                onClick={() => setView(v.id)}
-              >
-                {v.icon} {v.label}
-              </button>
-            ))}
-          </div>
-          <label className="wi-search">
-            <Search size={16} aria-hidden="true" />
-            <span
-              className="sr-only"
-              style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}
-            >
-              Search work items
-            </span>
-            <input
-              type="text"
-              aria-label="Search work items"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search work items…"
-            />
-            {query ? (
-              <button type="button" className="wi-search-clear" aria-label="Clear search" onClick={() => setQuery("")}>
-                <X size={14} aria-hidden="true" />
-              </button>
-            ) : null}
-          </label>
-          <div className="wi-actions" role="group" aria-label="View options">
-            <button
-              type="button"
-              className="wi-control wi-action-btn"
-              aria-expanded={displayOpen}
-              onClick={() => {
-                setDisplayOpen((v) => !v);
-                setViewsOpen(false);
-              }}
-            >
-              <SlidersHorizontal size={16} aria-hidden="true" /> Display
-            </button>
-            <button
-              type="button"
-              className="wi-control wi-action-btn"
-              aria-expanded={viewsOpen}
-              onClick={() => {
-                setViewsOpen((v) => !v);
-                setDisplayOpen(false);
-              }}
-            >
-              <Save size={16} aria-hidden="true" /> Views
-            </button>
-          </div>
-        </div>
-        <div className="wi-toolbar-bottom">
-          <div className="wi-filters" role="group" aria-label="Filter work items">
-            <label className="wi-field">
-              <span className="wi-field-label">Priority</span>
-              <span className="wi-select-wrap">
-                <select
-                  className="wi-select"
-                  aria-label="Filter by priority"
-                  value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value)}
-                >
-                  <option value="all">All priorities</option>
-                  <option value="urgent">Urgent</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                  <option value="none">None</option>
-                </select>
-                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
-              </span>
-            </label>
-            <label className="wi-field">
-              <span className="wi-field-label">Status</span>
-              <span className="wi-select-wrap">
-                <select
-                  className="wi-select"
-                  aria-label="Filter by status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All statuses</option>
-                  {states.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
-              </span>
-            </label>
-            <label className="wi-field">
-              <span className="wi-field-label">Assignee</span>
-              <span className="wi-select-wrap">
-                <select
-                  className="wi-select"
-                  aria-label="Filter by assignee"
-                  value={assigneeFilter}
-                  onChange={(e) => setAssigneeFilter(e.target.value)}
-                >
-                  <option value="all">All assignees</option>
-                  {assignees.map((entry) => {
-                    const name =
-                      entry.member.display_name ||
-                      `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
-                      entry.member.email ||
-                      entry.member.id;
-                    return (
-                      <option key={entry.member.id} value={entry.member.id}>
-                        {name}
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
-              </span>
-            </label>
-          </div>
-          <div className="wi-sort" role="group" aria-label="Sort work items">
-            <label className="wi-field wi-sort-field">
-              <span className="wi-field-label">Sort by</span>
-              <span className="wi-select-wrap">
-                <select
-                  className="wi-select"
-                  aria-label="Sort work items by"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortField)}
-                >
-                  {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="wi-select-chevron" size={16} aria-hidden="true" />
-              </span>
-            </label>
-            <button
-              type="button"
-              className="wi-control wi-icon-control"
-              aria-label={`Sort ${sortDir === "asc" ? "descending" : "ascending"}`}
-              title="Reverse sort order"
-              onClick={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
-            >
-              <ArrowDownUp size={16} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </div>
-      )}
-
-      {!isMobile && displayOpen ? (
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <strong style={{ fontSize: 12 }}>Display options</strong>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Close display options"
-              onClick={() => setDisplayOpen(false)}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={display.showPriority}
-                onChange={(e) => setDisplay((d) => ({ ...d, showPriority: e.target.checked }))}
-              />{" "}
-              Show priority
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={display.showAssignee}
-                onChange={(e) => setDisplay((d) => ({ ...d, showAssignee: e.target.checked }))}
-              />{" "}
-              Show assignee
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={display.showEstimate}
-                onChange={(e) => setDisplay((d) => ({ ...d, showEstimate: e.target.checked }))}
-              />{" "}
-              Show points
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={display.showTargetDate}
-                onChange={(e) => setDisplay((d) => ({ ...d, showTargetDate: e.target.checked }))}
-              />{" "}
-              Show target date
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={display.showTags}
-                onChange={(e) => setDisplay((d) => ({ ...d, showTags: e.target.checked }))}
-              />{" "}
-              Show labels
-            </label>
-          </div>
-          <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
-            <label className="row" style={{ gap: 6 }}>
-              Density
-              <select
-                className="state-select"
-                value={display.density}
-                onChange={(e) => setDisplay((d) => ({ ...d, density: e.target.value as DisplayOptions["density"] }))}
-              >
-                <option value="comfortable">Comfortable</option>
-                <option value="compact">Compact</option>
-              </select>
-            </label>
-            <label className="row" style={{ gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={alwaysShowStatuses}
-                onChange={(e) => setAlwaysShowStatuses(e.target.checked)}
-              />{" "}
-              Always show statuses even if empty
-            </label>
-          </div>
-        </div>
-      ) : null}
-
-      {!isMobile && viewsOpen ? (
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="row" style={{ justifyContent: "space-between" }}>
-            <strong style={{ fontSize: 12 }}>Saved views</strong>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Close saved views"
-              onClick={() => setViewsOpen(false)}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <input
-              className="field-input"
-              style={{ maxWidth: 260 }}
-              aria-label="Saved view name"
-              placeholder="View name"
-              value={viewName}
-              onChange={(e) => setViewName(e.target.value)}
-            />
-            <button type="button" className="btn-primary" onClick={saveView}>
-              <Save size={14} aria-hidden="true" /> Save current view
-            </button>
-            <button type="button" className="btn-secondary" onClick={resetView}>
-              Reset view
-            </button>
-          </div>
-          {savedViews.length === 0 ? (
-            <span className="muted">
-              No saved views yet. Save the current view, filters, sort and display to reuse it.
-            </span>
-          ) : (
-            <div className="stack" style={{ gap: 6 }}>
-              {savedViews.map((entry) => (
-                <div key={entry.id} className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-                  <button type="button" className="link-btn" onClick={() => applyView(entry)}>
-                    {entry.name}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label={`Delete saved view ${entry.name}`}
-                    onClick={() => deleteView(entry.id)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
 
       {selection.size > 0 ? (
         <div className="card row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -1463,58 +1140,6 @@ export function WorkItemsPage() {
             Clear selection
           </button>
         </div>
-      ) : null}
-
-      {!isMobile ? (
-      hasFilters ? (
-        <div className="row wi-filter-summary">
-          {query ? (
-            <span className="filter-chip">
-              Search: {query}{" "}
-              <button type="button" aria-label="Remove search filter" onClick={() => setQuery("")}>
-                <X size={12} aria-hidden="true" />
-              </button>
-            </span>
-          ) : null}
-          {priorityFilter !== "all" ? (
-            <span className="filter-chip">
-              Priority: {priorityFilter}{" "}
-              <button type="button" aria-label="Remove priority filter" onClick={() => setPriorityFilter("all")}>
-                <X size={12} aria-hidden="true" />
-              </button>
-            </span>
-          ) : null}
-          {statusFilter !== "all" ? (
-            <span className="filter-chip">
-              Status: {stateMap.get(statusFilter)?.name ?? statusFilter}{" "}
-              <button type="button" aria-label="Remove status filter" onClick={() => setStatusFilter("all")}>
-                <X size={12} aria-hidden="true" />
-              </button>
-            </span>
-          ) : null}
-          {assigneeFilter !== "all" ? (
-            <span className="filter-chip">
-              Assignee: {membersById[assigneeFilter]?.member.display_name ?? assigneeFilter}{" "}
-              <button type="button" aria-label="Remove assignee filter" onClick={() => setAssigneeFilter("all")}>
-                <X size={12} aria-hidden="true" />
-              </button>
-            </span>
-          ) : null}
-          <button type="button" className="link-btn" onClick={resetFilters}>
-            Clear filters
-          </button>
-          <span className="muted" style={{ marginLeft: "auto" }}>
-            {sortedFiltered.length} of {issues.length} items
-          </span>
-        </div>
-      ) : (
-        <div className="row">
-          <span className="muted">
-            <Filter size={12} aria-hidden="true" style={{ display: "inline", verticalAlign: "-2px", marginRight: 4 }} />{" "}
-            Showing {issues.length} work items
-          </span>
-        </div>
-      )
       ) : null}
 
       {!isMobile && hiddenEmptyColumns.length > 0 ? (
@@ -2064,7 +1689,7 @@ export function WorkItemsPage() {
         </div>
       ) : null}
 
-      {isMobile && mobileSheet ? (
+      {mobileSheet ? (
         <div
           className="wi-sheet-scrim"
           role="presentation"

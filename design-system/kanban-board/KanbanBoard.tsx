@@ -942,7 +942,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
 
       {loading ? (
         // The skeleton mirrors the loaded tree so the reserved height matches.
-        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-wrap'} ${GAP}`}>
+        <div aria-hidden="true" className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP}`}>
           {visibleCols.map((c) => (
             <div key={c.id} className={`flex min-w-0 flex-col rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-card bg-surface-raised p-2 ${GAP} ${narrow ? 'w-full' : 'w-[var(--component-board-lane-width)] shrink-0 grow-0'}`}>
               <div data-part="column-header" className={`flex ${narrow ? 'flex-col gap-1' : 'items-baseline justify-between gap-1'}`}>
@@ -965,7 +965,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           ))}
         </div>
       ) : (
-        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-wrap'} ${GAP}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
+        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
       )}
 
       {deletable && (
