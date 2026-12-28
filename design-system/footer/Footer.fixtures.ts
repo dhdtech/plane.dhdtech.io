@@ -2,7 +2,7 @@
 // Story data for Footer -- the model fills it; generated stories read these exports.
 
 /** The operator's name, the component's only input: the frame uses the scaffold's own default title. */
-export const SITE_NAME = 'Plane HQ';
+export const SITE_NAME = 'Gyro HQ';
 
 export const stateArgs: Record<string, Record<string, unknown>> = {
   default: { siteName: SITE_NAME },

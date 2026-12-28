@@ -13,7 +13,7 @@ import { toneArgs } from './Logo.fixtures';
 const VARIANTS: LogoVariant[] = ['full', 'mark', 'wordmark'];
 const SIZES: LogoSize[] = ['xs', 'sm', 'md', 'lg', 'xl'];
 const TONES = Object.keys(toneArgs) as LogoTone[];
-const NAME = 'My Demo App';
+const NAME = 'Gyro';
 
 const meta = {
   title: 'Foundations/Logo',

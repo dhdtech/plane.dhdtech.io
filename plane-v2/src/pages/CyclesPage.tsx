@@ -78,7 +78,7 @@ export function CyclesPage() {
       {previewState === 'empty' || cycles.length === 0 ? (
         <EmptyBlock
           title="No cycles in this project yet"
-          description={project ? `${project.name} has no cycles. Create cycles in Plane to plan time-boxed sprints.` : 'Select a project to see its cycles.'}
+          description={project ? `${project.name} has no cycles. Create cycles in Gyro to plan time-boxed sprints.` : 'Select a project to see its cycles.'}
           actionLabel={project ? 'Open work items' : undefined}
           onAction={project ? () => navigate(`/app/projects/${project.id}/work-items`) : undefined}
         />

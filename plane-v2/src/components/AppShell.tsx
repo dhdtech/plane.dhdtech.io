@@ -1467,8 +1467,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             placeholder="Search items, commands…"
             logo={
               <>
-                <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
-                <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+                <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" />
+                <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" />
               </>
             }
             query={paletteQuery}

@@ -341,15 +341,15 @@ export function LogoLockup({ href = "#/app/home" }: { href?: string }) {
     <a
       className="plane-lockup"
       href={routeHref(path)}
-      aria-label="Plane home"
+      aria-label="Gyro home"
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
         navigate(path);
       }}
     >
-      <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
-      <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+      <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" />
+      <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" />
     </a>
   );
 }

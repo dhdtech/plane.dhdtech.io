@@ -363,7 +363,7 @@ export const plays: Record<string, (ctx: Ctx) => Promise<void>> = {
     await expect(named[2]!.hasAttribute('hidden'), 'and not again on the next turn').toBe(true);
     await expect(rows[0]!.getAttribute('data-side'), 'the reader’s own turn is on its own side here too').toBe('mine');
     await expect(rows[2]!.getAttribute('data-side'), 'and both answers on the other').toBe('other');
-    await expect(part(ctx, 'error')?.textContent ?? '', 'the failure is stated in words').toContain('upstream 502 from Plane API');
+    await expect(part(ctx, 'error')?.textContent ?? '', 'the failure is stated in words').toContain('upstream 502 from Gyro API');
     const retry = button(ctx, 'Retry')!;
     await expect(retry?.hidden, 'and the retry is offered').toBe(false);
     await expect(retry.textContent?.trim() ?? '', 'as the glyph alone, named in words').toBe('');
@@ -377,7 +377,7 @@ export const plays: Record<string, (ctx: Ctx) => Promise<void>> = {
     await expect(stateOf(ctx), 'the failed state is on the root').toContain('failed');
     const step = part(ctx, 'step')!;
     await expect(step, 'the step whose call died is in the frame').not.toBeNull();
-    await expect(step.textContent ?? '', 'it states its failure in words').toContain('upstream 502 from Plane API');
+    await expect(step.textContent ?? '', 'it states its failure in words').toContain('upstream 502 from Gyro API');
     const retry = step.querySelector('button[aria-label="Retry"]') as HTMLButtonElement | null;
     await expect(retry, 'and offers a retry, so a failed call is not a dead end').not.toBeNull();
     await expect(retry!.textContent?.trim() ?? '', 'as the glyph alone, named in words').toBe('');

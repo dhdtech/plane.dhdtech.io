@@ -1091,8 +1091,8 @@ export function ReportsPage() {
 
   useEffect(() => {
     document.title = projectId
-      ? `${REPORT_TITLES[reportKind]} · ${scopedProject?.name ?? "Project report"} · Plane`
-      : `${REPORT_TITLES[reportKind]} · Reports · Plane`;
+      ? `${REPORT_TITLES[reportKind]} · ${scopedProject?.name ?? "Project report"} · Gyro`
+      : `${REPORT_TITLES[reportKind]} · Reports · Gyro`;
   }, [reportKind, projectId, scopedProject]);
 
   // Parse address changes (report tab navigation, scope switch, back/forward).

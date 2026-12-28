@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Geometry","WithActions","WithoutActions"];
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/AdminCard',
+  title: 'Gyro inventory gaps/AdminCard',
   component: AdminCard,
   tags: ['autodocs'],
   parameters: { ds: { id: 'admin-card', touch: TOUCH, stress: {} } },

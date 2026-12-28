@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Empty","Exporting","Error","Succeeded","Geometry
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/PdfExport',
+  title: 'Gyro inventory gaps/PdfExport',
   component: PdfExport,
   tags: ['autodocs'],
   parameters: { ds: { id: 'pdf-export', touch: TOUCH, stress: {"documentId":["long-text","emoji","diacritics","rtl"],"title":["long-text","emoji","diacritics","rtl"],"nodes":["empty","one","many","long-text","emoji","diacritics","rtl"],"error":["long-text","diacritics","rtl"]} } },

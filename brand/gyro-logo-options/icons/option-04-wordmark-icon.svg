@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Gyro mark">
+<title>Gyro mark</title>
+
+<defs><linearGradient id="gyroGrad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse"><stop stop-color="#7C3AED"/><stop offset="1" stop-color="#C4B5FD"/></linearGradient></defs><g transform="translate(0 0) scale(1.0)"><circle cx="32" cy="32" r="21" fill="none" stroke="url(#gyroGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="29 15" transform="rotate(-20 32 32)"/><circle cx="32" cy="32" r="5" fill="url(#gyroGrad)"/></g>
+</svg>

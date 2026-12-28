@@ -21,7 +21,7 @@ const base = {
     body: 'New screen components are available.',
     publishedAt: '2026-03-01',
     entries: ['Added billing plans UI', 'Added stickies board'],
-    footer: 'Thanks for using Plane.',
+    footer: 'Thanks for using Gyro.',
   },
   loading: false,
   error: false,

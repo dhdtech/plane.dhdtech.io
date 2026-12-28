@@ -25,8 +25,8 @@ export const USER: UserProfile = { name: 'Ada Lovelace', email: 'ada@example.com
 
 export const stateArgs: Record<string, Record<string, unknown>> = {
   default: {
-    workspaceName: 'Plane HQ',
-    workspaceItems: [menuItem('plane', 'Plane HQ', 'layout-grid'), menuItem('lab', 'Design Lab', 'folder')],
+    workspaceName: 'Gyro HQ',
+    workspaceItems: [menuItem('plane', 'Gyro HQ', 'layout-grid'), menuItem('lab', 'Design Lab', 'folder')],
     helpItems: [menuItem('docs', 'Documentation', 'book-open'), menuItem('support', 'Support', 'life-buoy')],
     accountItems: [menuItem('profile', 'Profile', 'user'), menuItem('signout', 'Sign out', 'log-out')],
     user: USER,

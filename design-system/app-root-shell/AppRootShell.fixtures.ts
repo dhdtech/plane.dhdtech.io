@@ -2,7 +2,7 @@
 const noop = () => undefined;
 
 const base = {
-  appName: 'Plane',
+  appName: 'Gyro',
   theme: 'light',
   locale: 'en-US',
   providers: [

@@ -3,7 +3,7 @@ const noop = () => undefined;
 
 const base = {
   screen: 'sign-in',
-  appName: 'Plane',
+  appName: 'Gyro',
   banner: null,
   legalLinks: [
     { label: 'Terms', href: 'https://plane.example.com/terms' },

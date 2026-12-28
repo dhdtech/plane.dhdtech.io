@@ -4,7 +4,7 @@
 import type { MenuItem } from '../types';
 
 /** The brand's name and the landmark's own name: the header has no content channel of its own. */
-export const BRAND = 'Plane HQ';
+export const BRAND = 'Gyro HQ';
 
 /**
  * Build one menu item with every contract field set.

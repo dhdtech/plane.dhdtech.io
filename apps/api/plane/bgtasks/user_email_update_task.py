@@ -85,7 +85,7 @@ def send_email_update_confirmation(email, old_email, new_email):
         ) = get_email_configuration()
 
         # Send the confirmation email
-        subject = "Your Plane email address was updated"
+        subject = "Your Gyro email address was updated"
         context = {
             "email": email,
             "old_email": old_email,

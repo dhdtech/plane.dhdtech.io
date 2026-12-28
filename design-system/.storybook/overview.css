@@ -1,4 +1,4 @@
-/* Overview docs page: Plane design-system landing, styled from semantic tokens in both themes. */
+/* Overview docs page: Gyro design-system landing, styled from semantic tokens in both themes. */
 .ds-overview {
   --ov-radius: var(--radius-lg);
   display: flex;

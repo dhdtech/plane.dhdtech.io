@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Disabled","Error","Geometry","WithLabel","Withou
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/PasswordField',
+  title: 'Gyro inventory gaps/PasswordField',
   component: PasswordField,
   tags: ['autodocs'],
   parameters: { ds: { id: 'password-field', touch: TOUCH, stress: {} } },

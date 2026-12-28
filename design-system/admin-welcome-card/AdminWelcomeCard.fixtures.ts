@@ -2,7 +2,7 @@
 export const dismissals: string[] = [];
 
 const base = {
-  title: 'Welcome to Plane Admin',
+  title: 'Welcome to Gyro Admin',
   description: 'Start by creating a workspace and inviting your team.',
   dismissible: true,
   onDismiss: () => {

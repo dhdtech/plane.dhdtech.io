@@ -70,8 +70,8 @@ export const ClearSpace: Story = {
 };
 
 /**
- * The smallest the mark may print. At 16 px the knocked-out centre still reads; below that the two
- * diamonds close into one shape and the mark stops being the mark. Both frames are drawn at 1:1 -- the
+ * The smallest the mark may print. At 16 px the three arcs and centre dot still read; below that the
+ * arcs merge into one shape and the mark stops being the mark. Both frames are drawn at 1:1 -- the
  * sizes below are the real sizes, not a scaled-up illustration.
  */
 export const MinimumSize: Story = {
@@ -96,7 +96,7 @@ export const MinimumSize: Story = {
             className={bad ? 'text-caption text-text-muted' : 'text-caption text-text-body'}
           >
             {label}
-            {bad ? ' — the inner diamond has closed' : ''}
+            {bad ? ' — the arcs have closed' : ''}
           </figcaption>
         </figure>
       ))}

@@ -2,7 +2,7 @@
 export const stateArgs: Record<string, Record<string, unknown>> = {
   default: {
     brandLabel: 'Admin',
-    title: 'Sign in to Plane Admin',
+    title: 'Sign in to Gyro Admin',
     description: 'Use your instance credentials to continue.',
     children: 'Sign-in form content',
   },

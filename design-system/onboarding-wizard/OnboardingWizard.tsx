@@ -94,7 +94,7 @@ const EN: Record<string, string> = {
   complete: 'Complete',
   name: 'Full name',
   chooseRole: 'Choose your role',
-  chooseUseCases: 'What will you use Plane for?',
+  chooseUseCases: 'What will you use Gyro for?',
   inviteEmail: 'Invite teammates',
   addInvite: 'Add invite',
   remove: 'Remove',

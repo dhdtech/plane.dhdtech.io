@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Connecting","AwaitingSync","Synced","Reconnectin
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/CollabDocumentEditor',
+  title: 'Gyro inventory gaps/CollabDocumentEditor',
   component: CollabDocumentEditor,
   tags: ['autodocs'],
   parameters: { ds: { id: 'collab-document-editor', touch: TOUCH, stress: {} } },

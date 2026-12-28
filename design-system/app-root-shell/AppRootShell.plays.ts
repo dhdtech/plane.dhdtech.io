@@ -18,7 +18,7 @@ export const plays: Record<string, (ctx: Ctx) => Promise<void>> = {
   Default: async (ctx) => {
     const root = rootOf(ctx);
     await expect(root.getAttribute('role'), 'the shell is a region').toBe('region');
-    await expect(ctx.canvasElement.querySelector('[data-part="brand"]')?.textContent, 'the brand is shown').toBe('Plane');
+    await expect(ctx.canvasElement.querySelector('[data-part="brand"]')?.textContent, 'the brand is shown').toBe('Gyro');
   },
   Geometry: async () => {},
   Loading: async (ctx) => {

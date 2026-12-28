@@ -3,8 +3,8 @@ export const stateArgs: Record<string, Record<string, unknown>> = {
   default: {
     label: 'Password',
     confirmLabel: 'Confirm password',
-    value: 'Plane#2026',
-    confirmValue: 'Plane#2026',
+    value: 'Gyro#2026',
+    confirmValue: 'Gyro#2026',
     helper: 'Use at least 8 characters with a number and a symbol.',
     required: true,
   },

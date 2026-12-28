@@ -61,9 +61,9 @@ export const Large: Story = {
 };
 
 /**
- * The one-ink pair, for print, stamps and single-colour press. These are the supplied path data with ONE
- * attribute changed -- `fill` -- so the geometry is byte-identical to `assets/mark.svg`; nothing was
- * traced or redrawn. `mono-white` is shown on the inverse surface because that is the only ground it exists for.
+ * The one-ink pair, for print, stamps and single-colour press. These use the supplied mark's geometry
+ * with its gradient ink swapped for one colour, so the shape is identical to `assets/mark.svg`; nothing
+ * was traced or redrawn. `mono-white` is shown on the inverse surface because that is the only ground it exists for.
  */
 export const OneInk: Story = {
   render: () => (

@@ -17,7 +17,7 @@ const COPILOT: Actor = { id: 'copilot', name: 'Copilot', avatar: null };
 const step = (id: string, name: string, state: ChatStep['state'], extra: Partial<ChatStep> = {}): ChatStep => ({
   id, label: name, state, output: '', children: [],
   toolCall: { name, args: {}, result: state === 'succeeded' ? 'ok' : null },
-  error: state === 'failed' ? 'upstream 502 from Plane API' : null,
+  error: state === 'failed' ? 'upstream 502 from Gyro API' : null,
   ...extra,
 });
 
@@ -56,7 +56,7 @@ export const stateArgs: Record<string, Record<string, unknown>> = {
   // partial is the tail of an answer still arriving; the streaming prop flags it.
   'partial': { id: 'chat-partial', streaming: true },
   'running': { id: 'chat-running', streaming: true, streamSteps: [step('live', 'write_plan', 'running')] },
-  'failed': { id: 'chat-failed', messages: [...MESSAGES, msg('m3', COPILOT, 'Could not reach the Plane API.', '2026-03-04T09:16:00.000Z', { state: 'failed', error: 'upstream 502 from Plane API', steps: [step('f1', 'fetch_issue_history', 'failed')] })] },
+  'failed': { id: 'chat-failed', messages: [...MESSAGES, msg('m3', COPILOT, 'Could not reach the Gyro API.', '2026-03-04T09:16:00.000Z', { state: 'failed', error: 'upstream 502 from Gyro API', steps: [step('f1', 'fetch_issue_history', 'failed')] })] },
   'unread': { id: 'chat-unread', messages: [MESSAGES[0]!, { ...MESSAGES[1]!, unread: true }] },
   'summarized': { id: 'chat-summarized', messages: MESSAGES },
   'read-only': { id: 'chat-readonly', readOnly: true },

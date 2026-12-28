@@ -77,7 +77,7 @@ export function StickiesPage() {
       {previewState === 'empty' || stickies.length === 0 ? (
         <EmptyBlock
           title="No stickies yet"
-          description="Create a sticky note in Plane to jot down quick ideas, reminders and decisions for your workspace."
+          description="Create a sticky note in Gyro to jot down quick ideas, reminders and decisions for your workspace."
         />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 16 }}>

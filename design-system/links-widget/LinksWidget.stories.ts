@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Loading","Error","Empty","ReadOnly","Cleared","G
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/LinksWidget',
+  title: 'Gyro inventory gaps/LinksWidget',
   component: LinksWidget,
   tags: ['autodocs'],
   parameters: { ds: { id: 'links-widget', touch: TOUCH, stress: {} } },

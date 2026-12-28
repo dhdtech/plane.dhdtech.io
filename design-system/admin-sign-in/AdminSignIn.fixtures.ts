@@ -4,7 +4,7 @@ import type { AdminSignInValues } from './AdminSignIn';
 export const attempts: Array<AdminSignInValues> = [];
 
 const base = {
-  title: 'Sign in to Plane Admin',
+  title: 'Sign in to Gyro Admin',
   description: 'Use your instance administrator credentials.',
   initialValues: { email: 'admin@example.com', password: 'correct-horse-battery' },
   onSubmit: (values: AdminSignInValues) => {

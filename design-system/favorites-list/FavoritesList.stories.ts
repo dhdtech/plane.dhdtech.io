@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Loading","Error","Disabled","Geometry"];
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/FavoritesList',
+  title: 'Gyro inventory gaps/FavoritesList',
   component: FavoritesList,
   tags: ['autodocs'],
   parameters: { ds: { id: 'favorites-list', touch: TOUCH, stress: {"folders":["empty","one","many","long-text","emoji","diacritics","rtl"],"favorites":["empty","one","many","long-text","emoji","diacritics","rtl"]} } },

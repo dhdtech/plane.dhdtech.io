@@ -77,7 +77,7 @@ export function PagesPage() {
       {previewState === 'empty' || pages.length === 0 ? (
         <EmptyBlock
           title="No pages in this project yet"
-          description={project ? `${project.name} has no pages. Create a page in Plane to document decisions and share release notes here.` : 'Select a project to see its pages.'}
+          description={project ? `${project.name} has no pages. Create a page in Gyro to document decisions and share release notes here.` : 'Select a project to see its pages.'}
           actionLabel={project ? 'Open work items' : undefined}
           onAction={project ? () => navigate(`/app/projects/${project.id}/work-items`) : undefined}
         />

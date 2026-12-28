@@ -11,7 +11,7 @@ import type { Case, Env, Mounted, Step } from '../runtime';
 import { Logo } from '../../logo/Logo';
 import { LogoAssetsContext } from '../../logo/assets';
 
-const ALT = 'My Demo App';
+const ALT = 'Gyro';
 
 const CLogo = Logo as unknown as ComponentType<Record<string, unknown>>;
 const Provider = LogoAssetsContext.Provider as unknown as ComponentType<{ value: Record<string, unknown>; children?: unknown }>;

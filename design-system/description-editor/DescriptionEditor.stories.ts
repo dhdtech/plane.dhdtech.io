@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/DescriptionEditor',
+  title: 'Gyro inventory gaps/DescriptionEditor',
   component: DescriptionEditor,
   tags: ['autodocs'],
   parameters: { ds: { id: 'description-editor', touch: TOUCH, stress: {} } },

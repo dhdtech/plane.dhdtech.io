@@ -18,7 +18,7 @@ const MM = (mm: number) => `${mm}mm`;
  * into customer repositories, so it carries no real person, client or vendor.
  */
 const COMPANY = {
-  name: 'My Demo App',
+  name: 'Gyro',
   street: '1 Example Street',
   city: 'Anytown, NY 10001',
   country: 'United States',

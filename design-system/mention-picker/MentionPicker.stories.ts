@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/MentionPicker',
+  title: 'Gyro inventory gaps/MentionPicker',
   component: MentionPicker,
   tags: ['autodocs'],
   parameters: { ds: { id: 'mention-picker', touch: TOUCH, stress: {} } },

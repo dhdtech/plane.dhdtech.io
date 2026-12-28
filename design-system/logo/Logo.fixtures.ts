@@ -1,7 +1,7 @@
 // Story data for Logo -- the model fills it. The generated stories read these exports and nothing else.
 
 /** The app's name: the root's accessible name in every frame, and the title the full form draws beside the mark. */
-export const ALT = 'Plane';
+export const ALT = 'Gyro';
 
 export const stateArgs: Record<string, Record<string, unknown>> = {
   default: { alt: ALT },

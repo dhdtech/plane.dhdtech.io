@@ -34,9 +34,9 @@ export function OnboardingPage() {
   return (
     <div className="onboarding-layout">
       <header className="onboarding-top">
-        <a className="plane-lockup" href="#/sign-up" aria-label="Plane">
-          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
-          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+        <a className="plane-lockup" href="#/sign-up" aria-label="Gyro">
+          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" />
+          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" />
         </a>
         <button type="button" className="link-btn" onClick={() => navigate('/app/home')}>
           Skip setup
@@ -45,7 +45,7 @@ export function OnboardingPage() {
       <main className="onboarding-main">
         <div className="onboarding-intro">
           <span className="eyebrow">Account setup · Step {idx + 1} of {STEP_ORDER.length}</span>
-          <h1>Welcome to Plane</h1>
+          <h1>Welcome to Gyro</h1>
           <p>Tell us a little about you and your team so the workspace feels at home from day one.</p>
         </div>
         <OnboardingWizard

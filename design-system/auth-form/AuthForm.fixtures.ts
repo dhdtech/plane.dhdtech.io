@@ -3,8 +3,8 @@ export const stateArgs: Record<string, Record<string, unknown>> = {
   default: {
     mode: 'sign-in',
     email: 'ada@example.com',
-    password: 'Plane#2026',
-    confirmPassword: 'Plane#2026',
+    password: 'Gyro#2026',
+    confirmPassword: 'Gyro#2026',
     code: '482913',
     resendSeconds: 0,
   },

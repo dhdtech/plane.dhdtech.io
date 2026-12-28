@@ -80,7 +80,7 @@ class TestUserEmailUpdateContext:
             "new_email": "new@example.com",
             "product_url": "https://app.example.com",
         }
-        assert message_class.call_args.kwargs["subject"] == "Your Plane email address was updated"
+        assert message_class.call_args.kwargs["subject"] == "Your Gyro email address was updated"
 
     def test_confirmation_falls_back_to_default_product_url(self, settings):
         settings.WEB_URL = None

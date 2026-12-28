@@ -117,9 +117,9 @@ export function SpacePage() {
     <div className="space-page">
       <div className="space-top">
         <div className="space-top-inner">
-          <a className="plane-lockup" href="#/spaces/website-redesign" aria-label="Plane">
-            <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
-            <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+          <a className="plane-lockup" href="#/spaces/website-redesign" aria-label="Gyro">
+            <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" />
+            <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" />
           </a>
           <span className="muted" aria-hidden="true">/</span>
           <strong style={{ fontSize: 14, color: 'var(--color-text-heading)' }}>Website Redesign</strong>
@@ -139,7 +139,7 @@ export function SpacePage() {
           <SpaceShell
             projectName="Website Redesign"
             ownerName="Ada Lovelace"
-            poweredBy="Plane"
+            poweredBy="Gyro"
             controls={controls}
           >
             <div className="row" style={{ justifyContent: 'space-between' }}>

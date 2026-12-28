@@ -178,7 +178,7 @@ export const plays: Record<string, (ctx: Ctx) => Promise<void>> = {
     // The state slot states the state; it used to carry the failing step's name.
     await expect(wordOf(item), 'a failed run says Failed, never a step name').toBe('Failed');
     await expect(runErrorOf(item).hidden, 'the cause is in the frame').toBe(false);
-    await expect(runErrorOf(item).textContent ?? '', 'and it names the step that failed').toContain('Create work items in Plane failed');
+    await expect(runErrorOf(item).textContent ?? '', 'and it names the step that failed').toContain('Create work items in Gyro failed');
     await expect(controlsOf(item).length, 'a failed run offers exactly one action').toBe(1);
     await expect(controlNamed(item, 'Retry').disabled, 'and it is retry').toBe(false);
     await expect(cellOf(item), 'a run that is not running carries no progress cell').toBeNull();
@@ -289,7 +289,7 @@ export const plays: Record<string, (ctx: Ctx) => Promise<void>> = {
     await expect(stepError.textContent ?? '', 'and it is the message itself').toContain('upstream 502 from the import service');
     const runError = runErrorOf(item);
     await expect(runError.hidden, 'the run states a cause of its own').toBe(false);
-    await expect(runError.textContent ?? '', 'which names the step').toContain('Create work items in Plane failed');
+    await expect(runError.textContent ?? '', 'which names the step').toContain('Create work items in Gyro failed');
     await expect(runError.textContent ?? '', 'and never restates the message').not.toContain('upstream 502 from the import service');
     await expect(runError.textContent ?? '', 'and reports how far the run had got').toContain('50% complete');
     await expect(wordOf(item), 'while the state slot keeps saying Failed').toBe('Failed');

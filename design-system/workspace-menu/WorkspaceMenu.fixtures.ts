@@ -24,7 +24,7 @@ const menuItem = (id: string, label: string, icon: string, extra: Partial<MenuIt
 });
 
 export const WORKSPACES: Array<WorkspaceOption> = [
-  { id: 'plane-hq', name: 'Plane HQ', icon: 'layout-grid', active: true, entitled: true },
+  { id: 'plane-hq', name: 'Gyro HQ', icon: 'layout-grid', active: true, entitled: true },
   { id: 'design-lab', name: 'Design Lab', icon: 'folder', active: false, entitled: true },
   { id: 'enterprise', name: 'Enterprise', icon: 'lock', active: false, entitled: false },
 ];

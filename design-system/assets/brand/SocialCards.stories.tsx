@@ -20,10 +20,8 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * **Plate.** The mark and the wordmark centred on the brand plate. The quietest of the three: it is the
- * card for a link that should read as the company rather than as a claim. The plate is
- * `--color-surface-brand` and the wordmark is `--color-text-on-brand` -- measured 10.54:1 light / 10.07:1 dark.
- * The mark carries the cut that clears 3:1 against the plate (4.89:1 light; in dark the supplied cuts are
- * a logotype pair, which WCAG 1.4.11 exempts, and the wordmark beside it carries the contrast).
+ * card for a link that should read as the company rather than as a claim. The plate is Gyro Night Violet
+ * (#16122F) with the wordmark in white, and the mark carries its dark-surface gradient cut.
  */
 export const Plate: Story = {
   render: () => (
@@ -43,7 +41,7 @@ export const Plate: Story = {
 
 /**
  * **Bleed.** The mark alone, the largest of the three, anchored toward the bottom-right and fully inside
- * the canvas -- no edge cuts the diamond. No wordmark at all -- the
+ * the canvas -- no edge cuts the mark. No wordmark at all -- the
  * composition is the shape, so it is the card for a post that leads with the product and a reader who
  * already knows whose it is. The mark's own knockout shows the card's surface through the middle.
  */

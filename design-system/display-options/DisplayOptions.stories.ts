@@ -130,7 +130,7 @@ const bound = <P,>(args: Record<string, unknown>, id: string | undefined): P => 
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/DisplayOptions',
+  title: 'Gyro inventory gaps/DisplayOptions',
   render: (args: any, ctx: any) => createElement(DisplayOptions, bound(args, ctx.id)),
   tags: ['autodocs'],
   parameters: { ds: { id: 'display-options', touch: TOUCH, stress: {} } },

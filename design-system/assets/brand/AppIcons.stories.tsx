@@ -13,7 +13,7 @@ const SIZES: Record<string, [number, number]> = {
 };
 
 /**
- * The diamond's half-diagonal, measured off the FILE's own pixels. The foreground layer is 432px with the
+ * The mark's half-diagonal, measured off the FILE's own pixels. The foreground layer is 432px with the
  * mark drawn inside it, so the img box says nothing about where the mark is -- the alpha bounding box does,
  * and it is read here rather than assumed from the layer's geometry.
  */
@@ -136,7 +136,7 @@ export const Adaptive: Story = {
   ),
   play: async ({ canvasElement }) => {
     await assertNatural(canvasElement, SIZES);
-    // The mark must sit inside the safe circle: the diamond's measured half-diagonal against the circle's
+    // The mark must sit inside the safe circle: the mark's measured half-diagonal against the circle's
     // radius, both read from the frame rather than compared to a literal that would drift with the source.
     const doc = canvasElement.ownerDocument;
     const mark = canvasElement.querySelector<HTMLImageElement>('[data-name="android-adaptive-foreground-432.png"]')!;

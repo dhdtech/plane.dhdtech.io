@@ -41,9 +41,9 @@ const EVENTS = [
 export function AdminPage() {
   const { navigate, previewState, setPreviewState } = useApp();
   const [section, setSection] = useState<Section>('overview');
-  const [instanceName, setInstanceName] = useState('Plane Cloud');
+  const [instanceName, setInstanceName] = useState('Gyro Cloud');
   const [baseUrl, setBaseUrl] = useState('https://plane2.example.com');
-  const [emailFrom, setEmailFrom] = useState('Plane <no-reply@plane2.example.com>');
+  const [emailFrom, setEmailFrom] = useState('Gyro <no-reply@plane2.example.com>');
   const [saved, setSaved] = useState(false);
   const [authMethods, setAuthMethods] = useState([
     { id: 'google', name: 'Google OAuth', detail: 'Allow users to sign in with Google Workspace', enabled: true },
@@ -55,9 +55,9 @@ export function AdminPage() {
   return (
     <div className="admin-frame">
       <aside className="admin-side" aria-label="Admin navigation">
-        <a className="plane-lockup" href="#/app/home" aria-label="Plane">
-          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" />
-          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" />
+        <a className="plane-lockup" href="#/app/home" aria-label="Gyro">
+          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" />
+          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" />
         </a>
         <span className="nav-label">Admin console</span>
         <nav className="nav-section" aria-label="Admin sections">
@@ -82,7 +82,7 @@ export function AdminPage() {
             title={NAV.find((n) => n.id === section)?.label ?? 'Overview'}
             subtitle={
               section === 'overview'
-                ? 'Health, usage and recent events across this Plane instance.'
+                ? 'Health, usage and recent events across this Gyro instance.'
                 : section === 'workspaces'
                   ? 'Every workspace hosted on this instance.'
                   : section === 'authentication'

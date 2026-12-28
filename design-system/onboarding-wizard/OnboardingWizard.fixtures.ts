@@ -16,7 +16,7 @@ const base = {
   invitation: { workspaceName: 'Acme Workspace', inviter: 'Grace' },
   canContinue: true,
   tourActive: false,
-  tourStep: { title: 'Welcome to Plane', body: 'Use the sidebar to move between workspaces and projects.', index: 1, total: 3 },
+  tourStep: { title: 'Welcome to Gyro', body: 'Use the sidebar to move between workspaces and projects.', index: 1, total: 3 },
   switchAccountOpen: false,
   accounts: [{ id: 'a1', name: 'Ada Lovelace', email: 'ada@example.com' }],
   loading: false,

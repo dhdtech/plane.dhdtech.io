@@ -1,7 +1,7 @@
 /** Story data for AdminCard -- consumed by the generated stories. */
 const base = {
   title: 'Instance details',
-  description: 'Core configuration for this Plane instance.',
+  description: 'Core configuration for this Gyro instance.',
   children: 'Workspace count and instance version appear here.',
 };
 

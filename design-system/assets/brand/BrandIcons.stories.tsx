@@ -1,5 +1,5 @@
 // The icon set: the supplied mark composed onto a token plate, at the sizes a browser and an installable
-// PWA ask for. Nothing here draws a mark -- every diamond is a copy of `assets/mark.svg`.
+// PWA ask for. Nothing here draws a mark -- every icon is a copy of `assets/mark.svg`.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect } from 'storybook/test';
 import { Asset, Frame, assertNatural } from './Frame';

@@ -24,7 +24,7 @@ def user_activation_email(current_site, user_id):
     try:
         # Send email to user when account is activated
         user = User.objects.get(id=user_id)
-        subject = "Your Plane account is now active"
+        subject = "Your Gyro account is now active"
 
         context = {"email": str(user.email), "profile_url": str(current_site).rstrip("/")}
 

@@ -37,7 +37,7 @@ const run = (id: string, label: string, status: JobRun['status'], steps: JobStep
 const threeSteps = (): JobStep[] => [
   step('extract', 0, 'Fetch issues from source', 'succeeded'),
   step('transform', 1, 'Map states and priorities', 'running'),
-  step('load', 2, 'Create work items in Plane', 'queued'),
+  step('load', 2, 'Create work items in Gyro', 'queued'),
 ];
 
 /**
@@ -48,7 +48,7 @@ const threeSteps = (): JobStep[] => [
 const mixed = (): JobRun[] => [
   run('run-live', 'Import Jira backlog', 'running', threeSteps(), { progress: 0.42 }),
   run('run-queued', 'Cycle 12 roll-up', 'queued', [step('aggregate', 0, 'Aggregate cycle progress', 'queued')], { cancelable: true, retryable: false, queuePosition: 1 }),
-  run('run-failed', 'Work item export', 'failed', [step('extract', 0, 'Fetch issues from source', 'succeeded'), step('load', 1, 'Create work items in Plane', 'failed')]),
+  run('run-failed', 'Work item export', 'failed', [step('extract', 0, 'Fetch issues from source', 'succeeded'), step('load', 1, 'Create work items in Gyro', 'failed')]),
 ];
 
 /** The two events the monitor owns, recorded so a play can assert what the controls actually emit. */
@@ -67,9 +67,9 @@ export const stateArgs: Record<string, Record<string, unknown>> = {
   'queued': { id: 'job-queued', onCancel, onRetry, runs: [run('q1', 'Cycle 12 roll-up', 'queued', [step('a', 0, 'Aggregate cycle progress', 'queued')], { retryable: false, queuePosition: 3 })] },
   'running': { id: 'job-running', onCancel, onRetry, runs: [run('r1', 'Import Jira backlog', 'running', threeSteps(), { progress: 0.42 })] },
   // A failure the source did not explain: the row names the failed step.
-  'failed': { id: 'job-failed', onCancel, onRetry, runs: [run('f1', 'Work item export', 'failed', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('l', 1, 'Create work items in Plane', 'failed')])] },
-  'succeeded': { id: 'job-succeeded', onCancel, onRetry, runs: [run('s1', 'Import Jira backlog', 'succeeded', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('l', 1, 'Create work items in Plane', 'succeeded')], { progress: 1, finishedAt: iso(NOW - 60_000), cancelable: false, retryable: false })] },
-  'partial': { id: 'job-partial', onCancel, onRetry, runs: [run('p1', 'Work item export', 'partial', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('t', 1, 'Map states and priorities', 'failed'), step('l', 2, 'Create work items in Plane', 'failed')], { finishedAt: iso(NOW - 30_000) })] },
+  'failed': { id: 'job-failed', onCancel, onRetry, runs: [run('f1', 'Work item export', 'failed', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('l', 1, 'Create work items in Gyro', 'failed')])] },
+  'succeeded': { id: 'job-succeeded', onCancel, onRetry, runs: [run('s1', 'Import Jira backlog', 'succeeded', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('l', 1, 'Create work items in Gyro', 'succeeded')], { progress: 1, finishedAt: iso(NOW - 60_000), cancelable: false, retryable: false })] },
+  'partial': { id: 'job-partial', onCancel, onRetry, runs: [run('p1', 'Work item export', 'partial', [step('e', 0, 'Fetch issues from source', 'succeeded'), step('t', 1, 'Map states and priorities', 'failed'), step('l', 2, 'Create work items in Gyro', 'failed')], { finishedAt: iso(NOW - 30_000) })] },
   // Polling is paused: every non-terminal run freezes and reads On hold.
   'on-hold': { id: 'job-onhold', paused: true, onCancel, onRetry, runs: [run('h1', 'Import Jira backlog', 'running', threeSteps(), { progress: 0.42 })] },
   // `paused` produces on-hold, a state of the monitor, not of a run.
@@ -80,7 +80,7 @@ export const stateArgs: Record<string, Record<string, unknown>> = {
   // A poll is armed with no reply yet; the skeleton stands at item height.
   'loading': { id: 'job-loading', runs: [], pollInterval: 2000 },
   // The run failed and said why: the message is on the step.
-  'error': { id: 'job-error', onCancel, onRetry, runs: [run('x1', 'Work item export', 'failed', [step('l', 0, 'Create work items in Plane', 'failed', { error: 'upstream 502 from the import service' })], { progress: 0.5 })] },
+  'error': { id: 'job-error', onCancel, onRetry, runs: [run('x1', 'Work item export', 'failed', [step('l', 0, 'Create work items in Gyro', 'failed', { error: 'upstream 502 from the import service' })], { progress: 0.5 })] },
   'empty': { id: 'job-empty', runs: [] },
 };
 

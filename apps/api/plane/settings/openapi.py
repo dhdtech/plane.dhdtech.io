@@ -12,13 +12,13 @@ SPECTACULAR_SETTINGS = {
     # ========================================================================
     # Basic API Information
     # ========================================================================
-    "TITLE": "The Plane REST API",
+    "TITLE": "The Gyro REST API",
     "DESCRIPTION": (
-        "The Plane REST API\n\n"
+        "The Gyro REST API\n\n"
         "Visit the DHDTech documentation at https://dhdtech.io."
     ),
     "CONTACT": {
-        "name": "Plane",
+        "name": "Gyro",
         "url": "https://plane.dhdtech.io",
         "email": "contact@dhdtech.io",
     },

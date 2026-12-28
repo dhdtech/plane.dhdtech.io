@@ -161,8 +161,8 @@ function AppSplash() {
     >
       <div className="stack" style={{ alignItems: "center", gap: 14 }}>
         <div className="plane-lockup" style={{ padding: 0, minHeight: 0 }}>
-          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Plane" style={{ height: 32 }} />
-          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Plane" style={{ height: 32 }} />
+          <img className="logo-light" src="/brand/logo-on-light.svg" alt="Gyro" style={{ height: 32 }} />
+          <img className="logo-dark" src="/brand/logo-on-dark.svg" alt="Gyro" style={{ height: 32 }} />
         </div>
         <span className="muted" role="status">
           Loading your workspace…

@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/ParentIssuePicker',
+  title: 'Gyro inventory gaps/ParentIssuePicker',
   component: ParentIssuePicker,
   tags: ['autodocs'],
   parameters: { ds: { id: 'parent-issue-picker', touch: TOUCH, stress: {} } },

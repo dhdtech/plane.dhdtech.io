@@ -1,4 +1,4 @@
-/** Overview landing page for the Plane design system catalogue. */
+/** Overview landing page for the Gyro design system catalogue. */
 import {
   Accessibility,
   ArrowRight,
@@ -59,7 +59,7 @@ const CATEGORIES: Array<{ label: string; count: number; id: string; blurb: strin
   { label: 'Collaboration', count: 2, id: 'collaboration-commentthread--docs', blurb: 'Threads and live discussion.', icon: Languages },
   { label: 'Console', count: 6, id: 'console-tenantswitcher--docs', blurb: 'Operator and tenant surfaces.', icon: ShieldCheck },
   { label: 'Surfaces', count: 20, id: 'surfaces-animatedbackgroundmeridian--docs', blurb: 'Ambient backgrounds and brand surfaces.', icon: Sparkles },
-  { label: 'Inventory closure', count: 162, id: 'plane-inventory-gaps-adminshell--docs', blurb: 'The extended Plane domain component set.', icon: Layers },
+  { label: 'Inventory closure', count: 162, id: 'plane-inventory-gaps-adminshell--docs', blurb: 'The extended Gyro domain component set.', icon: Layers },
 ];
 
 const PRINCIPLES = [
@@ -81,13 +81,13 @@ export function OverviewPage() {
     <main className="ds-overview">
       <header className="ds-overview__hero">
         <div className="ds-overview__eyebrow">
-          <span className="ds-overview__chip">Plane design system</span>
+          <span className="ds-overview__chip">Gyro design system</span>
           <span className="ds-overview__chip">Contract v30</span>
           <span className="ds-overview__chip">React 19 · TypeScript</span>
         </div>
-        <h1 className="ds-overview__title">One library for every Plane surface.</h1>
+        <h1 className="ds-overview__title">One library for every Gyro surface.</h1>
         <p className="ds-overview__lead">
-          A contract-driven React component library for Plane web, admin, space and live surfaces — documented states, accessible
+          A contract-driven React component library for Gyro web, admin, space and live surfaces — documented states, accessible
           defaults, token-based theming and localised copy in every component.
         </p>
         <div className="ds-overview__actions">
@@ -244,7 +244,7 @@ export function OverviewPage() {
 
       <footer className="ds-overview__foot">
         <Accessibility size={14} aria-hidden="true" /> <Keyboard size={14} aria-hidden="true" /> <SunMoon size={14} aria-hidden="true" />{' '}
-        <Languages size={14} aria-hidden="true" /> <Smartphone size={14} aria-hidden="true" /> — Plane design system · every component
+        <Languages size={14} aria-hidden="true" /> <Smartphone size={14} aria-hidden="true" /> — Gyro design system · every component
         page carries live states.
       </footer>
     </main>

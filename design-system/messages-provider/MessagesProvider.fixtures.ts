@@ -8,7 +8,7 @@ import type { TenantScope } from '../types';
 /** A non-production scope: the marker's absence is production's own signal, so staging draws one. */
 const STAGING: TenantScope = {
   id: 'messages-provider-staging',
-  name: 'Plane HQ — Staging',
+  name: 'Gyro HQ — Staging',
   environment: 'staging',
   riskState: 'normal',
 };

@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/DocumentSync',
+  title: 'Gyro inventory gaps/DocumentSync',
   component: DocumentSync,
   tags: ['autodocs'],
   parameters: { ds: { id: 'document-sync', touch: TOUCH, stress: {"documentId":["long-text","emoji","diacritics","rtl"],"title":["long-text","emoji","diacritics","rtl"],"error":["long-text","diacritics","rtl"],"content":["long-text","emoji","diacritics","rtl"],"cachedContent":["long-text","emoji","diacritics","rtl"]} } },

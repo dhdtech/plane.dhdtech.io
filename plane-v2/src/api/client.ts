@@ -72,7 +72,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     response = await fetch(path, { method, credentials: 'include', headers, body, redirect: 'follow' });
   } catch {
-    throw new ApiError(0, 'Network error — could not reach the Plane API.');
+    throw new ApiError(0, 'Network error — could not reach the Gyro API.');
   }
 
   if (response.status === 401) {

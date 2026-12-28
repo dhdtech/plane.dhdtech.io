@@ -1,15 +1,15 @@
 {% extends "emails/base.html" %}
-{% block email_title %}{% if intent == "verify_email" %}Verify your new email address · Plane{% else %}Sign in to Plane{% endif %}{% endblock %}
-{% block preheader %}{% if intent == "verify_email" %}Enter this code to confirm {{ email }} as your new email address.{% else %}Your Plane sign-in code for {{ email }}.{% endif %}{% endblock %}
+{% block email_title %}{% if intent == "verify_email" %}Verify your new email address · Gyro{% else %}Sign in to Gyro{% endif %}{% endblock %}
+{% block preheader %}{% if intent == "verify_email" %}Enter this code to confirm {{ email }} as your new email address.{% else %}Your Gyro sign-in code for {{ email }}.{% endif %}{% endblock %}
 {% block content %}
 {% if intent == "verify_email" %}
 <p class="eyebrow" style="margin:0 0 12px 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Email change</p>
 <h1 class="h1" style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#0a0a0a;">Verify your new email address</h1>
-<p style="margin:0 0 24px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">Enter this code to confirm <span style="font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;">{{ email }}</span> as the new email address for your Plane account.</p>
+<p style="margin:0 0 24px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">Enter this code to confirm <span style="font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;">{{ email }}</span> as the new email address for your Gyro account.</p>
 {% else %}
 <p class="eyebrow" style="margin:0 0 12px 0;font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:11px;line-height:1.5;font-weight:500;letter-spacing:0.08em;text-transform:uppercase;color:#57534e;">Verification code</p>
-<h1 class="h1" style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#0a0a0a;">Sign in to Plane</h1>
-<p style="margin:0 0 24px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">Enter this code to finish signing in to your Plane account for <span style="font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;">{{ email }}</span>.</p>
+<h1 class="h1" style="margin:0 0 16px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:28px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#0a0a0a;">Sign in to Gyro</h1>
+<p style="margin:0 0 24px 0;font-family:'Space Grotesk','Helvetica Neue',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;">Enter this code to finish signing in to your Gyro account for <span style="font-family:'Martian Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;font-size:13px;">{{ email }}</span>.</p>
 {% endif %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;background-color:#f5f5f4;border:1px solid #e7e5e4;border-radius:6px;">
   <tr>

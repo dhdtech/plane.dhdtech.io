@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/PropertyDropdown',
+  title: 'Gyro inventory gaps/PropertyDropdown',
   component: PropertyDropdown,
   tags: ['autodocs'],
   parameters: { ds: { id: 'property-dropdown', touch: TOUCH, stress: {} } },

@@ -24,7 +24,7 @@ def user_deactivation_email(current_site, user_id):
     try:
         # Send email to user when account is deactivated
         user = User.objects.get(id=user_id)
-        subject = "Your Plane account was deactivated"
+        subject = "Your Gyro account was deactivated"
 
         context = {"email": str(user.email), "login_url": current_site + "/login"}
 

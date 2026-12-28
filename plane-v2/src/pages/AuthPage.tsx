@@ -15,14 +15,14 @@ import type { PlaneInstanceConfig } from '../api/types';
 type Mode = 'signin' | 'magic' | 'forgot' | 'reset';
 
 const ERROR_MESSAGES: Record<string, string> = {
-  USER_DOES_NOT_EXIST: 'No Plane account was found for that email address.',
+  USER_DOES_NOT_EXIST: 'No Gyro account was found for that email address.',
   INVALID_EMAIL_SIGN_IN: 'Enter a valid email address.',
   INVALID_EMAIL_SIGN_UP: 'Enter a valid email address.',
   REQUIRED_EMAIL_PASSWORD_SIGN_IN: 'Enter your email and password.',
   AUTHENTICATION_FAILED_SIGN_IN: 'Incorrect email or password.',
   GOOGLE_OAUTH_PROVIDER_ERROR: 'Google sign-in could not be completed. Please try again.',
   GITHUB_OAUTH_PROVIDER_ERROR: 'GitHub sign-in could not be completed. Please try again.',
-  INSTANCE_NOT_CONFIGURED: 'This Plane instance is not configured yet.',
+  INSTANCE_NOT_CONFIGURED: 'This Gyro instance is not configured yet.',
   USER_ALREADY_EXIST: 'An account already exists for that email. Sign in instead.',
   INVALID_MAGIC_CODE_SIGN_IN: 'That unique code is invalid or has expired.',
   EXPIRED_MAGIC_CODE_SIGN_IN: 'That unique code has expired. Request a new code.',
@@ -248,12 +248,12 @@ export function AuthPage() {
       <AnimatedBackgroundOrbit className="login-bg" opacity={0.9}>
         <div className="login-content">
           <div className="login-stack">
-            <a className="login-brand" href="/" aria-label="Plane home">
-              <img className="login-wordmark-light" src="/brand/wordmark-on-light.svg" alt="Plane" />
-              <img className="login-wordmark-dark" src="/brand/wordmark-on-dark.svg" alt="Plane" />
+            <a className="login-brand" href="/" aria-label="Gyro home">
+              <img className="login-wordmark-light" src="/brand/wordmark-on-light.svg" alt="Gyro" />
+              <img className="login-wordmark-dark" src="/brand/wordmark-on-dark.svg" alt="Gyro" />
             </a>
 
-            <section className="login-card" aria-label="Sign in to Plane">
+            <section className="login-card" aria-label="Sign in to Gyro">
               {error ? (
                 <div className="login-alert error" role="alert">{error}</div>
               ) : null}
@@ -321,7 +321,7 @@ export function AuthPage() {
                   ) : null}
 
                   {!emailEnabled && socialProviders.length === 0 ? (
-                    <p className="login-empty">No sign-in method is enabled for this Plane instance.</p>
+                    <p className="login-empty">No sign-in method is enabled for this Gyro instance.</p>
                   ) : null}
                 </>
               ) : null}

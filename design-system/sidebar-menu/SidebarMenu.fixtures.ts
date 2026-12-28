@@ -160,7 +160,7 @@ const Frame = (props: Record<string, unknown>): ReactNode => {
  */
 export const mount = (args: Record<string, unknown>): ReactNode => createElement(Frame, args);
 
-const base = { nodes: NODES, lockable: true, footer: 'Plane v1.0' };
+const base = { nodes: NODES, lockable: true, footer: 'Gyro v1.0' };
 
 // Locked-open is seeded before mount: the lock gates restoring the stored path.
 if (typeof localStorage !== 'undefined') {

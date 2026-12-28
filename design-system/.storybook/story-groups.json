@@ -17,7 +17,7 @@
   "Collaboration",
   "Console",
   "Surfaces",
-  "Plane inventory gaps"
+  "Gyro inventory gaps"
  ],
  "groups": {
   "Foundations": [
@@ -177,7 +177,7 @@
    "animated-background-origami",
    "animated-background-rain"
   ],
-  "Plane inventory gaps": [
+  "Gyro inventory gaps": [
    "admin-shell",
    "admin-auth-layout",
    "admin-auth-banner",

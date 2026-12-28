@@ -74,7 +74,7 @@ export function ModulesPage() {
       {previewState === 'empty' || modules.length === 0 ? (
         <EmptyBlock
           title="No modules in this project yet"
-          description={project ? `${project.name} has no modules. Group related work items into modules in Plane to track milestones here.` : 'Select a project to see its modules.'}
+          description={project ? `${project.name} has no modules. Group related work items into modules in Gyro to track milestones here.` : 'Select a project to see its modules.'}
           actionLabel={project ? 'Open work items' : undefined}
           onAction={project ? () => navigate(`/app/projects/${project.id}/work-items`) : undefined}
         />

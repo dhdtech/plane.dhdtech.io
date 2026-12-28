@@ -118,7 +118,7 @@ const STORY_NAMES = ["Default","Active","Disabled","Geometry"];
 const run = (name: string, extra?: (ctx: Ctx) => Promise<void>) => async (ctx: Ctx) => { if (extra) await extra(ctx); await statePlay(ctx); const play = plays[name]; if (!play) throw new globalThis.Error(`no play for the ${name} story: key it in the .plays file -- one of ${STORY_NAMES.join(", ")}`); await play(ctx); if (extra) await extra(ctx); await statePlay(ctx); };
 
 const meta = {
-  title: 'Plane inventory gaps/WorkspaceMenu',
+  title: 'Gyro inventory gaps/WorkspaceMenu',
   component: WorkspaceMenu,
   tags: ['autodocs'],
   parameters: { ds: { id: 'workspace-menu', touch: TOUCH, stress: {"workspaces":["empty","many","long-text","emoji","diacritics","rtl"],"userItems":["empty","many","long-text","emoji","diacritics","rtl"],"helpItems":["empty","many","long-text"]} } },

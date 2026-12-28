@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gyro — Identity Showcase</title>
+<style>
+  :root { --night:#16122F; --surface:#1D1840; --surface2:#241E4E; --line:rgba(196,181,253,.16); --ink:#F5F5F4; --muted:#C4B5FD; --faint:#A78BFA; --violet:#7C3AED; --lilac:#C4B5FD; --paper:#F5F5F4; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--night); color:var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+  header { padding: 40px 32px 28px; border-bottom: 1px solid var(--line); display:flex; align-items:flex-end; justify-content:space-between; gap:24px; flex-wrap:wrap; }
+  h1 { margin:0; font-size: 28px; letter-spacing:-.02em; font-weight:700; }
+  .kicker { color:var(--lilac); font-family: ui-monospace, monospace; font-size:12px; letter-spacing:.12em; text-transform:uppercase; margin-bottom:8px; }
+  .note { color:var(--muted); font-size:13px; max-width:560px; line-height:1.5; }
+  .palette { display:flex; gap:8px; align-items:center; }
+  .swatch { width:26px; height:26px; border:1px solid var(--line); }
+  main { padding: 28px 32px 48px; display:grid; gap:20px; }
+  .option { border:1px solid var(--line); background:var(--surface); }
+  .option-head { display:flex; gap:16px; align-items:baseline; padding:14px 18px; border-bottom:1px solid var(--line); }
+  .option-num { font-family: ui-monospace, monospace; color:var(--lilac); font-size:12px; letter-spacing:.1em; }
+  .option h2 { margin:0; font-size:16px; font-weight:600; }
+  .option p { margin:4px 0 0; color:var(--muted); font-size:13px; line-height:1.45; max-width:640px; }
+  .stages { display:grid; grid-template-columns: 1.55fr 1fr; }
+  .stage { min-height:190px; display:flex; align-items:center; justify-content:center; padding:22px; }
+  .stage.dark { background: var(--night); }
+  .stage.light { background:var(--paper); }
+  .stage img.logo { max-width:100%; max-height:112px; width:auto; height:auto; }
+  .stage img.icon { width:84px; height:84px; }
+  .meta { display:flex; align-items:center; gap:14px; padding:12px 18px; border-top:1px solid var(--line); color:var(--faint); font-family: ui-monospace, monospace; font-size:11px; letter-spacing:.06em; text-transform:uppercase; }
+  .meta img { width:30px; height:30px; }
+  @media (max-width:720px){ .stages{grid-template-columns:1fr;} header{padding:28px 20px 20px;} main{padding:20px 20px 36px;} }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker">Balanced delivery · 5 identity variants</div>
+    <h1>Gyro — identity showcase</h1>
+  </div>
+  <div class="note">Built from the Gyro brand kit: Night Violet surfaces, Violet #7C3AED to Lilac #C4B5FD gradient, Space Grotesk and Martian Mono. The mark is three rounded arc segments around a central dot. All wordmarks are outlined vectors.</div>
+  <div class="palette" aria-label="Gyro palette">
+    <span class="swatch" style="background:#16122F" title="#16122F Night Violet"></span>
+    <span class="swatch" style="background:#7C3AED" title="#7C3AED Violet"></span>
+    <span class="swatch" style="background:#C4B5FD" title="#C4B5FD Lilac"></span>
+    <span class="swatch" style="background:#F5F5F4" title="#F5F5F4 Paper"></span>
+  </div>
+</header>
+<main>
+  <article class="option">
+    <div class="option-head"><span class="option-num">01</span><div><h2>Horizontal / dark</h2><p>The primary horizontal lockup on Night Violet, paired with the paper-ink master for light surfaces.</p></div></div>
+    <div class="stages">
+      <div class="stage dark"><img class="logo" src="option-01-horizontal-dark.svg" alt="Gyro horizontal logo on Night Violet"></div>
+      <div class="stage light"><img class="logo" src="light/option-01-horizontal-dark.svg" alt="Gyro horizontal logo on paper"></div>
+    </div>
+    <div class="meta"><img src="icons/option-01-horizontal-dark-icon.svg" alt=""> App icon · outlined wordmark</div>
+  </article>
+
+  <article class="option">
+    <div class="option-head"><span class="option-num">02</span><div><h2>Horizontal / light</h2><p>Transparent lockups for arbitrary surfaces: white ink on Night Violet, paper-theme ink on light backgrounds.</p></div></div>
+    <div class="stages">
+      <div class="stage dark"><img class="logo" src="option-02-horizontal-light.svg" alt="Gyro transparent horizontal logo on Night Violet"></div>
+      <div class="stage light"><img class="logo" src="light/option-02-horizontal-light.svg" alt="Gyro transparent horizontal logo on paper"></div>
+    </div>
+    <div class="meta"><img src="icons/option-02-horizontal-light-icon.svg" alt=""> App icon · transparent wordmark</div>
+  </article>
+
+  <article class="option">
+    <div class="option-head"><span class="option-num">03</span><div><h2>Stacked lockup</h2><p>Vertical lockup with the Gyro mark centred over the wordmark, for square editorial and narrow spaces.</p></div></div>
+    <div class="stages">
+      <div class="stage dark"><img class="logo" src="option-03-stacked-lockup.svg" alt="Gyro stacked lockup on Night Violet"></div>
+      <div class="stage light"><img class="logo" src="light/option-03-stacked-lockup.svg" alt="Gyro stacked lockup on paper"></div>
+    </div>
+    <div class="meta"><img src="icons/option-03-stacked-lockup-icon.svg" alt=""> App icon · stacked mark</div>
+  </article>
+
+  <article class="option">
+    <div class="option-head"><span class="option-num">04</span><div><h2>Wordmark</h2><p>Outlined Space Grotesk wordmark without the mark, for approved co-branding and compact headers.</p></div></div>
+    <div class="stages">
+      <div class="stage dark"><img class="logo" src="option-04-wordmark.svg" alt="Gyro wordmark on Night Violet"></div>
+      <div class="stage light"><img class="logo" src="light/option-04-wordmark.svg" alt="Gyro wordmark on paper"></div>
+    </div>
+    <div class="meta"><img src="icons/option-04-wordmark-icon.svg" alt=""> App icon · wordmark only</div>
+  </article>
+
+  <article class="option">
+    <div class="option-head"><span class="option-num">05</span><div><h2>Gyro mark / app icon</h2><p>Three rounded arc segments around a central dot — the standalone mark and full-bleed app icon tile.</p></div></div>
+    <div class="stages">
+      <div class="stage dark"><img class="logo icon" src="option-05-gyro-mark.svg" alt="Gyro mark on Night Violet"></div>
+      <div class="stage light"><img class="logo icon" src="light/option-05-gyro-mark.svg" alt="Gyro mark on paper"></div>
+    </div>
+    <div class="meta"><img src="icons/option-05-gyro-mark-icon.svg" alt=""> App icon · Gyro mark</div>
+  </article>
+</main>
+</body>
+</html>

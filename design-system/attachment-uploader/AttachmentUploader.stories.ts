@@ -147,7 +147,7 @@ const mswFor = (frame: string): HandlerSet => {
 };
 
 const meta = {
-  title: 'Plane inventory gaps/AttachmentUploader',
+  title: 'Gyro inventory gaps/AttachmentUploader',
   component: AttachmentUploader,
   tags: ['autodocs'],
   parameters: { ds: { id: 'attachment-uploader', touch: TOUCH, stress: {} } },
