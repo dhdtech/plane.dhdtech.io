@@ -7,6 +7,7 @@ import random
 
 # Django imports
 from django.db import IntegrityError
+from django.db.models import Exists, OuterRef
 
 # Third Party imports
 from rest_framework.response import Response
@@ -16,7 +17,7 @@ from rest_framework import status
 from .. import BaseViewSet, BaseAPIView
 from plane.app.serializers import LabelSerializer
 from plane.app.permissions import allow_permission, ProjectBasePermission, ROLE
-from plane.db.models import Project, Label
+from plane.db.models import Project, Label, ProjectMember
 from plane.utils.cache import invalidate_cache
 
 
@@ -31,11 +32,14 @@ class LabelViewSet(BaseViewSet):
             .get_queryset()
             .filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
-            .filter(project__project_projectmember__member=self.request.user)
-            .select_related("project")
-            .select_related("workspace")
-            .select_related("parent")
-            .distinct()
+            .filter(
+                Exists(
+                    ProjectMember.all_objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member=self.request.user,
+                    )
+                )
+            )
             .order_by("sort_order")
         )
 

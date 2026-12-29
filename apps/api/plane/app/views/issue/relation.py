@@ -7,7 +7,7 @@ import json
 
 # Django imports
 from django.utils import timezone
-from django.db.models import Q, OuterRef, F, Func, UUIDField, Value, CharField, Subquery
+from django.db.models import Q, OuterRef, F, Func, UUIDField, Value, Subquery
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models.functions import Coalesce
 from django.contrib.postgres.aggregates import ArrayAgg
@@ -28,6 +28,8 @@ from plane.db.models import (
     FileAsset,
     IssueLink,
     CycleIssue,
+    IssueAssignee,
+    IssueLabel,
 )
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.utils.issue_relation_counts import issue_relation_count_annotations
@@ -40,134 +42,66 @@ class IssueRelationViewSet(BaseViewSet):
     model = IssueRelation
     permission_classes = [ProjectEntityPermission]
 
+    RELATION_BUCKETS = (
+        "blocking",
+        "blocked_by",
+        "relates_to",
+        "duplicate",
+        "duplicated_by",
+        "clone",
+        "cloned_by",
+        "start_after",
+        "start_before",
+        "finish_after",
+        "finish_before",
+        "implemented_by",
+        "implements",
+    )
+
     def list(self, request, slug, project_id, issue_id):
-        issue_relations = (
-            IssueRelation.objects.filter(Q(issue_id=issue_id) | Q(related_issue=issue_id))
-            .filter(workspace__slug=self.kwargs.get("slug"), deleted_at__isnull=True)
-            .select_related("project")
-            .select_related("workspace")
-            .select_related("issue")
-            .order_by("-created_at")
-            .distinct()
-        )
-        # get all issues this issue blocks
-        blocking_issues = issue_relations.filter(relation_type="blocked_by", related_issue_id=issue_id).values_list(
-            "issue_id", flat=True
+        buckets = {name: set() for name in self.RELATION_BUCKETS}
+        relations = (
+            IssueRelation.objects.filter(Q(issue_id=issue_id) | Q(related_issue_id=issue_id))
+            .filter(workspace__slug=slug, deleted_at__isnull=True)
+            .values_list("issue_id", "related_issue_id", "relation_type")
         )
 
-        # get all issues blocking this issue
-        blocked_by_issues = issue_relations.filter(relation_type="blocked_by", issue_id=issue_id).values_list(
-            "related_issue_id", flat=True
-        )
-
-        # get all issues this issue duplicates / is duplicated by
-        duplicate_issues = issue_relations.filter(issue_id=issue_id, relation_type="duplicate").values_list(
-            "related_issue_id", flat=True
-        )
-        duplicated_by_issues = issue_relations.filter(
-            related_issue_id=issue_id, relation_type="duplicate"
-        ).values_list("issue_id", flat=True)
-
-        # get all issues this issue clones / is cloned by
-        clone_issues = issue_relations.filter(issue_id=issue_id, relation_type="clone").values_list(
-            "related_issue_id", flat=True
-        )
-        cloned_by_issues = issue_relations.filter(
-            related_issue_id=issue_id, relation_type="clone"
-        ).values_list("issue_id", flat=True)
-
-        # get all relates to issues
-        relates_to_issues = issue_relations.filter(issue_id=issue_id, relation_type="relates_to").values_list(
-            "related_issue_id", flat=True
-        )
-
-        # get all relates to issues
-        relates_to_issues_related = issue_relations.filter(
-            related_issue_id=issue_id, relation_type="relates_to"
-        ).values_list("issue_id", flat=True)
-
-        # get all start after issues
-        start_after_issues = issue_relations.filter(
-            relation_type="start_before", related_issue_id=issue_id
-        ).values_list("issue_id", flat=True)
-
-        # get all start_before issues
-        start_before_issues = issue_relations.filter(relation_type="start_before", issue_id=issue_id).values_list(
-            "related_issue_id", flat=True
-        )
-
-        # get all finish after issues
-        finish_after_issues = issue_relations.filter(
-            relation_type="finish_before", related_issue_id=issue_id
-        ).values_list("issue_id", flat=True)
-
-        # get all finish before issues
-        finish_before_issues = issue_relations.filter(relation_type="finish_before", issue_id=issue_id).values_list(
-            "related_issue_id", flat=True
-        )
-
-        # get all implemented_by / implements issues
-        implemented_by_issues = issue_relations.filter(
-            relation_type="implemented_by", issue_id=issue_id
-        ).values_list("related_issue_id", flat=True)
-        implements_issues = issue_relations.filter(
-            relation_type="implemented_by", related_issue_id=issue_id
-        ).values_list("issue_id", flat=True)
-
-        queryset = (
-            Issue.issue_objects.filter(workspace__slug=slug)
-            .select_related("workspace", "project", "state", "parent")
-            .prefetch_related("assignees", "labels", "issue_module__module")
-            .annotate(
-                cycle_id=Subquery(
-                    CycleIssue.objects.filter(issue=OuterRef("id"), deleted_at__isnull=True).values("cycle_id")[:1]
-                )
-            )
-            .annotate(
-                link_count=IssueLink.objects.filter(issue=OuterRef("id"))
-                .order_by()
-                .annotate(count=Func(F("id"), function="Count"))
-                .values("count")
-            )
-            .annotate(
-                attachment_count=FileAsset.objects.filter(
-                    issue_id=OuterRef("id"),
-                    entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
-                )
-                .order_by()
-                .annotate(count=Func(F("id"), function="Count"))
-                .values("count")
-            )
-            .annotate(
-                sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
-                .order_by()
-                .annotate(count=Func(F("id"), function="Count"))
-                .values("count")
-            )
-            .annotate(**issue_relation_count_annotations())
-            .annotate(
-                label_ids=Coalesce(
-                    ArrayAgg(
-                        "labels__id",
-                        distinct=True,
-                        filter=Q(~Q(labels__id__isnull=True) & (Q(label_issue__deleted_at__isnull=True))),
-                    ),
-                    Value([], output_field=ArrayField(UUIDField())),
-                ),
-                assignee_ids=Coalesce(
-                    ArrayAgg(
-                        "assignees__id",
-                        distinct=True,
-                        filter=Q(
-                            ~Q(assignees__id__isnull=True)
-                            & Q(assignees__member_project__is_active=True)
-                            & Q(issue_assignee__deleted_at__isnull=True)
-                        ),
-                    ),
-                    Value([], output_field=ArrayField(UUIDField())),
-                ),
-            )
-        ).distinct()
+        for rel_issue_id, rel_related_id, relation_type in relations:
+            if relation_type == "blocked_by":
+                if rel_related_id == issue_id:
+                    buckets["blocking"].add(rel_issue_id)
+                if rel_issue_id == issue_id:
+                    buckets["blocked_by"].add(rel_related_id)
+            elif relation_type == "relates_to":
+                if rel_issue_id == issue_id:
+                    buckets["relates_to"].add(rel_related_id)
+                if rel_related_id == issue_id:
+                    buckets["relates_to"].add(rel_issue_id)
+            elif relation_type == "duplicate":
+                if rel_issue_id == issue_id:
+                    buckets["duplicate"].add(rel_related_id)
+                if rel_related_id == issue_id:
+                    buckets["duplicated_by"].add(rel_issue_id)
+            elif relation_type == "clone":
+                if rel_issue_id == issue_id:
+                    buckets["clone"].add(rel_related_id)
+                if rel_related_id == issue_id:
+                    buckets["cloned_by"].add(rel_issue_id)
+            elif relation_type == "start_before":
+                if rel_related_id == issue_id:
+                    buckets["start_after"].add(rel_issue_id)
+                if rel_issue_id == issue_id:
+                    buckets["start_before"].add(rel_related_id)
+            elif relation_type == "finish_before":
+                if rel_related_id == issue_id:
+                    buckets["finish_after"].add(rel_issue_id)
+                if rel_issue_id == issue_id:
+                    buckets["finish_before"].add(rel_related_id)
+            elif relation_type == "implemented_by":
+                if rel_issue_id == issue_id:
+                    buckets["implemented_by"].add(rel_related_id)
+                if rel_related_id == issue_id:
+                    buckets["implements"].add(rel_issue_id)
 
         # Fields
         fields = [
@@ -185,55 +119,77 @@ class IssueRelationViewSet(BaseViewSet):
             "updated_at",
             "created_by",
             "updated_by",
-            "relation_type",
             "relation_count",
             "blocking_count",
             "blocked_by_count",
         ]
 
+        related_ids = set().union(*buckets.values())
+        issue_rows = []
+        if related_ids:
+            queryset = (
+                Issue.issue_objects.filter(workspace__slug=slug, pk__in=related_ids)
+                .annotate(
+                    cycle_id=Subquery(
+                        CycleIssue.objects.filter(issue=OuterRef("id"), deleted_at__isnull=True).values("cycle_id")[:1]
+                    )
+                )
+                .annotate(
+                    link_count=IssueLink.objects.filter(issue=OuterRef("id"))
+                    .order_by()
+                    .annotate(count=Func(F("id"), function="Count"))
+                    .values("count")
+                )
+                .annotate(
+                    attachment_count=FileAsset.objects.filter(
+                        issue_id=OuterRef("id"),
+                        entity_type=FileAsset.EntityTypeContext.ISSUE_ATTACHMENT,
+                    )
+                    .order_by()
+                    .annotate(count=Func(F("id"), function="Count"))
+                    .values("count")
+                )
+                .annotate(
+                    sub_issues_count=Issue.issue_objects.filter(parent=OuterRef("id"))
+                    .order_by()
+                    .annotate(count=Func(F("id"), function="Count"))
+                    .values("count")
+                )
+                .annotate(**issue_relation_count_annotations())
+                .annotate(
+                    label_ids=Coalesce(
+                        Subquery(
+                            IssueLabel.objects.filter(issue_id=OuterRef("pk"), deleted_at__isnull=True)
+                            .order_by()
+                            .values("issue_id")
+                            .annotate(arr=ArrayAgg("label_id", distinct=True))
+                            .values("arr"),
+                            output_field=ArrayField(UUIDField()),
+                        ),
+                        Value([], output_field=ArrayField(UUIDField())),
+                    ),
+                    assignee_ids=Coalesce(
+                        Subquery(
+                            IssueAssignee.objects.filter(
+                                issue_id=OuterRef("pk"),
+                                deleted_at__isnull=True,
+                                assignee__member_project__is_active=True,
+                            )
+                            .order_by()
+                            .values("issue_id")
+                            .annotate(arr=ArrayAgg("assignee_id", distinct=True))
+                            .values("arr"),
+                            output_field=ArrayField(UUIDField()),
+                        ),
+                        Value([], output_field=ArrayField(UUIDField())),
+                    ),
+                )
+            )
+            issue_rows = list(queryset.order_by("-created_at").values(*fields))
+
         response_data = {
-            "blocking": queryset.filter(pk__in=blocking_issues)
-            .annotate(relation_type=Value("blocking", output_field=CharField()))
-            .values(*fields),
-            "blocked_by": queryset.filter(pk__in=blocked_by_issues)
-            .annotate(relation_type=Value("blocked_by", output_field=CharField()))
-            .values(*fields),
-            "duplicate": queryset.filter(pk__in=duplicate_issues)
-            .annotate(relation_type=Value("duplicate", output_field=CharField()))
-            .values(*fields),
-            "duplicated_by": queryset.filter(pk__in=duplicated_by_issues)
-            .annotate(relation_type=Value("duplicated_by", output_field=CharField()))
-            .values(*fields),
-            "clone": queryset.filter(pk__in=clone_issues)
-            .annotate(relation_type=Value("clone", output_field=CharField()))
-            .values(*fields),
-            "cloned_by": queryset.filter(pk__in=cloned_by_issues)
-            .annotate(relation_type=Value("cloned_by", output_field=CharField()))
-            .values(*fields),
-            "relates_to": queryset.filter(pk__in=relates_to_issues)
-            .annotate(relation_type=Value("relates_to", output_field=CharField()))
-            .values(*fields)
-            | queryset.filter(pk__in=relates_to_issues_related)
-            .annotate(relation_type=Value("relates_to", output_field=CharField()))
-            .values(*fields),
-            "start_after": queryset.filter(pk__in=start_after_issues)
-            .annotate(relation_type=Value("start_after", output_field=CharField()))
-            .values(*fields),
-            "start_before": queryset.filter(pk__in=start_before_issues)
-            .annotate(relation_type=Value("start_before", output_field=CharField()))
-            .values(*fields),
-            "finish_after": queryset.filter(pk__in=finish_after_issues)
-            .annotate(relation_type=Value("finish_after", output_field=CharField()))
-            .values(*fields),
-            "finish_before": queryset.filter(pk__in=finish_before_issues)
-            .annotate(relation_type=Value("finish_before", output_field=CharField()))
-            .values(*fields),
-            "implemented_by": queryset.filter(pk__in=implemented_by_issues)
-            .annotate(relation_type=Value("implemented_by", output_field=CharField()))
-            .values(*fields),
-            "implements": queryset.filter(pk__in=implements_issues)
-            .annotate(relation_type=Value("implements", output_field=CharField()))
-            .values(*fields),
+            name: [{**row, "relation_type": name} for row in issue_rows if row["id"] in ids]
+            for name, ids in buckets.items()
         }
 
         return Response(response_data, status=status.HTTP_200_OK)

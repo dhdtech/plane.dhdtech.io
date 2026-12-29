@@ -39,7 +39,9 @@ import {
   htmlToText,
   invalidateProjectCache,
   patchIssue,
+  peekIssueByKey,
   removeIssueRelation,
+  takeIssueRelated,
   textToHtml,
   uploadIssueAttachment,
 } from "../api/data";
@@ -78,28 +80,34 @@ export function IssueDetailPage({
   const keyValue = issueKeyOverride ?? route.issueKeyValue ?? "";
   const projectFromRoute = projects.find((p) => p.id === route.projectId) ?? projects[0] ?? null;
 
-  const [projectId, setProjectId] = useState<string | null>(route.projectId);
-  const [issue, setIssue] = useState<PlaneIssueDetail | null>(null);
+  const workspaceSlug = workspace?.slug ?? null;
+  const initialCached = workspaceSlug ? peekIssueByKey(workspaceSlug, keyValue) : null;
+  const initialDescriptionHtml = initialCached ? stripScripts(initialCached.description_html || "") : "";
+  const [projectId, setProjectId] = useState<string | null>(route.projectId ?? initialCached?.project_id ?? null);
+  const [issue, setIssue] = useState<PlaneIssueDetail | null>(initialCached);
   const [states, setStates] = useState<PlaneState[]>([]);
   const [labels, setLabels] = useState<PlaneLabel[]>([]);
-  const [subIssues, setSubIssues] = useState<PlaneIssue[]>([]);
   const [projectIssues, setProjectIssues] = useState<PlaneIssue[]>([]);
   const [estimates, setEstimates] = useState<PlaneEstimate[]>([]);
   const [attachments, setAttachments] = useState<PlaneIssueAttachment[]>([]);
   const [comments, setComments] = useState<PlaneComment[]>([]);
   const [relations, setRelations] = useState<PlaneRelations>({});
   const [projectMembers, setProjectMembers] = useState<PlaneProjectMember[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCached);
   const [failure, setFailure] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [copied, setCopied] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
   const [commentError, setCommentError] = useState(false);
   const [postingComment, setPostingComment] = useState(false);
-  const [titleDraft, setTitleDraft] = useState("");
-  const [descriptionDraft, setDescriptionDraft] = useState("");
-  const [descriptionHtmlDraft, setDescriptionHtmlDraft] = useState("");
-  const [descriptionInitialHtml, setDescriptionInitialHtml] = useState("");
+  const [titleDraft, setTitleDraft] = useState(initialCached?.name ?? "");
+  const [descriptionDraft, setDescriptionDraft] = useState(
+    initialCached ? htmlToText(initialCached.description_html || "").replace(/\n\n+/g, "\n\n") : ""
+  );
+  const [descriptionHtmlDraft, setDescriptionHtmlDraft] = useState(initialDescriptionHtml);
+  const [descriptionInitialHtml, setDescriptionInitialHtml] = useState(initialDescriptionHtml);
+  const requestIdRef = useRef(0);
+  const loadedDetailKeyRef = useRef<string | null>(null);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [descriptionDirty, setDescriptionDirty] = useState(false);
   const [descriptionDraftAvailable, setDescriptionDraftAvailable] = useState(false);
@@ -220,64 +228,132 @@ export function IssueDetailPage({
     if (issue) setDescriptionHtmlDraft(stripScripts(issue.description_html || ""));
   };
 
+  const applyDetail = useCallback((detail: PlaneIssueDetail, syncDrafts: boolean) => {
+    setIssue(detail);
+    setProjectId(detail.project_id);
+    if (!syncDrafts) return;
+    setTitleDraft(detail.name);
+    setDescriptionExpanded(false);
+    setDescriptionDraft(htmlToText(detail.description_html || "").replace(/\n\n+/g, "\n\n"));
+    const safeDescription = stripScripts(detail.description_html || "");
+    setDescriptionHtmlDraft(safeDescription);
+    setDescriptionInitialHtml(safeDescription);
+    try {
+      const savedComment = localStorage.getItem(`plane:comment-draft:${detail.id}`);
+      if (savedComment) setCommentDraft(savedComment);
+    } catch {
+      /* storage unavailable */
+    }
+    try {
+      const savedDraft = localStorage.getItem(`plane:desc-draft:${detail.id}`);
+      setDescriptionDraftAvailable(Boolean(savedDraft && savedDraft !== safeDescription));
+    } catch {
+      setDescriptionDraftAvailable(false);
+    }
+  }, []);
+
+  const routeProjectId = route.projectId;
+  const fallbackProjectId = projectFromRoute?.id ?? null;
+
   const load = useCallback(async () => {
-    if (!workspace || !keyValue) {
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => requestIdRef.current === requestId;
+    if (!workspaceSlug || !keyValue) {
       setLoading(false);
       setFailure("Work item key is missing from the URL.");
       return;
     }
-    setLoading(true);
     setFailure(null);
     setNotFound(false);
-    try {
-      const detail = await getIssueByKey(workspace.slug, keyValue);
-      setIssue(detail);
-      setTitleDraft(detail.name);
-      setDescriptionExpanded(false);
-      setDescriptionDraft(htmlToText(detail.description_html || "").replace(/\n\n+/g, "\n\n"));
-      const safeDescription = stripScripts(detail.description_html || "");
-      setDescriptionHtmlDraft(safeDescription);
-      setDescriptionInitialHtml(safeDescription);
-      try {
-        const savedComment = localStorage.getItem(`plane:comment-draft:${detail.id}`);
-        if (savedComment) setCommentDraft(savedComment);
-      } catch {
-        /* storage unavailable */
+    const normalizedKey = keyValue.trim().toUpperCase();
+    const cached = peekIssueByKey(workspaceSlug, keyValue);
+    const sameKeyAsLoaded = loadedDetailKeyRef.current === normalizedKey;
+    if (!sameKeyAsLoaded) {
+      setComments([]);
+      setRelations({});
+      setAttachments([]);
+      if (!cached) {
+        setIssue(null);
+        setTitleDraft("");
+        setDescriptionDraft("");
+        setDescriptionHtmlDraft("");
+        setDescriptionInitialHtml("");
       }
-      try {
-        const savedDraft = localStorage.getItem(`plane:desc-draft:${detail.id}`);
-        setDescriptionDraftAvailable(Boolean(savedDraft && savedDraft !== stripScripts(detail.description_html || "")));
-      } catch {
-        setDescriptionDraftAvailable(false);
-      }
-      setProjectId(detail.project_id);
-      const [commentsList, relationMap, attachmentList, projectEstimates] = await Promise.all([
-        getIssueComments(workspace.slug, detail.project_id, detail.id).catch(() => [] as PlaneComment[]),
-        getIssueRelations(workspace.slug, detail.project_id, detail.id),
-        getIssueAttachments(workspace.slug, detail.project_id, detail.id),
-        getProjectEstimates(workspace.slug, detail.project_id),
-      ]);
-      setComments(commentsList);
-      setRelations(relationMap);
-      setAttachments(attachmentList);
-      setEstimates(projectEstimates);
-      const [core, members] = await Promise.all([
-        getProjectCore(workspace.slug, detail.project_id),
-        getProjectMembers(workspace.slug, detail.project_id).catch(() => [] as PlaneProjectMember[]),
-      ]);
-      setStates(core.states);
-      setLabels(core.labels ?? []);
-      setProjectIssues(core.issues);
-      setSubIssues(core.issues.filter((i) => i.parent_id === detail.id));
-      setProjectMembers(members);
-    } catch (err) {
-      const status = (err as { status?: number } | null)?.status;
-      if (status === 404) setNotFound(true);
-      else setFailure(err instanceof Error ? err.message : "Could not load this work item.");
-    } finally {
-      setLoading(false);
     }
-  }, [workspace, keyValue]);
+    if (cached) {
+      applyDetail(cached, !sameKeyAsLoaded);
+      loadedDetailKeyRef.current = normalizedKey;
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
+    const projectDataRequests = new Set<string>();
+    const requestProjectData = (pid: string | null | undefined) => {
+      if (!pid || projectDataRequests.has(pid)) return;
+      projectDataRequests.add(pid);
+      void Promise.all([
+        getProjectCore(workspaceSlug, pid),
+        getProjectMembers(workspaceSlug, pid).catch(() => [] as PlaneProjectMember[]),
+        getProjectEstimates(workspaceSlug, pid),
+      ])
+        .then(([core, members, projectEstimates]) => {
+          if (!isCurrent()) return;
+          setStates(core.states);
+          setLabels(core.labels ?? []);
+          setProjectIssues(core.issues);
+          setProjectMembers(members);
+          setEstimates(projectEstimates);
+        })
+        .catch((err) => {
+          if (isCurrent()) {
+            setFailure(err instanceof Error ? err.message : "Could not load project details.");
+            setLoading(false);
+          }
+        });
+    };
+
+    let relatedRequestId: string | null = null;
+    const requestRelated = (detail: PlaneIssueDetail) => {
+      if (!isCurrent() || relatedRequestId === detail.id) return;
+      relatedRequestId = detail.id;
+      const related = takeIssueRelated(workspaceSlug, detail.project_id, detail.id);
+      related.comments.then((list) => {
+        if (isCurrent() && relatedRequestId === detail.id) setComments(list);
+      });
+      related.relations.then((map) => {
+        if (isCurrent() && relatedRequestId === detail.id) setRelations(map);
+      });
+      related.attachments.then((list) => {
+        if (isCurrent() && relatedRequestId === detail.id) setAttachments(list);
+      });
+    };
+
+    const knownProjectId = routeProjectId ?? fallbackProjectId ?? cached?.project_id ?? null;
+    requestProjectData(knownProjectId);
+    if (cached) requestRelated(cached);
+
+    try {
+      const detail = await getIssueByKey(workspaceSlug, keyValue, cached ? { force: true } : undefined);
+      if (!isCurrent()) return;
+      const syncDrafts = loadedDetailKeyRef.current !== normalizedKey;
+      applyDetail(detail, syncDrafts);
+      loadedDetailKeyRef.current = normalizedKey;
+      setLoading(false);
+      requestProjectData(detail.project_id);
+      requestRelated(detail);
+    } catch (err) {
+      if (!isCurrent()) return;
+      const status = (err as { status?: number } | null)?.status;
+      if (status === 404) {
+        setNotFound(true);
+        setLoading(false);
+      } else if (!cached) {
+        setFailure(err instanceof Error ? err.message : "Could not load this work item.");
+        setLoading(false);
+      }
+    }
+  }, [workspaceSlug, keyValue, routeProjectId, fallbackProjectId, applyDetail]);
 
   useEffect(() => {
     void load();
@@ -330,6 +406,10 @@ export function IssueDetailPage({
   };
 
   const state = useMemo(() => states.find((s) => s.id === issue?.state_id), [states, issue?.state_id]);
+  const subIssues = useMemo(
+    () => (issue ? projectIssues.filter((entry) => entry.parent_id === issue.id) : []),
+    [projectIssues, issue?.id]
+  );
   const assigneeId = (issue?.assignee_ids ?? [])[0];
   const assigneeMember = assigneeId ? membersById[assigneeId] : undefined;
   const assigneeName = assigneeMember
@@ -449,7 +529,7 @@ export function IssueDetailPage({
         parent_id: issue.id,
         state_id: issue.state_id,
       });
-      setSubIssues((prev) => [...prev, created]);
+      setProjectIssues((prev) => [...prev, created]);
       setSubIssueTitle("");
       invalidateProjectCache(issue.project_id);
       setNotice({ tone: "ok", text: "Sub-issue created." });
@@ -996,7 +1076,7 @@ export function IssueDetailPage({
                       `State changed to ${nextState.name}.`
                     );
                     if (saved) {
-                      setSubIssues((prev) =>
+                      setProjectIssues((prev) =>
                         prev.map((sub) =>
                           sub.parent_id === issue.id
                             ? { ...sub, state_id: nextState.id, state__group: nextState.group }

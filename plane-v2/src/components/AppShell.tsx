@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -37,13 +39,13 @@ import {
   User,
   X,
 } from "lucide-react";
-import {
-  CommandPaletteScreen,
-  type CommandItem,
-  type CommandResult,
-  type CommandResultSection,
-  type CommandScope,
+import type {
+  CommandItem,
+  CommandResult,
+  CommandResultSection,
+  CommandScope,
 } from "@ds/command-palette-screen/CommandPaletteScreen";
+import { scheduleIdle } from "../app/pageLoaders";
 import { getActiveProjectId, persistActiveProjectId, projectAccent } from "../app/activeProject";
 import { useApp } from "../app/context";
 import { issueKey, parseProjectRoute, priorityLabel, priorityTone, statusTone, userInitials, userName } from "../app/util";
@@ -52,6 +54,14 @@ import { getProjectCore, stateGroupLabel, type ProjectCore } from "../api/data";
 import type { PlaneIssue, PlaneProject, PlaneUser, PlaneWorkspace } from "../api/types";
 import { TicketTypeIcon } from "./TicketTypeIcon";
 import { LogoLockup } from "./ui";
+
+const loadCommandPalette = () => import("@ds/command-palette-screen/CommandPaletteScreen");
+const CommandPaletteScreen = lazy(() =>
+  loadCommandPalette().then((module) => ({ default: module.CommandPaletteScreen })),
+);
+function preloadCommandPalette(): void {
+  void loadCommandPalette().catch(() => undefined);
+}
 
 interface PopoverAnchor {
   left: number;
@@ -640,6 +650,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const workspaceSlug = workspace?.slug;
 
+  useEffect(() => scheduleIdle(preloadCommandPalette), []);
+
   useEffect(() => {
     if (!paletteOpen) {
       setPaletteQuery("");
@@ -1189,6 +1201,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="topbar-search"
+              onPointerEnter={preloadCommandPalette}
+              onFocus={preloadCommandPalette}
               onClick={() => setPaletteOpen(true)}
               aria-label="Search or jump to…"
             >
@@ -1256,6 +1270,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="topbar-search topbar-desktop"
+              onPointerEnter={preloadCommandPalette}
+              onFocus={preloadCommandPalette}
               onClick={() => setPaletteOpen(true)}
               aria-label="Search or jump to…"
             >
@@ -1366,6 +1382,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {paletteOpen ? (
         <div className="cmdk-wrap">
+          <Suspense fallback={null}>
           <CommandPaletteScreen
             variant="search"
             open={paletteOpen}
@@ -1416,6 +1433,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               setPaletteScope("current");
             }}
           />
+          </Suspense>
         </div>
       ) : null}
     </div>

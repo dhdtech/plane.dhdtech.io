@@ -150,19 +150,20 @@ class OffsetPaginator:
             raise BadPaginationError("Pagination offset cannot be negative")
 
         results = queryset[offset:stop]
-        # Duplicate the queryset so it does not evaluate on any python ops
-        page_results = queryset[offset:stop].values("id")
 
         # Only slice from the end if we're going backwards (previous page)
         if cursor.value != limit and cursor.is_prev:
             results = results[-(limit + 1) :]
 
-        total_count = self.total_count_queryset.count() if self.total_count_queryset else queryset.count()
+        total_count = self.total_count_queryset.count() if self.total_count_queryset is not None else queryset.count()
 
-        # Check if there are more results available after the current page
-
-        # Adjust cursors based on the results for pagination
-        next_cursor = Cursor(limit, page + 1, False, page_results.count() > limit)
+        # Check whether an extra row exists past this page. Only probe when the
+        # total count permits another page; total_count_queryset may be broader
+        # than the filtered queryset (e.g. an m2m group filter applied later).
+        next_has_results = total_count > offset + limit
+        if next_has_results:
+            next_has_results = queryset[offset + limit : offset + limit + 1].exists()
+        next_cursor = Cursor(limit, page + 1, False, next_has_results)
         # If the page is greater than 0, then set the previous cursor
         prev_cursor = Cursor(limit, page - 1, True, page > 0)
 
@@ -220,6 +221,7 @@ class GroupedOffsetPaginator(OffsetPaginator):
         # Set the count filter - this are extra filters that need to be passed
         # to calculate the counts with the filters
         self.count_filter = count_filter
+        self._group_totals = None
 
     def get_result(self, limit=50, cursor=None):
         # offset is page #
@@ -243,6 +245,20 @@ class GroupedOffsetPaginator(OffsetPaginator):
         # Check if the offset is less than 0
         if offset < 0:
             raise BadPaginationError("Pagination offset cannot be negative")
+
+        # One aggregate query supplies per-group counts for the pagination
+        # cursors, max_hits and process_results().
+        group_totals = list(
+            self.queryset.values(self.group_by_field_name)
+            .annotate(
+                count=Count("id", filter=self.count_filter, distinct=True),
+                total=Count("id"),
+            )
+            .order_by()
+        )
+        self._group_totals = group_totals
+        max_total = max((row.get("total") or 0 for row in group_totals), default=0)
+        max_filtered = max((row.get("count") or 0 for row in group_totals), default=0)
 
         # Compute the results
         results = {}
@@ -268,23 +284,18 @@ class GroupedOffsetPaginator(OffsetPaginator):
         )
 
         # Adjust cursors based on the grouped results for pagination
-        next_cursor = Cursor(limit, page + 1, False, queryset.filter(row_number__gte=stop).exists())
+        next_cursor = Cursor(limit, page + 1, False, max_total >= stop)
 
         # Add previous cursors
         prev_cursor = Cursor(limit, page - 1, True, page > 0)
 
         # Count the queryset
-        count = queryset.count()
+        count = self.queryset.count()
 
         # Optionally, calculate the total count and max_hits if needed
         # This might require adjustments based on specific use cases
-        if results:
-            max_hits = math.ceil(
-                queryset.values(self.group_by_field_name)
-                .annotate(count=Count("id", filter=self.count_filter, distinct=True))
-                .order_by("-count")[0]["count"]
-                / limit
-            )
+        if max_total > offset:
+            max_hits = math.ceil(max_filtered / limit)
         else:
             max_hits = 0
         return CursorResult(
@@ -306,7 +317,7 @@ class GroupedOffsetPaginator(OffsetPaginator):
     def __get_total_dict(self):
         # Convert the total into dictionary of keys as group name and value as the total
         total_group_dict = {}
-        for group in self.__get_total_queryset():
+        for group in self._group_totals if self._group_totals is not None else self.__get_total_queryset():
             total_group_dict[str(group.get(self.group_by_field_name))] = total_group_dict.get(
                 str(group.get(self.group_by_field_name)), 0
             ) + (1 if group.get("count") == 0 else group.get("count"))
@@ -421,6 +432,7 @@ class SubGroupedOffsetPaginator(OffsetPaginator):
         # Set the count filter - this are extra filters that need
         # to be passed to calculate the counts with the filters
         self.count_filter = count_filter
+        self._total_dicts = None
 
     def get_result(self, limit=30, cursor=None):
         # offset is page #
@@ -448,6 +460,36 @@ class SubGroupedOffsetPaginator(OffsetPaginator):
         if offset < 0:
             raise BadPaginationError("Pagination offset cannot be negative")
 
+        # Compute group and subgroup totals once; reuse them for the cursors,
+        # max_hits and process_results().
+        group_totals = list(
+            self.queryset.values(self.group_by_field_name)
+            .annotate(count=Count("id", filter=self.count_filter, distinct=True))
+            .order_by()
+        )
+        subgroup_totals = list(
+            self.queryset.values(self.group_by_field_name, self.sub_group_by_field_name)
+            .annotate(
+                count=Count("id", filter=self.count_filter, distinct=True),
+                total=Count("id"),
+            )
+            .order_by()
+        )
+        total_group_dict = {}
+        for row in group_totals:
+            key = str(row.get(self.group_by_field_name))
+            total_group_dict[key] = total_group_dict.get(key, 0) + (
+                1 if row.get("count") == 0 else row.get("count")
+            )
+        total_sub_group_dict = {}
+        for item in subgroup_totals:
+            group = str(item[self.group_by_field_name])
+            subgroup = str(item[self.sub_group_by_field_name])
+            total_sub_group_dict.setdefault(group, {})[subgroup] = item["count"]
+        self._total_dicts = (total_group_dict, total_sub_group_dict)
+        max_subgroup_total = max((row.get("total") or 0 for row in subgroup_totals), default=0)
+        max_group_filtered = max((row.get("count") or 0 for row in group_totals), default=0)
+
         # Compute the results
         results = {}
 
@@ -473,23 +515,18 @@ class SubGroupedOffsetPaginator(OffsetPaginator):
         )
 
         # Adjust cursors based on the grouped results for pagination
-        next_cursor = Cursor(limit, page + 1, False, queryset.filter(row_number__gte=stop).exists())
+        next_cursor = Cursor(limit, page + 1, False, max_subgroup_total >= stop)
 
         # Add previous cursors
         prev_cursor = Cursor(limit, page - 1, True, page > 0)
 
         # Count the queryset
-        count = queryset.count()
+        count = self.queryset.count()
 
         # Optionally, calculate the total count and max_hits if needed
         # This might require adjustments based on specific use cases
-        if results:
-            max_hits = math.ceil(
-                queryset.values(self.group_by_field_name)
-                .annotate(count=Count("id", filter=self.count_filter, distinct=True))
-                .order_by("-count")[0]["count"]
-                / limit
-            )
+        if max_subgroup_total > offset:
+            max_hits = math.ceil(max_group_filtered / limit)
         else:
             max_hits = 0
         return CursorResult(
@@ -519,6 +556,8 @@ class SubGroupedOffsetPaginator(OffsetPaginator):
         )
 
     def __get_total_dict(self):
+        if self._total_dicts is not None:
+            return self._total_dicts
         # Use the above to convert to dictionary of 2D objects
         total_group_dict = {}
         total_sub_group_dict = {}
@@ -714,6 +753,7 @@ class BasePaginator:
             results = on_results(cursor_result.results)
         else:
             results = cursor_result.results
+        results_count = len(results)
 
         if group_by_field_name:
             results = paginator.process_results(results=results)
@@ -734,7 +774,7 @@ class BasePaginator:
                 "prev_cursor": str(cursor_result.prev),
                 "next_page_results": cursor_result.next.has_results,
                 "prev_page_results": cursor_result.prev.has_results,
-                "count": cursor_result.__len__(),
+                "count": results_count,
                 "total_pages": cursor_result.max_hits,
                 "total_results": cursor_result.hits,
                 "extra_stats": extra_stats,

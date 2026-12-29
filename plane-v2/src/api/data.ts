@@ -35,6 +35,75 @@ export interface ProjectCore {
 
 const coreCache = new Map<string, Promise<ProjectCore>>();
 const membersCache = new Map<string, Promise<PlaneProjectMember[]>>();
+const estimatesCache = new Map<string, Promise<PlaneEstimate[]>>();
+const issueDetailCache = new Map<string, PlaneIssueDetail>();
+const issueDetailRequests = new Map<string, Promise<PlaneIssueDetail>>();
+export interface IssueRelatedRequests {
+  comments: Promise<PlaneComment[]>;
+  relations: Promise<PlaneRelations>;
+  attachments: Promise<PlaneIssueAttachment[]>;
+}
+const issueRelatedPrefetch = new Map<string, IssueRelatedRequests>();
+
+function issueRelatedKey(slug: string, projectId: string, issueId: string): string {
+  return `${slug}:${projectId}:${issueId}`;
+}
+
+function createIssueRelatedRequests(slug: string, projectId: string, issueId: string): IssueRelatedRequests {
+  return {
+    comments: apiGet<PlaneComment[]>(
+      `/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/comments/`,
+    ).catch(() => [] as PlaneComment[]),
+    relations: apiGet<PlaneRelations>(
+      `/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/issue-relation/`,
+    ).catch(() => ({} as PlaneRelations)),
+    attachments: apiGet<PlaneIssueAttachment[]>(
+      `/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/attachments/`,
+    ).catch(() => [] as PlaneIssueAttachment[]),
+  };
+}
+
+export function prefetchIssueRelated(slug: string, projectId: string, issueId: string): void {
+  if (!slug || !projectId || !issueId) return;
+  const key = issueRelatedKey(slug, projectId, issueId);
+  if (issueRelatedPrefetch.has(key)) return;
+  if (issueRelatedPrefetch.size >= 30) {
+    const oldest = issueRelatedPrefetch.keys().next().value;
+    if (oldest) issueRelatedPrefetch.delete(oldest);
+  }
+  issueRelatedPrefetch.set(key, createIssueRelatedRequests(slug, projectId, issueId));
+}
+
+export function takeIssueRelated(slug: string, projectId: string, issueId: string): IssueRelatedRequests {
+  const key = issueRelatedKey(slug, projectId, issueId);
+  const prefetched = issueRelatedPrefetch.get(key);
+  if (prefetched) {
+    issueRelatedPrefetch.delete(key);
+    return prefetched;
+  }
+  return createIssueRelatedRequests(slug, projectId, issueId);
+}
+
+function issueDetailCacheKey(slug: string, key: string): string {
+  return `${slug}:${key.trim().toUpperCase()}`;
+}
+
+function requestIssueDetail(slug: string, key: string, cacheKey: string): Promise<PlaneIssueDetail> {
+  const pending = issueDetailRequests.get(cacheKey);
+  if (pending) return pending;
+  const promise = apiGet<PlaneIssueDetail>(
+    `/api/workspaces/${slug}/work-items/${encodeURIComponent(key)}/`,
+  )
+    .then((detail) => {
+      issueDetailCache.set(cacheKey, detail);
+      return detail;
+    })
+    .finally(() => {
+      if (issueDetailRequests.get(cacheKey) === promise) issueDetailRequests.delete(cacheKey);
+    });
+  issueDetailRequests.set(cacheKey, promise);
+  return promise;
+}
 
 function issueListPath(slug: string, projectId: string): string {
   return `/api/workspaces/${slug}/projects/${projectId}/issues/?per_page=100&order_by=-created_at`;
@@ -87,8 +156,38 @@ export function getProjectBundle(slug: string, projectId: string) {
   ]).then(([core, members, cycles, modules, pages]) => ({ ...core, members, cycles, modules, pages }));
 }
 
-export function getIssueByKey(slug: string, key: string): Promise<PlaneIssueDetail> {
-  return apiGet<PlaneIssueDetail>(`/api/workspaces/${slug}/work-items/${encodeURIComponent(key)}/`);
+export function getIssueByKey(
+  slug: string,
+  key: string,
+  options: { force?: boolean } = {},
+): Promise<PlaneIssueDetail> {
+  const cacheKey = issueDetailCacheKey(slug, key);
+  if (!options.force) {
+    const cached = issueDetailCache.get(cacheKey);
+    if (cached) return Promise.resolve(cached);
+  }
+  return requestIssueDetail(slug, key, cacheKey);
+}
+
+export function peekIssueByKey(slug: string, key: string): PlaneIssueDetail | null {
+  return issueDetailCache.get(issueDetailCacheKey(slug, key)) ?? null;
+}
+
+export function prefetchIssueByKey(slug: string, key: string): void {
+  const cacheKey = issueDetailCacheKey(slug, key);
+  if (issueDetailCache.has(cacheKey) || issueDetailRequests.has(cacheKey)) return;
+  void requestIssueDetail(slug, key, cacheKey).catch(() => undefined);
+}
+
+export function updateCachedIssueDetail(slug: string, key: string, patch: Partial<PlaneIssueDetail>): void {
+  const cacheKey = issueDetailCacheKey(slug, key);
+  const existing = issueDetailCache.get(cacheKey);
+  if (!existing) return;
+  issueDetailCache.set(cacheKey, {
+    ...existing,
+    ...patch,
+    description_html: patch.description_html ?? existing.description_html,
+  });
 }
 
 export function getIssueComments(slug: string, projectId: string, issueId: string): Promise<PlaneComment[]> {
@@ -102,7 +201,16 @@ export function getIssueRelations(slug: string, projectId: string, issueId: stri
 }
 
 export function patchIssue(slug: string, projectId: string, issueId: string, data: Partial<PlaneIssue>): Promise<void> {
-  return apiPatch<void>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/`, data);
+  return apiPatch<void>(`/api/workspaces/${slug}/projects/${projectId}/issues/${issueId}/`, data).then(() => {
+    for (const [cacheKey, detail] of issueDetailCache) {
+      if (detail.id !== issueId || detail.project_id !== projectId) continue;
+      issueDetailCache.set(cacheKey, {
+        ...detail,
+        ...data,
+        description_html: data.description_html ?? detail.description_html,
+      });
+    }
+  });
 }
 
 export function createIssue(slug: string, projectId: string, data: Record<string, unknown>): Promise<PlaneIssue> {
@@ -164,6 +272,9 @@ export function invalidateProjectCache(projectId: string): void {
   for (const key of [...membersCache.keys()]) {
     if (key.endsWith(`:${projectId}`)) membersCache.delete(key);
   }
+  for (const key of [...estimatesCache.keys()]) {
+    if (key.endsWith(`:${projectId}`)) estimatesCache.delete(key);
+  }
 }
 
 export function htmlToText(html: string | null | undefined): string {
@@ -213,10 +324,23 @@ export async function getInstanceConfig(): Promise<PlaneInstanceConfig> {
   return payload?.config ?? {};
 }
 
-export function getProjectEstimates(slug: string, projectId: string, strict = false): Promise<PlaneEstimate[]> {
-  const request = apiGet<PlaneEstimate[] | { results?: PlaneEstimate[] }>(
-    `/api/workspaces/${slug}/projects/${projectId}/estimates/`,
-  ).then((payload) => (Array.isArray(payload) ? payload : payload?.results ?? []));
+export function getProjectEstimates(
+  slug: string,
+  projectId: string,
+  strict = false,
+  force = false,
+): Promise<PlaneEstimate[]> {
+  const key = `${slug}:${projectId}`;
+  let request = !force ? estimatesCache.get(key) : undefined;
+  if (!request) {
+    request = apiGet<PlaneEstimate[] | { results?: PlaneEstimate[] }>(
+      `/api/workspaces/${slug}/projects/${projectId}/estimates/`,
+    ).then((payload) => (Array.isArray(payload) ? payload : payload?.results ?? []));
+    estimatesCache.set(key, request);
+    request.catch(() => {
+      if (estimatesCache.get(key) === request) estimatesCache.delete(key);
+    });
+  }
   return strict ? request : request.catch(() => [] as PlaneEstimate[]);
 }
 

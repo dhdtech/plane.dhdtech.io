@@ -62,6 +62,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<PlaneUser | null>(null);
   const lastRequestedRef = useRef<string | null>(null);
   const lastProjectTimerRef = useRef<number | null>(null);
+  const workspaceRequestRef = useRef(0);
   userRef.current = user;
 
   useEffect(
@@ -72,24 +73,33 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const loadWorkspaceData = useCallback(async (target: PlaneWorkspace) => {
-    const [projectList, memberList, ticketTypeList] = await Promise.all([
-      apiGet<PlaneProject[]>(`/api/workspaces/${target.slug}/projects/`),
-      getWorkspaceMembers(target.slug).catch(() => [] as PlaneWorkspaceMember[]),
-      getTicketTypes(target.slug).catch(() => [] as PlaneTicketType[]),
-    ]);
-    setProjectsState(projectList);
-    setMembers(memberList);
-    setTicketTypes(ticketTypeList.filter((type) => !type.is_deleted && type.is_active !== false));
+    const requestId = ++workspaceRequestRef.current;
+    const projectPromise = apiGet<PlaneProject[]>(`/api/workspaces/${target.slug}/projects/`);
+    const memberPromise = getWorkspaceMembers(target.slug).catch(() => [] as PlaneWorkspaceMember[]);
+    const ticketTypePromise = getTicketTypes(target.slug).catch(() => [] as PlaneTicketType[]);
+    memberPromise.then((memberList) => {
+      if (workspaceRequestRef.current === requestId) setMembers(memberList);
+    });
+    ticketTypePromise.then((ticketTypeList) => {
+      if (workspaceRequestRef.current === requestId) {
+        setTicketTypes(ticketTypeList.filter((type) => !type.is_deleted && type.is_active !== false));
+      }
+    });
+    const projectList = await projectPromise;
+    if (workspaceRequestRef.current !== requestId) return;
     setWorkspace(target);
+    setProjectsState(projectList);
   }, []);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
     setError(null);
     try {
-      const me = await apiGet<PlaneUser>('/api/users/me/');
+      const [me, workspaceList] = await Promise.all([
+        apiGet<PlaneUser>('/api/users/me/'),
+        apiGet<PlaneWorkspace[]>('/api/users/me/workspaces/'),
+      ]);
       setUser(me);
-      const workspaceList = await apiGet<PlaneWorkspace[]>('/api/users/me/workspaces/');
       setWorkspaces(workspaceList);
       const current = workspaceList.find((w) => w.slug === workspace?.slug) ?? workspaceList[0] ?? null;
       if (current) await loadWorkspaceData(current);
@@ -111,18 +121,25 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const me = await apiGet<PlaneUser>('/api/users/me/');
+        const [me, workspaceList] = await Promise.all([
+          apiGet<PlaneUser>('/api/users/me/'),
+          apiGet<PlaneWorkspace[]>('/api/users/me/workspaces/'),
+        ]);
         if (!active) return;
         setUser(me);
-        const workspaceList = await apiGet<PlaneWorkspace[]>('/api/users/me/workspaces/');
-        if (!active) return;
         setWorkspaces(workspaceList);
         const current = workspaceList[0] ?? null;
         if (current) {
           await loadWorkspaceData(current);
+        } else {
+          setWorkspace(null);
+          setProjectsState([]);
+          setMembers([]);
+          setTicketTypes([]);
         }
       } catch {
         if (active) {
+          workspaceRequestRef.current += 1;
           setUser(null);
           setWorkspace(null);
           setWorkspaces([]);
@@ -176,6 +193,7 @@ export function PlaneWorkspaceProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await apiSignOut();
+    workspaceRequestRef.current += 1;
     if (lastProjectTimerRef.current !== null) {
       window.clearTimeout(lastProjectTimerRef.current);
       lastProjectTimerRef.current = null;

@@ -49,6 +49,8 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
    *  that does not re-list the moved card renders a board where every drag springs back. */
   onMove?: (payload: { cardId: string; fromColumnId: string; toColumnId: string; index: number }) => void;
   onCardOpen?: (card: BoardCard) => void;
+  /** Pointer/focus hint so the page can prefetch the card's detail before it is opened. */
+  onCardPrefetch?: (card: BoardCard) => void;
   onLaneToggle?: (payload: { columnId: string; collapsed: boolean }) => void;
   /** Swimlane sub-grouping (PLAN-02): bands drawn across columns; cards place by laneId. */
   swimlanes?: ReadonlyArray<{ id: string; label: string }>;
@@ -260,7 +262,7 @@ function CardList({ columnId, items, store, props, t, say, label, slotAt, slot, 
 export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function KanbanBoard(
   {
     id, columns, cards, lanes = [], keyboardMove = true, saving = false, error = null, status, label = null,
-    filterLabel = null, total = null, onMove, onCardOpen, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
+    filterLabel = null, total = null, onMove, onCardOpen, onCardPrefetch, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
     onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
     onLoadMore, loadingMore = false, loadMoreError = null, onRetryLoadMore, lazyRows = 0, subIssues = [],
     onSubIssueToggle, dragPreview, className, ...rest
@@ -584,7 +586,12 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           aria-label={c.label}
           title={c.label}
           tabIndex={tab ? 0 : -1}
-          onFocus={() => store.dispatch({ type: 'focus', cardId: c.id })}
+          onPointerEnter={() => onCardPrefetch?.(c)}
+          onPointerDown={() => onCardPrefetch?.(c)}
+          onFocus={() => {
+            onCardPrefetch?.(c);
+            store.dispatch({ type: 'focus', cardId: c.id });
+          }}
           onClick={() => openCard(c)}
           style={{ '--ribbon-accent': c.typeColor || 'var(--color-brand-500)' } as CSSProperties}
           className={[
@@ -659,7 +666,12 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
         aria-label={c.label}
         title={c.label}
         tabIndex={tab ? 0 : -1}
-        onFocus={() => store.dispatch({ type: 'focus', cardId: c.id })}
+        onPointerEnter={() => onCardPrefetch?.(c)}
+        onPointerDown={() => onCardPrefetch?.(c)}
+        onFocus={() => {
+          onCardPrefetch?.(c);
+          store.dispatch({ type: 'focus', cardId: c.id });
+        }}
         onClick={() => openCard(c)}
         className={[
           'relative flex min-w-0 flex-col rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-card bg-surface-card p-2 motion-safe:transition-transform duration-[var(--duration-base)] ease-[var(--easing-standard)]', GAP, FOCUS,

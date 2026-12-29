@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bug,
   CalendarDays,
@@ -22,7 +22,6 @@ import {
 import { KanbanBoard } from "@ds/kanban-board/KanbanBoard";
 import type { BoardCard, BoardColumn } from "@ds/core/kanban-board/core";
 import { CalendarLayout } from "@ds/calendar-layout/CalendarLayout";
-import { GanttChart } from "@ds/gantt-chart/GanttChart";
 import { useApp } from "../app/context";
 import { readPath, rememberWorkItemsPath } from "../app/router";
 import {
@@ -37,7 +36,7 @@ import {
   type SortField,
   type ViewMode,
 } from "../app/views";
-import { IssueDetailPage } from "./IssueDetailPage";
+import { IssueDetailPage, preloadIssueDetailPage, scheduleIdle } from "../app/pageLoaders";
 import { TicketTypeIcon, resolveTicketType } from "../components/TicketTypeIcon";
 import {
   formatRelative,
@@ -51,10 +50,13 @@ import { usePlane } from "../app/workspace";
 import { getProjectIssuePrStatus, type GitHubIssuePrStatusEntry } from "../api/github";
 import {
   createIssue,
-  getProjectBundle,
+  getProjectCore,
   getProjectEstimates,
+  getProjectMembers,
   invalidateProjectCache,
   patchIssue,
+  prefetchIssueByKey,
+  prefetchIssueRelated,
   textToHtml,
 } from "../api/data";
 import type {
@@ -78,6 +80,10 @@ import {
   PriorityBadge,
   StatusBadge,
 } from "../components/ui";
+
+const GanttChart = lazy(() =>
+  import("@ds/gantt-chart/GanttChart").then((module) => ({ default: module.GanttChart }))
+);
 
 const RIBBON_TYPE_COLORS: Record<string, string> = {
   bug: "#ef4444",
@@ -330,23 +336,24 @@ export function WorkItemsPage() {
     setLoading(true);
     setFailure(null);
     try {
-      const [data, projectEstimates] = await Promise.all([
-        getProjectBundle(workspace.slug, project.id),
+      const [core, memberList, projectEstimates] = await Promise.all([
+        getProjectCore(workspace.slug, project.id),
+        getProjectMembers(workspace.slug, project.id).catch(() => [] as PlaneProjectMember[]),
         getProjectEstimates(workspace.slug, project.id),
       ]);
       setBundle({
-        states: data.states,
-        issues: data.issues,
-        labels: data.labels ?? [],
-        members: data.members,
-        cycles: data.cycles,
-        modules: data.modules,
-        pages: data.pages,
+        states: core.states,
+        issues: core.issues,
+        labels: core.labels ?? [],
+        members: memberList,
+        cycles: [],
+        modules: [],
+        pages: [],
       });
       setEstimates(projectEstimates);
-      setIssues(data.issues);
+      setIssues(core.issues);
       setSavedViews(readSavedViews(project.id));
-      const issueDates = data.issues
+      const issueDates = core.issues
         .map((issue) => (issue.target_date || issue.start_date || issue.created_at || "").slice(0, 10))
         .filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value))
         .toSorted();
@@ -362,25 +369,31 @@ export function WorkItemsPage() {
     void load();
   }, [load]);
 
+  const prStatusProjectRef = useRef<string | null>(null);
+  const currentProjectIdRef = useRef<string | null>(project?.id ?? null);
+  currentProjectIdRef.current = project?.id ?? null;
+
   useEffect(() => {
-    let active = true;
-    if (!workspace || !project || view !== "board") {
-      setIssuePrStatus({});
-      return () => {
-        active = false;
-      };
-    }
+    setIssuePrStatus({});
+  }, [project?.id]);
+
+  useEffect(() => {
+    if (!workspace || !project || view !== "board") return;
+    if (prStatusProjectRef.current === project.id) return;
+    prStatusProjectRef.current = project.id;
     getProjectIssuePrStatus(workspace.slug, project.id)
       .then((map) => {
-        if (active) setIssuePrStatus(map);
+        if (currentProjectIdRef.current === project.id) setIssuePrStatus(map);
       })
       .catch(() => {
-        if (active) setIssuePrStatus({});
+        if (currentProjectIdRef.current === project.id) {
+          prStatusProjectRef.current = null;
+          setIssuePrStatus({});
+        }
       });
-    return () => {
-      active = false;
-    };
   }, [workspace, project, view]);
+
+  useEffect(() => scheduleIdle(preloadIssueDetailPage), []);
 
   useEffect(() => {
     if (createSignal > 0) {
@@ -541,9 +554,24 @@ export function WorkItemsPage() {
 
   const boardGroups = useMemo(() => groupBySameStateParent(sortedFiltered), [sortedFiltered]);
 
+  const prefetchIssue = useCallback(
+    (issue: PlaneIssue | null | undefined) => {
+      if (!workspace || !project || !issue) return;
+      preloadIssueDetailPage();
+      prefetchIssueByKey(workspace.slug, issueKey(project, issue));
+      prefetchIssueRelated(workspace.slug, issue.project_id, issue.id);
+    },
+    [workspace, project]
+  );
+
   const openIssue = (issue: PlaneIssue) => {
     if (!project) return;
     const key = issueKey(project, issue);
+    preloadIssueDetailPage();
+    if (workspace) {
+      prefetchIssueByKey(workspace.slug, key);
+      prefetchIssueRelated(workspace.slug, issue.project_id, issue.id);
+    }
     const currentPath = readPath() || `/app/projects/${project.id}/work-items`;
     const issuePath = `/app/projects/${project.id}/issues/${key}`;
     const canPeek =
@@ -1332,7 +1360,13 @@ export function WorkItemsPage() {
                               const estimate = boardEstimate(issue);
                               return (
                                 <article key={issue.id} className="mobile-card">
-                                  <button type="button" className="mobile-card-main" onClick={() => openIssue(issue)}>
+                                  <button
+                                    type="button"
+                                    className="mobile-card-main"
+                                    onPointerEnter={() => prefetchIssue(issue)}
+                                    onFocus={() => prefetchIssue(issue)}
+                                    onClick={() => openIssue(issue)}
+                                  >
                                     <span className="mono muted ticket-key" style={{ fontSize: 10 }}>
                                       {ticketIcon(issue.type_id, 14)}
                                       {project.identifier}-{issue.sequence_id}
@@ -1441,6 +1475,10 @@ export function WorkItemsPage() {
                 const issue = issues.find((i) => i.id === card.id);
                 if (issue) openIssue(issue);
               }}
+              onCardPrefetch={(card) => {
+                const issue = issues.find((i) => i.id === card.id);
+                prefetchIssue(issue);
+              }}
               onQuickAdd={(payload) => {
                 void quickAdd(payload);
               }}
@@ -1481,7 +1519,13 @@ export function WorkItemsPage() {
                     const row = (item: PlaneIssue, className: string, onOpen: () => void) => {
                       const itemName = memberNameFor((item.assignee_ids ?? [])[0]);
                       return (
-                        <button type="button" className={className} onClick={onOpen}>
+                        <button
+                          type="button"
+                          className={className}
+                          onPointerEnter={() => prefetchIssue(item)}
+                          onFocus={() => prefetchIssue(item)}
+                          onClick={onOpen}
+                        >
                           <span className="mono muted ticket-key" style={{ minWidth: 78, flex: "none", fontSize: 11 }}>
                             {ticketIcon(item.type_id, 14)}
                             {project.identifier}-{item.sequence_id}
@@ -1603,6 +1647,8 @@ export function WorkItemsPage() {
                         `${selectedRow === issue.id ? "is-selected" : ""} ${display.density === "compact" ? "is-compact" : ""}`.trim() ||
                         undefined
                       }
+                      onPointerEnter={() => prefetchIssue(issue)}
+                      onFocus={() => prefetchIssue(issue)}
                       onClick={() => {
                         setSelectedRow(issue.id);
                         openIssue(issue);
@@ -1736,6 +1782,7 @@ export function WorkItemsPage() {
                   </button>
                 ))}
               </div>
+              <Suspense fallback={<LoadingBlock label="Loading timeline…" rows={4} />}>
               <GanttChart
                 id={`timeline-${project.id}`}
                 rows={ganttIssues.map(({ issue, start, end }) => ({
@@ -1758,6 +1805,7 @@ export function WorkItemsPage() {
                   if (issue) openIssue(issue);
                 }}
               />
+              </Suspense>
             </>
           )}
         </div>
@@ -2145,18 +2193,20 @@ export function WorkItemsPage() {
         <>
           <div className="detail-peek-backdrop" onClick={closePeek} aria-hidden="true" />
           <aside className="detail-peek" aria-label="Work item detail">
-            <IssueDetailPage
-              issueKeyOverride={peekKey}
-              peek
-              onClose={closePeek}
-              onStateChanged={(issueId, stateId, group) =>
-                setIssues((prev) =>
-                  prev.map((i) =>
-                    i.id === issueId || i.parent_id === issueId ? { ...i, state_id: stateId, state__group: group } : i
+            <Suspense fallback={<LoadingBlock label="Loading work item…" rows={6} />}>
+              <IssueDetailPage
+                issueKeyOverride={peekKey}
+                peek
+                onClose={closePeek}
+                onStateChanged={(issueId, stateId, group) =>
+                  setIssues((prev) =>
+                    prev.map((i) =>
+                      i.id === issueId || i.parent_id === issueId ? { ...i, state_id: stateId, state__group: group } : i
+                    )
                   )
-                )
-              }
-            />
+                }
+              />
+            </Suspense>
           </aside>
         </>
       ) : null}

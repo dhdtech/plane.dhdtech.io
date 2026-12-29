@@ -6,6 +6,7 @@ from plane.db.models import WorkspaceMember, ProjectMember
 from functools import wraps
 from rest_framework.response import Response
 from rest_framework import status
+from django.db.models import Exists
 
 from enum import Enum
 
@@ -20,62 +21,94 @@ def allow_permission(allowed_roles, level="PROJECT", creator=False, model=None):
     def decorator(view_func):
         @wraps(view_func)
         def _wrapped_view(instance, request, *args, **kwargs):
-            # Check for creator if required
-            if creator and model:
-                # check if the user is part of the workspace or not
-                if not WorkspaceMember.objects.filter(
-                    member=request.user,
-                    workspace__slug=kwargs["slug"],
-                    is_active=True,
-                ).exists():
-                    return Response(
-                        {"error": "You don't have the required permissions."},
-                        status=status.HTTP_403_FORBIDDEN,
-                    )
-
-                obj = model.objects.filter(id=kwargs["pk"], created_by=request.user).exists()
-                if obj:
-                    return view_func(instance, request, *args, **kwargs)
-
-            # Convert allowed_roles to their values if they are enum members
             allowed_role_values = [role.value if isinstance(role, ROLE) else role for role in allowed_roles]
+            slug = kwargs["slug"]
+            workspace_member = WorkspaceMember.objects.filter(
+                member=request.user,
+                workspace__slug=slug,
+                is_active=True,
+            )
+            creator_check = bool(creator and model)
 
             # Check role permissions
             if level == "WORKSPACE":
-                if WorkspaceMember.objects.filter(
-                    member=request.user,
-                    workspace__slug=kwargs["slug"],
-                    role__in=allowed_role_values,
-                    is_active=True,
-                ).exists():
-                    return view_func(instance, request, *args, **kwargs)
+                if creator_check:
+                    row = (
+                        workspace_member.annotate(
+                            is_creator=Exists(
+                                model.objects.filter(id=kwargs["pk"], created_by=request.user)
+                            )
+                        )
+                        .values_list("role", "is_creator")
+                        .first()
+                    )
+                    if row is None:
+                        return Response(
+                            {"error": "You don't have the required permissions."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    role, is_creator = row
+                    if is_creator or role in allowed_role_values:
+                        return view_func(instance, request, *args, **kwargs)
+                else:
+                    role = workspace_member.values_list("role", flat=True).first()
+                    if role in allowed_role_values:
+                        return view_func(instance, request, *args, **kwargs)
             else:
-                is_user_has_allowed_role = ProjectMember.objects.filter(
-                    member=request.user,
-                    workspace__slug=kwargs["slug"],
-                    project_id=kwargs["project_id"],
-                    role__in=allowed_role_values,
-                    is_active=True,
-                ).exists()
-
-                # Return if the user has the allowed role else if they are workspace admin and part of the project regardless of the role # noqa: E501
-                if is_user_has_allowed_role:
-                    return view_func(instance, request, *args, **kwargs)
-                elif (
+                annotations = {
+                    "is_workspace_member": Exists(workspace_member),
+                    "is_workspace_admin": Exists(
+                        workspace_member.filter(role=ROLE.ADMIN.value)
+                    ),
+                }
+                if creator_check:
+                    annotations["is_creator"] = Exists(
+                        model.objects.filter(id=kwargs["pk"], created_by=request.user)
+                    )
+                project_member = (
                     ProjectMember.objects.filter(
                         member=request.user,
-                        workspace__slug=kwargs["slug"],
+                        workspace__slug=slug,
                         project_id=kwargs["project_id"],
                         is_active=True,
-                    ).exists()
-                    and WorkspaceMember.objects.filter(
-                        member=request.user,
-                        workspace__slug=kwargs["slug"],
-                        role=ROLE.ADMIN.value,
-                        is_active=True,
-                    ).exists()
-                ):
-                    return view_func(instance, request, *args, **kwargs)
+                    )
+                    .annotate(**annotations)
+                    .values(
+                        "role",
+                        "is_workspace_member",
+                        "is_workspace_admin",
+                        *(["is_creator"] if creator_check else []),
+                    )
+                    .first()
+                )
+                if project_member is not None:
+                    role = project_member["role"]
+                    request.project_member_role = role
+                    # The original creator branch requires active workspace
+                    # membership before anything else; preserve that gate.
+                    if creator_check and not project_member["is_workspace_member"]:
+                        return Response(
+                            {"error": "You don't have the required permissions."},
+                            status=status.HTTP_403_FORBIDDEN,
+                        )
+                    if creator_check and project_member["is_creator"]:
+                        return view_func(instance, request, *args, **kwargs)
+                    if role in allowed_role_values or project_member["is_workspace_admin"]:
+                        return view_func(instance, request, *args, **kwargs)
+                elif creator_check:
+                    # Without a project membership only the creator branch can
+                    # grant access, and it still requires workspace membership.
+                    is_creator = (
+                        workspace_member.annotate(
+                            is_creator=Exists(
+                                model.objects.filter(id=kwargs["pk"], created_by=request.user)
+                            )
+                        )
+                        .filter(is_creator=True)
+                        .exists()
+                    )
+                    if is_creator:
+                        return view_func(instance, request, *args, **kwargs)
 
             # Return permission denied if no conditions are met
             return Response(

@@ -68,6 +68,7 @@ from plane.utils.issue_status_history import (
     get_request_idempotency_key,
     record_status_transition,
 )
+from plane.utils.exception_logger import log_exception
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
@@ -84,6 +85,14 @@ from plane.utils.paginator import GroupedOffsetPaginator, SubGroupedOffsetPagina
 from plane.utils.timezone_converter import user_timezone_converter
 
 from .. import BaseAPIView, BaseViewSet
+
+
+def dispatch_recent_visit(**kwargs):
+    # Fire-and-forget bookkeeping: never let a broker hiccup slow or fail a read.
+    try:
+        recent_visited_task.apply_async(kwargs=kwargs, retry=False)
+    except Exception as e:
+        log_exception(e)
 
 
 class IssueListEndpoint(BaseAPIView):
@@ -104,15 +113,14 @@ class IssueListEndpoint(BaseAPIView):
 
         # Restrict guests without full feature access to issues they created,
         # mirroring IssueViewSet.list.
-        if ProjectMember.objects.filter(
-            workspace__slug=slug,
-            project_id=project_id,
-            member=request.user,
-            role=ROLE.GUEST.value,
-            is_active=True,
-            project__guest_view_all_features=False,
-        ).exists():
-            queryset = queryset.filter(created_by=request.user)
+        if getattr(request, "project_member_role", None) == ROLE.GUEST.value:
+            guest_view_all_features = (
+                Project.objects.filter(pk=project_id, workspace__slug=slug)
+                .values_list("guest_view_all_features", flat=True)
+                .first()
+            )
+            if not guest_view_all_features:
+                queryset = queryset.filter(created_by=request.user)
 
         # Apply filtering from filterset
         queryset = self.filter_queryset(queryset)
@@ -171,7 +179,7 @@ class IssueListEndpoint(BaseAPIView):
         # issue queryset
         issue_queryset = issue_queryset_grouper(queryset=issue_queryset, group_by=group_by, sub_group_by=sub_group_by)
 
-        recent_visited_task.delay(
+        dispatch_recent_visit(
             slug=slug,
             project_id=project_id,
             entity_name="project",
@@ -313,7 +321,11 @@ class IssueViewSet(BaseViewSet):
         if request.GET.get("updated_at__gt", None) is not None:
             extra_filters = {"updated_at__gt": request.GET.get("updated_at__gt")}
 
-        project = Project.objects.get(pk=project_id, workspace__slug=slug)
+        guest_view_all_features = (
+            Project.objects.filter(pk=project_id, workspace__slug=slug)
+            .values_list("guest_view_all_features", flat=True)
+            .get()
+        )
         query_params = request.query_params.copy()
 
         filters = issue_filters(query_params, "GET")
@@ -345,23 +357,14 @@ class IssueViewSet(BaseViewSet):
         # issue queryset
         issue_queryset = issue_queryset_grouper(queryset=issue_queryset, group_by=group_by, sub_group_by=sub_group_by)
 
-        recent_visited_task.delay(
+        dispatch_recent_visit(
             slug=slug,
             project_id=project_id,
             entity_name="project",
             entity_identifier=project_id,
             user_id=request.user.id,
         )
-        if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
-            and not project.guest_view_all_features
-        ):
+        if getattr(request, "project_member_role", None) == ROLE.GUEST.value and not guest_view_all_features:
             issue_queryset = issue_queryset.filter(created_by=request.user)
             filtered_issue_queryset = filtered_issue_queryset.filter(created_by=request.user)
 
@@ -550,15 +553,16 @@ class IssueViewSet(BaseViewSet):
 
     @allow_permission(allowed_roles=[ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], creator=True, model=Issue)
     def retrieve(self, request, slug, project_id, pk=None):
-        project = Project.objects.get(pk=project_id, workspace__slug=slug)
+        project = Project.objects.only("id", "guest_view_all_features").get(
+            pk=project_id, workspace__slug=slug
+        )
 
-        issue = (
+        issue_queryset = (
             Issue.objects.filter(
                 project_id=self.kwargs.get("project_id"),
                 workspace__slug=self.kwargs.get("slug"),
                 pk=pk,
             )
-            .select_related("state")
             .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
             .annotate(
                 link_count=Subquery(
@@ -623,18 +627,6 @@ class IssueViewSet(BaseViewSet):
                     Value([], output_field=ArrayField(UUIDField())),
                 ),
             )
-            .prefetch_related(
-                Prefetch(
-                    "issue_reactions",
-                    queryset=IssueReaction.objects.select_related("issue", "actor"),
-                )
-            )
-            .prefetch_related(
-                Prefetch(
-                    "issue_link",
-                    queryset=IssueLink.objects.select_related("created_by"),
-                )
-            )
             .annotate(
                 is_subscribed=Exists(
                     IssueSubscriber.objects.filter(
@@ -645,7 +637,20 @@ class IssueViewSet(BaseViewSet):
                     )
                 )
             )
-        ).first()
+        )
+        if self.expand:
+            related = [field for field in ("state", "workspace", "parent") if field in self.expand]
+            if related:
+                issue_queryset = issue_queryset.select_related(*related)
+            if "issue_reactions" in self.expand:
+                issue_queryset = issue_queryset.prefetch_related(
+                    Prefetch("issue_reactions", queryset=IssueReaction.objects.select_related("actor"))
+                )
+            if "issue_link" in self.expand:
+                issue_queryset = issue_queryset.prefetch_related(
+                    Prefetch("issue_link", queryset=IssueLink.objects.all())
+                )
+        issue = issue_queryset.first()
         if not issue:
             return Response(
                 {"error": "The required object does not exist."},
@@ -658,22 +663,16 @@ class IssueViewSet(BaseViewSet):
         """
 
         if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project_id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
+            getattr(request, "project_member_role", None) == ROLE.GUEST.value
             and not project.guest_view_all_features
-            and not issue.created_by == request.user
+            and issue.created_by_id != request.user.id
         ):
             return Response(
                 {"error": "You are not allowed to view this issue"},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        recent_visited_task.delay(
+        dispatch_recent_visit(
             slug=slug,
             entity_name="issue",
             entity_identifier=pk,
@@ -989,15 +988,12 @@ class IssuePaginatedViewSet(BaseViewSet):
         queryset = self.get_queryset().order_by("updated_at")
 
         # validation for guest user
-        project = Project.objects.get(pk=project_id, workspace__slug=slug)
-        project_member = ProjectMember.objects.filter(
-            workspace__slug=slug,
-            project_id=project_id,
-            member=request.user,
-            role=5,
-            is_active=True,
+        guest_view_all_features = (
+            Project.objects.filter(pk=project_id, workspace__slug=slug)
+            .values_list("guest_view_all_features", flat=True)
+            .get()
         )
-        if project_member.exists() and not project.guest_view_all_features:
+        if getattr(request, "project_member_role", None) == ROLE.GUEST.value and not guest_view_all_features:
             base_queryset = base_queryset.filter(created_by=request.user)
             queryset = queryset.filter(created_by=request.user)
 
@@ -1113,34 +1109,22 @@ class IssueDetailEndpoint(BaseAPIView):
 
         # check for the project member role, if the role is 5 then check for the guest_view_all_features
         #  if it is true then show all the issues else show only the issues created by the user
-        permission_subquery = (
-            Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id, id=OuterRef("id"))
-            .filter(
-                Q(
-                    project__project_projectmember__member=self.request.user,
-                    project__project_projectmember__is_active=True,
-                    project__project_projectmember__role__gt=ROLE.GUEST.value,
-                )
-                | Q(
-                    project__project_projectmember__member=self.request.user,
-                    project__project_projectmember__is_active=True,
-                    project__project_projectmember__role=ROLE.GUEST.value,
-                    project__guest_view_all_features=True,
-                )
-                | Q(
-                    project__project_projectmember__member=self.request.user,
-                    project__project_projectmember__is_active=True,
-                    project__project_projectmember__role=ROLE.GUEST.value,
-                    project__guest_view_all_features=False,
-                    created_by=self.request.user,
-                )
+        member = (
+            ProjectMember.all_objects.filter(
+                workspace__slug=slug,
+                project_id=project_id,
+                member=request.user,
+                is_active=True,
             )
-            .values("id")
+            .values_list("role", "project__guest_view_all_features")
+            .first()
         )
         # Main issue query
-        issue = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id).filter(
-            Exists(permission_subquery)
-        )
+        issue = Issue.issue_objects.filter(workspace__slug=slug, project_id=project_id)
+        if member is None:
+            issue = issue.none()
+        elif member[0] == ROLE.GUEST.value and not member[1]:
+            issue = issue.filter(created_by=request.user)
 
         # Add additional prefetch based on expand parameter
         if self.expand:
@@ -1298,27 +1282,43 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
             )
 
         # Fetch the project
-        project = Project.objects.get(identifier__iexact=project_identifier, workspace__slug=slug)
+        project = Project.objects.only("id", "guest_view_all_features").get(
+            identifier__iexact=project_identifier, workspace__slug=slug
+        )
 
-        # Check if the user is a member of the project
-        if not ProjectMember.objects.filter(
-            workspace__slug=slug,
-            project_id=project.id,
-            member=request.user,
-            is_active=True,
-        ).exists():
+        # Check if the user is a member of the project; the same role drives the
+        # guest visibility rule below.
+        member_role = (
+            ProjectMember.objects.filter(
+                workspace__slug=slug,
+                project_id=project.id,
+                member=request.user,
+                is_active=True,
+            )
+            .values_list("role", flat=True)
+            .first()
+        )
+        if member_role is None:
             return Response(
                 {"error": "You are not allowed to view this issue"},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        expand = self.expand or []
+
         # Fetch the issue
-        issue = (
-            Issue.objects.filter(project_id=project.id)
-            .filter(workspace__slug=slug)
-            .select_related("workspace", "project", "state", "parent")
-            .prefetch_related("assignees", "labels", "issue_module__module")
-            .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
+        issue_queryset = Issue.objects.filter(
+            project_id=project.id,
+            workspace__slug=slug,
+            sequence_id=issue_identifier,
+        )
+        related = [field for field in ("workspace", "project", "state", "parent") if field in expand]
+        if related:
+            issue_queryset = issue_queryset.select_related(*related)
+        issue_queryset = (
+            issue_queryset.annotate(
+                cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1])
+            )
             .annotate(
                 link_count=IssueLink.objects.filter(issue=OuterRef("id"))
                 .order_by()
@@ -1341,59 +1341,55 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
                 .values("count")
             )
             .annotate(**issue_relation_count_annotations())
-            .filter(sequence_id=issue_identifier)
             .annotate(
                 label_ids=Coalesce(
-                    ArrayAgg(
-                        "labels__id",
-                        distinct=True,
-                        filter=Q(~Q(labels__id__isnull=True) & Q(label_issue__deleted_at__isnull=True)),
+                    Subquery(
+                        IssueLabel.objects.filter(issue_id=OuterRef("pk"), deleted_at__isnull=True)
+                        .order_by()
+                        .values("issue_id")
+                        .annotate(arr=ArrayAgg("label_id", distinct=True))
+                        .values("arr"),
+                        output_field=ArrayField(UUIDField()),
                     ),
                     Value([], output_field=ArrayField(UUIDField())),
                 ),
                 assignee_ids=Coalesce(
-                    ArrayAgg(
-                        "assignees__id",
-                        distinct=True,
-                        filter=Q(
-                            ~Q(assignees__id__isnull=True)
-                            & Q(assignees__member_project__is_active=True)
-                            & Q(issue_assignee__deleted_at__isnull=True)
-                        ),
+                    Subquery(
+                        IssueAssignee.objects.filter(
+                            issue_id=OuterRef("pk"),
+                            deleted_at__isnull=True,
+                            assignee__member_project__is_active=True,
+                        )
+                        .order_by()
+                        .values("issue_id")
+                        .annotate(arr=ArrayAgg("assignee_id", distinct=True))
+                        .values("arr"),
+                        output_field=ArrayField(UUIDField()),
                     ),
                     Value([], output_field=ArrayField(UUIDField())),
                 ),
                 module_ids=Coalesce(
-                    ArrayAgg(
-                        "issue_module__module_id",
-                        distinct=True,
-                        filter=Q(
-                            ~Q(issue_module__module_id__isnull=True)
-                            & Q(issue_module__module__archived_at__isnull=True)
-                            & Q(issue_module__deleted_at__isnull=True)
-                        ),
+                    Subquery(
+                        ModuleIssue.objects.filter(
+                            issue_id=OuterRef("pk"),
+                            deleted_at__isnull=True,
+                            module__archived_at__isnull=True,
+                        )
+                        .order_by()
+                        .values("issue_id")
+                        .annotate(arr=ArrayAgg("module_id", distinct=True))
+                        .values("arr"),
+                        output_field=ArrayField(UUIDField()),
                     ),
                     Value([], output_field=ArrayField(UUIDField())),
                 ),
-            )
-            .prefetch_related(
-                Prefetch(
-                    "issue_reactions",
-                    queryset=IssueReaction.objects.select_related("issue", "actor"),
-                )
-            )
-            .prefetch_related(
-                Prefetch(
-                    "issue_link",
-                    queryset=IssueLink.objects.select_related("created_by"),
-                )
             )
             .annotate(
                 is_subscribed=Exists(
                     IssueSubscriber.objects.filter(
                         workspace__slug=slug,
                         project_id=project.id,
-                        issue__sequence_id=issue_identifier,
+                        issue=OuterRef("id"),
                         subscriber=request.user,
                     )
                 )
@@ -1408,7 +1404,18 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
                     )
                 )
             )
-        ).first()
+        )
+        if "issue_reactions" in expand:
+            issue_queryset = issue_queryset.prefetch_related(
+                Prefetch("issue_reactions", queryset=IssueReaction.objects.select_related("actor"))
+            )
+        if "issue_link" in expand:
+            issue_queryset = issue_queryset.prefetch_related(Prefetch("issue_link", queryset=IssueLink.objects.all()))
+        if "assignees" in expand:
+            issue_queryset = issue_queryset.prefetch_related("assignees")
+        if "labels" in expand:
+            issue_queryset = issue_queryset.prefetch_related("labels")
+        issue = issue_queryset.first()
 
         # Check if the issue exists
         if not issue:
@@ -1423,22 +1430,16 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
         """
 
         if (
-            ProjectMember.objects.filter(
-                workspace__slug=slug,
-                project_id=project.id,
-                member=request.user,
-                role=5,
-                is_active=True,
-            ).exists()
+            member_role == ROLE.GUEST.value
             and not project.guest_view_all_features
-            and not issue.created_by == request.user
+            and issue.created_by_id != request.user.id
         ):
             return Response(
                 {"error": "You are not allowed to view this issue"},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        recent_visited_task.delay(
+        dispatch_recent_visit(
             slug=slug,
             entity_name="issue",
             entity_identifier=str(issue.id),

@@ -5,7 +5,7 @@
 # Third Party imports
 from rest_framework.response import Response
 from rest_framework import status
-from django.db.models import Min
+from django.db.models import Exists, Min, OuterRef
 
 # Module imports
 from .base import BaseViewSet, BaseAPIView
@@ -156,14 +156,24 @@ class ProjectMemberViewSet(BaseViewSet):
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def list(self, request, slug, project_id):
         # Get the list of project members for the project
-        project_members = ProjectMember.objects.filter(
-            project_id=project_id,
-            workspace__slug=slug,
-            member__is_bot=False,
-            is_active=True,
-            member__member_workspace__workspace__slug=slug,
-            member__member_workspace__is_active=True,
-        ).select_related("project", "member", "workspace")
+        project_members = (
+            ProjectMember.objects.filter(
+                project_id=project_id,
+                workspace__slug=slug,
+                member__is_bot=False,
+                is_active=True,
+            )
+            .filter(
+                Exists(
+                    WorkspaceMember.all_objects.filter(
+                        workspace_id=OuterRef("workspace_id"),
+                        member_id=OuterRef("member_id"),
+                        is_active=True,
+                    )
+                )
+            )
+            .select_related("project", "member")
+        )
 
         serializer = ProjectMemberRoleSerializer(project_members, fields=("id", "member", "role"), many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

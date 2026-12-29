@@ -7,6 +7,7 @@ from itertools import groupby
 from collections import defaultdict
 
 # Django imports
+from django.db.models import Exists, OuterRef
 from django.db.utils import IntegrityError
 
 # Third party imports
@@ -17,7 +18,7 @@ from rest_framework import status
 from .. import BaseViewSet, BaseAPIView
 from plane.app.serializers import StateSerializer
 from plane.app.permissions import ROLE, allow_permission
-from plane.db.models import State, Issue
+from plane.db.models import State, Issue, ProjectMember
 from plane.utils.cache import invalidate_cache
 
 
@@ -32,14 +33,16 @@ class StateViewSet(BaseViewSet):
             .filter(workspace__slug=self.kwargs.get("slug"))
             .filter(project_id=self.kwargs.get("project_id"))
             .filter(
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
-                project__archived_at__isnull=True,
+                Exists(
+                    ProjectMember.all_objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member=self.request.user,
+                        is_active=True,
+                    )
+                )
             )
+            .filter(project__archived_at__isnull=True)
             .filter(is_triage=False)
-            .select_related("project")
-            .select_related("workspace")
-            .distinct()
         )
 
     @invalidate_cache(path="workspaces/:slug/states/", url_params=True, user=False)

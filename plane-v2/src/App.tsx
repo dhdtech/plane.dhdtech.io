@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { AppContext, useApp, type PreviewState } from "./app/context";
 import { getActiveProjectId } from "./app/activeProject";
 import {
@@ -23,25 +23,28 @@ import { getIssueByKey } from "./api/data";
 import type { PlaneProject } from "./api/types";
 import { mapLegacyAnalyticsAddress, parseReportScope } from "./app/reporting";
 import { AppShell } from "./components/AppShell";
-import { AdminPage } from "./pages/AdminPage";
-import { AnalyticsPage } from "./pages/AnalyticsPage";
-import { AuthPage } from "./pages/AuthPage";
-import { BillingPage } from "./pages/BillingPage";
-import { CyclesPage } from "./pages/CyclesPage";
-import { HomePage } from "./pages/HomePage";
-import { InboxPage } from "./pages/InboxPage";
-import { IssueDetailPage } from "./pages/IssueDetailPage";
-import { ModulesPage } from "./pages/ModulesPage";
-import { NotificationsPage } from "./pages/NotificationsPage";
-import { OnboardingPage } from "./pages/OnboardingPage";
-import { PagesPage } from "./pages/PagesPage";
-import { ProfilePage } from "./pages/ProfilePage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { ReportsPage } from "./pages/ReportsPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { SpacePage } from "./pages/SpacePage";
-import { StickiesPage } from "./pages/StickiesPage";
-import { WorkItemsPage } from "./pages/WorkItemsPage";
+import {
+  AdminPage,
+  AuthPage,
+  BillingPage,
+  CyclesPage,
+  HomePage,
+  InboxPage,
+  IssueDetailPage,
+  ModulesPage,
+  NotificationsPage,
+  OnboardingPage,
+  PagesPage,
+  preloadCommonPages,
+  ProfilePage,
+  ProjectsPage,
+  ReportsPage,
+  scheduleIdle,
+  SettingsPage,
+  SpacePage,
+  StickiesPage,
+  WorkItemsPage,
+} from "./app/pageLoaders";
 
 registerProjectEntryResolver((projectId) => projectEntryPath(projectId));
 
@@ -168,6 +171,14 @@ function AppSplash() {
           Loading your workspace…
         </span>
       </div>
+    </div>
+  );
+}
+
+function RouteFallback() {
+  return (
+    <div className="page" role="status">
+      <span className="muted">Loading…</span>
     </div>
   );
 }
@@ -311,6 +322,11 @@ function AuthenticatedApp() {
     window.scrollTo(0, 0);
   }, [path]);
 
+  useEffect(() => {
+    if (sessionLoading || !authenticated) return;
+    return scheduleIdle(() => preloadCommonPages());
+  }, [sessionLoading, authenticated]);
+
   const requestCreate = useCallback(() => setCreateSignal((n) => n + 1), []);
   const clearCreateSignal = useCallback(() => setCreateSignal(0), []);
 
@@ -335,11 +351,19 @@ function AuthenticatedApp() {
   const publicRoute = isPublicRoute(path);
   if (authRoute) {
     if (authenticated && path !== "/onboarding") return <AppSplash />;
-    if (path === "/onboarding") return <OnboardingPage />;
+    if (path === "/onboarding") {
+      return (
+        <Suspense fallback={<AppSplash />}>
+          <OnboardingPage />
+        </Suspense>
+      );
+    }
     return (
       <AppContext.Provider value={value}>
         <ErrorBoundary resetKey={path}>
-          <AuthPage />
+          <Suspense fallback={<AppSplash />}>
+            <AuthPage />
+          </Suspense>
         </ErrorBoundary>
       </AppContext.Provider>
     );
@@ -348,7 +372,9 @@ function AuthenticatedApp() {
     return (
       <AppContext.Provider value={value}>
         <ErrorBoundary resetKey={path}>
-          <SpacePage />
+          <Suspense fallback={<AppSplash />}>
+            <SpacePage />
+          </Suspense>
         </ErrorBoundary>
       </AppContext.Provider>
     );
@@ -360,7 +386,9 @@ function AuthenticatedApp() {
     <AppContext.Provider value={value}>
       <ErrorBoundary resetKey={path}>
         <AppShell>
-          <ErrorBoundary resetKey={path}>{pageFor(path)}</ErrorBoundary>
+          <ErrorBoundary resetKey={path}>
+            <Suspense fallback={<RouteFallback />}>{pageFor(path)}</Suspense>
+          </ErrorBoundary>
         </AppShell>
       </ErrorBoundary>
     </AppContext.Provider>

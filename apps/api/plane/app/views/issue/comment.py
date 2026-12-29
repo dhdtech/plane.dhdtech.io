@@ -7,7 +7,7 @@ import json
 
 # Django imports
 from django.utils import timezone
-from django.db.models import Exists
+from django.db.models import Exists, OuterRef, Prefetch
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError
 
@@ -40,13 +40,22 @@ class IssueCommentViewSet(BaseViewSet):
             .filter(project_id=self.kwargs.get("project_id"))
             .filter(issue_id=self.kwargs.get("issue_id"))
             .filter(
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
+                Exists(
+                    ProjectMember.all_objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member_id=self.request.user.id,
+                        is_active=True,
+                    )
+                ),
                 project__archived_at__isnull=True,
             )
-            .select_related("project")
-            .select_related("workspace")
-            .select_related("issue")
+            .select_related("project", "workspace", "issue", "actor")
+            .prefetch_related(
+                Prefetch(
+                    "comment_reactions",
+                    queryset=CommentReaction.objects.select_related("actor"),
+                )
+            )
             .annotate(
                 is_member=Exists(
                     ProjectMember.objects.filter(
@@ -57,7 +66,6 @@ class IssueCommentViewSet(BaseViewSet):
                     )
                 )
             )
-            .distinct()
         )
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])

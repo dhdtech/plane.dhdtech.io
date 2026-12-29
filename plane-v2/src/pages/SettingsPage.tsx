@@ -336,14 +336,14 @@ function ProjectSettingsPage({
     }
   }, [projectKey]);
 
-  const fetchEstimates = useCallback(async () => {
+  const fetchEstimates = useCallback(async (force = false) => {
     if (!projectKey) {
       setEstimates([]);
       setEstimatesError(null);
       return;
     }
     try {
-      const list = await getProjectEstimates(workspaceSlug, projectKey, true);
+      const list = await getProjectEstimates(workspaceSlug, projectKey, true, force);
       const normalized = Array.isArray(list) ? list.filter(Boolean) : [];
       setEstimates(
         normalized.map((estimate) => ({
@@ -459,7 +459,7 @@ function ProjectSettingsPage({
   };
 
   const reloadEstimates = async () => {
-    await fetchEstimates();
+    await fetchEstimates(true);
   };
 
   const defaultCloseStateId = () =>
@@ -778,6 +778,7 @@ function ProjectSettingsPage({
         const keys = (Array.isArray(estimate?.points) ? estimate?.points ?? [] : []).filter(Boolean).map((point) => point.key ?? 0);
         const key = keys.length ? Math.max(...keys) + 1 : 1;
         await createEstimatePoint(workspaceSlug, project.id, estimateId, { key, value: trimmed });
+        invalidateProjectCache(project.id);
         await reloadEstimates();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Could not add estimate point.');
@@ -795,6 +796,7 @@ function ProjectSettingsPage({
       };
       try {
         const updated = await updateEstimatePoint(workspaceSlug, project.id, estimateId, pointId, payload);
+        invalidateProjectCache(project.id);
         setEstimates((previous) =>
           previous.map((entry) =>
             entry.id === estimateId
@@ -815,6 +817,7 @@ function ProjectSettingsPage({
       setActionError(null);
       try {
         await deleteEstimatePoint(workspaceSlug, project.id, estimateId, pointId);
+        invalidateProjectCache(project.id);
         await reloadEstimates();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Could not delete estimate point.');

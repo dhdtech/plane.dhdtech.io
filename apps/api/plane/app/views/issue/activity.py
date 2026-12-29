@@ -6,7 +6,7 @@
 from itertools import chain
 
 # Django imports
-from django.db.models import Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils.decorators import method_decorator
 from django.views.decorators.gzip import gzip_page
 
@@ -17,12 +17,17 @@ from rest_framework import status
 # Module imports
 from .. import BaseAPIView
 from plane.app.serializers import IssueActivitySerializer, IssueCommentSerializer
-from plane.app.permissions import ProjectEntityPermission, allow_permission, ROLE
-from plane.db.models import IssueActivity, IssueComment, CommentReaction, IntakeIssue
+from plane.app.permissions import allow_permission, ROLE
+from plane.db.models import (
+    CommentReaction,
+    IntakeIssue,
+    IssueActivity,
+    IssueComment,
+    ProjectMember,
+)
 
 
 class IssueActivityEndpoint(BaseAPIView):
-    permission_classes = [ProjectEntityPermission]
     use_read_replica = True
 
     @method_decorator(gzip_page)
@@ -36,8 +41,13 @@ class IssueActivityEndpoint(BaseAPIView):
             IssueActivity.objects.filter(issue_id=issue_id)
             .filter(
                 ~Q(field__in=["comment", "vote", "reaction", "draft"]),
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
+                Exists(
+                    ProjectMember.all_objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member=self.request.user,
+                        is_active=True,
+                    )
+                ),
                 project__archived_at__isnull=True,
                 workspace__slug=slug,
             )
@@ -47,8 +57,13 @@ class IssueActivityEndpoint(BaseAPIView):
         issue_comments = (
             IssueComment.objects.filter(issue_id=issue_id)
             .filter(
-                project__project_projectmember__member=self.request.user,
-                project__project_projectmember__is_active=True,
+                Exists(
+                    ProjectMember.all_objects.filter(
+                        project_id=OuterRef("project_id"),
+                        member=self.request.user,
+                        is_active=True,
+                    )
+                ),
                 project__archived_at__isnull=True,
                 workspace__slug=slug,
             )
