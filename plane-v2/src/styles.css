@@ -1436,6 +1436,7 @@ a {
   color: var(--color-text-heading);
 }
 .ribbon-board [data-part="column-body"] {
+  position: relative;
   padding: 7px;
   gap: 5px;
   border-radius: 0;
@@ -1591,17 +1592,19 @@ a {
   color: var(--color-text-muted);
 }
 .ribbon-board [data-part="empty"] {
+  position: absolute;
+  inset: 0 0 32px 0;
   display: flex;
-  flex: 1;
   align-items: center;
   justify-content: center;
-  min-height: 60px;
   padding: 8px;
-  border: 1px dashed var(--color-border-default);
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   font-size: 10.5px;
   color: var(--color-text-muted);
   text-align: center;
+  pointer-events: none;
 }
 .ribbon-board [data-part="quick-add"] {
   min-height: 30px;
