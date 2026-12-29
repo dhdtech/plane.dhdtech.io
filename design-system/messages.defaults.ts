@@ -355,6 +355,8 @@ export const DEFAULT_MESSAGES = {
     "cancelled": "Move cancelled. {label} returned to {column}.",
     "quickAdd": "Add card",
     "add": "Add",
+    "ticketType": "Ticket type",
+    "noType": "No type",
     "denied": "Cannot drop into {column}",
     "showMore": "Show {count} more",
     "loadingMore": "Loading…",

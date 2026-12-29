@@ -1303,6 +1303,7 @@ a {
     overflow: auto;
     display: flex;
     flex-direction: column;
+    margin-top: 8px;
     padding: 10px;
     border: 1px solid var(--color-border-default);
     border-radius: 12px;
@@ -1311,14 +1312,18 @@ a {
       color-mix(in srgb, var(--color-surface-sunken) 45%, var(--color-surface-default));
   }
   .wi-page[data-view="board"] {
-    gap: 10px;
+    gap: 14px;
   }
   .wi-page[data-view="board"] .page-head h1 {
     font-size: 15px;
     letter-spacing: -0.01em;
   }
   .wi-page[data-view="board"] .wi-mobile-bar {
-    padding: 2px 0 4px;
+    position: static;
+    top: auto;
+    z-index: 1;
+    margin-bottom: 4px;
+    padding: 2px 0 10px;
     gap: 4px;
   }
   .wi-page[data-view="board"] .wi-mobile-search {
@@ -1618,17 +1623,56 @@ a {
   color: var(--color-text-muted);
 }
 .ribbon-board [data-part="quick-add-form"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   margin-top: auto;
   padding-top: 4px;
   border-top: 1px solid var(--color-border-default);
 }
+.ribbon-board [data-part="quick-add-type"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 82px;
+  flex: 0 1 82px;
+  height: 30px;
+  padding: 0 2px 0 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 4px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-body);
+}
+.ribbon-board [data-part="quick-add-type-icon"] {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.ribbon-board [data-part="quick-add-type-select"] {
+  min-width: 0;
+  width: 100%;
+  height: 28px;
+  padding: 0 2px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
 .ribbon-board [data-part="quick-add-input"] {
   min-height: 30px;
+  min-width: 0;
+  flex: 1 1 auto;
   font-size: 11px;
 }
 .ribbon-board [data-part="quick-add-submit"] {
   min-height: 30px;
   min-width: 30px;
+  flex: none;
   font-size: 10px;
 }
 .ribbon-board [data-part="sub-issue-toggle"] {
@@ -5076,6 +5120,19 @@ a.gh-sha:hover {
   .wi-mobile-bar {
     margin: 0 -12px;
     padding: 6px 12px 8px;
+  }
+  .wi-page[data-view="board"] {
+    gap: 14px;
+  }
+  .wi-page[data-view="board"] .wi-mobile-bar {
+    position: relative;
+    top: auto;
+    z-index: 1;
+    margin-bottom: 4px;
+    padding-bottom: 12px;
+  }
+  .wi-page[data-view="board"] .board-wrap {
+    margin-top: 6px;
   }
 }
 

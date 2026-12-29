@@ -29,6 +29,13 @@ function ribbonAvatarVariant(name: string): 0 | 1 | 2 {
   return (hash % 3) as 0 | 1 | 2;
 }
 
+export interface QuickAddTypeOption {
+  id: string;
+  label: string;
+  icon?: ReactNode;
+  isDefault?: boolean;
+}
+
 export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'> {
   id: string;
   columns: ReadonlyArray<BoardColumn>;
@@ -56,11 +63,15 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   swimlanes?: ReadonlyArray<{ id: string; label: string }>;
   /** Inline quick-add per column/lane. */
   quickAdd?: boolean;
+  /** Ticket type choices rendered in the quick-add form; omitted keeps the title-only form. */
+  quickAddTypes?: ReadonlyArray<QuickAddTypeOption>;
+  /** Ticket type selected when the quick-add form opens; falls back to an option with isDefault. */
+  quickAddDefaultTypeId?: string | null;
   /** Constrain the board to its parent's height and scroll each column body vertically. */
   fillHeight?: boolean;
   /** Compact ribbon board presentation (262px lanes, type-coloured ticket cards, dot-only lane heads). */
   ribbon?: boolean;
-  onQuickAdd?: (payload: { columnId: string; laneId: string | null; label: string }) => void;
+  onQuickAdd?: (payload: { columnId: string; laneId: string | null; label: string; typeId?: string | null }) => void;
   /** Drag-to-delete zone and confirmation. */
   deletable?: boolean;
   onDelete?: (payload: { cardId: string }) => void;
@@ -263,17 +274,16 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
   {
     id, columns, cards, lanes = [], keyboardMove = true, saving = false, error = null, status, label = null,
     filterLabel = null, total = null, onMove, onCardOpen, onCardPrefetch, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
-    onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
+    quickAddTypes, quickAddDefaultTypeId, onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
     onLoadMore, loadingMore = false, loadMoreError = null, onRetryLoadMore, lazyRows = 0, subIssues = [],
     onSubIssueToggle, dragPreview, className, ...rest
   },
   ref,
 ) {
   const t = translatorFor('kanban-board');
-  const [addedCards, setAddedCards] = useState<BoardCard[]>([]);
   const [deletedIds, setDeletedIds] = useState<ReadonlyArray<string>>([]);
-  useEffect(() => { setAddedCards([]); setDeletedIds([]); }, [id]);
-  const mergedCards = [...cards.filter((c) => !deletedIds.includes(c.id)), ...addedCards];
+  useEffect(() => { setDeletedIds([]); }, [id]);
+  const mergedCards = cards.filter((c) => !deletedIds.includes(c.id));
   const props: KBProps = { id, columns, cards: mergedCards, lanes, keyboardMove, saving, error, status, label, filterLabel, total };
   const env = { baseId: id, t };
   const disabledSet = new Set(disabledGroups);
@@ -344,6 +354,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
   const [denial, setDenial] = useState<string | null>(null);
   const [quickAt, setQuickAt] = useState<string | null>(null);
   const [quickLabel, setQuickLabel] = useState('');
+  const [quickTypeId, setQuickTypeId] = useState<string>('');
   const [confirmCard, setConfirmCard] = useState<string | null>(null);
   const [expandedSub, setExpandedSub] = useState<ReadonlySet<string>>(() => new Set());
   const [lazyShown, setLazyShown] = useState<Record<string, number>>({});
@@ -455,9 +466,8 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
   const firstCard = visibleCols.length > 0 ? cardsIn(props, visibleCols[0]!.id)[0]?.id ?? null : null;
   const roving = state.focus !== null && shownIds.has(state.focus) ? state.focus : firstCard;
   const displayCount = (col: BoardColumn): number => {
-    const addedHere = addedCards.filter((c) => c.columnId === col.id).length;
     const deletedHere = cards.filter((c) => c.columnId === col.id && deletedIds.includes(c.id)).length;
-    return Math.max(0, col.count + addedHere - deletedHere);
+    return Math.max(0, col.count - deletedHere);
   };
   const shownCount = columns.reduce((n, c) => n + displayCount(c), 0);
   const totalCount = total ?? shownCount;
@@ -782,6 +792,19 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
     </GridListItem>
   );
 
+  const quickTypeOptions = quickAddTypes ?? [];
+  const hasQuickTypes = quickTypeOptions.length > 0;
+  const quickDefaultTypeId =
+    quickAddDefaultTypeId ?? quickTypeOptions.find((type) => type.isDefault)?.id ?? '';
+  const quickTypeHasDefault = quickTypeOptions.some((type) => type.isDefault) || Boolean(quickAddDefaultTypeId);
+  const selectedQuickType = quickTypeOptions.find((type) => type.id === quickTypeId) ?? null;
+
+  useEffect(() => {
+    if (quickAt === null || !hasQuickTypes) return;
+    if (quickTypeId && quickTypeOptions.some((type) => type.id === quickTypeId)) return;
+    if (quickDefaultTypeId && quickDefaultTypeId !== quickTypeId) setQuickTypeId(quickDefaultTypeId);
+  }, [quickAt, quickTypeId, quickTypeOptions, quickDefaultTypeId, hasQuickTypes]);
+
   const columnBody = (col: BoardColumn, i: number): ReactNode => {
     const collapsed = state.collapsed.includes(col.id);
     const over = breached(col);
@@ -802,7 +825,11 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             data-part="quick-add"
             data-actions="quick-add"
             aria-label={t('quickAdd')}
-            onActivate={() => { setQuickAt(key); setQuickLabel(''); }}
+            onActivate={() => {
+              setQuickAt(key);
+              setQuickLabel('');
+              setQuickTypeId(quickDefaultTypeId);
+            }}
             className={`${TOUCH} w-full justify-start px-2 text-caption text-text-muted`}
           >
             <span>{ribbon ? '+ Add work item' : t('quickAdd')}</span>
@@ -816,18 +843,41 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             event.preventDefault();
             const label = quickLabel.trim();
             if (label === '') return;
-            const created: BoardCard = {
-              id: `${id}-new-${Date.now()}`, label, columnId: col.id, laneId, order: cardsIn(props, col.id).length + 1,
-              actor: null, overdue: false, blocked: false,
+            const payload: { columnId: string; laneId: string | null; label: string; typeId?: string | null } = {
+              columnId: col.id, laneId, label,
             };
-            setAddedCards((prev) => [...prev, created]);
-            onQuickAdd?.({ columnId: col.id, laneId, label });
+            if (hasQuickTypes) payload.typeId = quickTypeId || null;
+            onQuickAdd?.(payload);
             setQuickAt(null);
             setQuickLabel('');
             say(t('added', { label }));
           }}
           className="flex min-w-0 items-center gap-1"
         >
+          {hasQuickTypes ? (
+            <span
+              data-part="quick-add-type"
+              className="inline-flex min-w-0 shrink-0 items-center gap-1 rounded-sm border-[length:var(--border-width-hairline)] border-border-default bg-surface-raised px-1"
+            >
+              {selectedQuickType?.icon ? (
+                <span data-part="quick-add-type-icon" aria-hidden="true" className="inline-flex shrink-0 items-center">
+                  {selectedQuickType.icon}
+                </span>
+              ) : null}
+              <select
+                data-part="quick-add-type-select"
+                aria-label={t('ticketType')}
+                value={quickTypeId}
+                onChange={(event) => setQuickTypeId(event.target.value)}
+                className="min-w-0 bg-transparent text-caption text-text-body focus-visible:outline-none"
+              >
+                {quickTypeHasDefault ? null : <option value="">{t('noType')}</option>}
+                {quickTypeOptions.map((type) => (
+                  <option key={type.id} value={type.id}>{type.label}</option>
+                ))}
+              </select>
+            </span>
+          ) : null}
           <input
             data-part="quick-add-input"
             aria-label={t('quickAdd')}

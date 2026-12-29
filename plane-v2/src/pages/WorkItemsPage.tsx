@@ -19,7 +19,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { KanbanBoard } from "@ds/kanban-board/KanbanBoard";
+import { KanbanBoard, type QuickAddTypeOption } from "@ds/kanban-board/KanbanBoard";
 import type { BoardCard, BoardColumn } from "@ds/core/kanban-board/core";
 import { CalendarLayout } from "@ds/calendar-layout/CalendarLayout";
 import { useApp } from "../app/context";
@@ -189,10 +189,29 @@ function parseAddressState(address: string) {
 
 export function WorkItemsPage() {
   const { path, previewState, navigate, createSignal, clearCreateSignal, setPreviewState } = useApp();
-  const { workspace, projects, membersById, ticketTypesById } = usePlane();
+  const { workspace, projects, membersById, ticketTypes, ticketTypesById } = usePlane();
   const route = parseProjectRoute(path);
   const projectId = route.projectId ?? projects[0]?.id ?? null;
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+
+  const activeTicketTypes = useMemo(
+    () => ticketTypes.filter((type) => !type.is_deleted && type.is_active !== false),
+    [ticketTypes]
+  );
+  const quickAddTypes = useMemo<QuickAddTypeOption[]>(
+    () =>
+      activeTicketTypes.map((type) => ({
+        id: type.id,
+        label: type.name || "Work item",
+        isDefault: type.is_default === true,
+        icon: <TicketTypeIcon typeId={type.id} ticketTypesById={ticketTypesById} size={14} />,
+      })),
+    [activeTicketTypes, ticketTypesById]
+  );
+  const quickAddDefaultTypeId = useMemo(
+    () => activeTicketTypes.find((type) => type.is_default)?.id ?? null,
+    [activeTicketTypes]
+  );
 
   const initialAddress = useRef(parseAddressState(path)).current;
   const [bundle, setBundle] = useState<BundleState | null>(null);
@@ -650,24 +669,44 @@ export function WorkItemsPage() {
     }
   };
 
-  const quickAdd = async (payload: { columnId: string; label: string }) => {
+  const quickAdd = async (payload: { columnId: string; label: string; typeId?: string | null }) => {
     if (!workspace || !project) return;
     const label = payload.label.trim();
     if (!label) return;
     const state = stateMap.get(payload.columnId);
+    const typeId = payload.typeId !== undefined ? payload.typeId : quickAddDefaultTypeId;
     try {
       const created = await createIssue(workspace.slug, project.id, {
         name: label,
         state_id: payload.columnId,
         priority: "none",
+        ...(typeId ? { type_id: typeId } : {}),
       });
+      if (!created || !created.id) {
+        await load();
+        setNotice(`Created ${label} — refreshed the board.`);
+        return;
+      }
+      const fallbackSequence = Math.max(0, ...issues.map((issue) => issue.sequence_id || 0)) + 1;
+      const now = new Date().toISOString();
       const next: PlaneIssue = {
         ...created,
+        name: created.name || label,
+        sequence_id:
+          typeof created.sequence_id === "number" && created.sequence_id > 0
+            ? created.sequence_id
+            : fallbackSequence,
+        project_id: created.project_id || project.id,
         state_id: payload.columnId,
-        state__group: state?.group,
+        state__group: state?.group ?? created.state__group,
+        priority: created.priority || "none",
+        parent_id: created.parent_id ?? null,
+        type_id: created.type_id ?? typeId ?? null,
         assignee_ids: created.assignee_ids ?? [],
         label_ids: created.label_ids ?? [],
         module_ids: created.module_ids ?? [],
+        created_at: created.created_at || now,
+        updated_at: created.updated_at || created.created_at || now,
       };
       setIssues((prev) => [next, ...prev]);
       invalidateProjectCache(project.id);
@@ -1466,6 +1505,8 @@ export function WorkItemsPage() {
               cards={cards}
               subIssues={boardSubIssues}
               quickAdd
+              quickAddTypes={quickAddTypes}
+              quickAddDefaultTypeId={quickAddDefaultTypeId}
               fillHeight
               ribbon
               onMove={(moved) => {
