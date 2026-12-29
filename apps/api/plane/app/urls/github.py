@@ -12,6 +12,7 @@ from plane.app.views import (
     GithubIntegrationSyncEndpoint,
     IssueGithubDevelopmentEndpoint,
     IssueGithubLinksEndpoint,
+    ProjectIssuePrStatusEndpoint,
     IssueGithubBranchesEndpoint,
     GithubWebhookEndpoint,
 )
@@ -46,6 +47,11 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/github/sync/",
         GithubIntegrationSyncEndpoint.as_view(),
         name="github-sync",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/github/issue-pr-status/",
+        ProjectIssuePrStatusEndpoint.as_view(),
+        name="github-issue-pr-status",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/issues/<uuid:issue_id>/github/",

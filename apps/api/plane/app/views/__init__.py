@@ -253,6 +253,7 @@ from .github import (
     GithubRepositoryDetailEndpoint,
     GithubIntegrationSyncEndpoint,
     IssueGithubDevelopmentEndpoint,
+    ProjectIssuePrStatusEndpoint,
     IssueGithubLinksEndpoint,
     IssueGithubBranchesEndpoint,
     GithubWebhookEndpoint,

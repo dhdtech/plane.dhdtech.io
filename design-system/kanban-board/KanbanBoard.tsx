@@ -1,7 +1,7 @@
 /**
  * Kanban board component with drag-and-drop, keyboard moves and responsive lanes.
  */
-import { AlertOctagon, Ban, ChevronDown, ChevronRight, CircleDot, GripVertical, Loader, Move, Rows3 } from 'lucide-react';
+import { AlertOctagon, Ban, ChevronDown, ChevronRight, CircleDot, GitPullRequest, GripVertical, Loader, Move, Rows3 } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { Button } from '../button/Button';
 import {
@@ -19,6 +19,15 @@ import { useAnchorBox } from '../core/_shared/anchored/useAnchorBox';
 import { bodyPortal } from '../core/_shared/anchored/portal';
 import { translatorFor, type Translate } from '../messages';
 import type { Slot } from '../types';
+
+function ribbonInitials(name: string): string {
+  return name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('') || '?';
+}
+function ribbonAvatarVariant(name: string): 0 | 1 | 2 {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return (hash % 3) as 0 | 1 | 2;
+}
 
 export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'> {
   id: string;
@@ -47,6 +56,8 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   quickAdd?: boolean;
   /** Constrain the board to its parent's height and scroll each column body vertically. */
   fillHeight?: boolean;
+  /** Compact ribbon board presentation (262px lanes, type-coloured ticket cards, dot-only lane heads). */
+  ribbon?: boolean;
   onQuickAdd?: (payload: { columnId: string; laneId: string | null; label: string }) => void;
   /** Drag-to-delete zone and confirmation. */
   deletable?: boolean;
@@ -249,7 +260,7 @@ function CardList({ columnId, items, store, props, t, say, label, slotAt, slot, 
 export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function KanbanBoard(
   {
     id, columns, cards, lanes = [], keyboardMove = true, saving = false, error = null, status, label = null,
-    filterLabel = null, total = null, onMove, onCardOpen, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false,
+    filterLabel = null, total = null, onMove, onCardOpen, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
     onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
     onLoadMore, loadingMore = false, loadMoreError = null, onRetryLoadMore, lazyRows = 0, subIssues = [],
     onSubIssueToggle, dragPreview, className, ...rest
@@ -518,6 +529,128 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
     const tab = c.id === roving;
     const actorName = typeof (c.actor as { name?: unknown } | null)?.name === 'string' ? (c.actor as { name: string }).name : null;
     const laneName = laneId === null ? null : lanes.find((l) => l.id === laneId)?.label ?? null;
+    const cardSubIssues = subIssues.filter((s) => s.parentId === c.id);
+    const subIssueBlock = cardSubIssues.length > 0 ? (
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="contents" onClick={(event) => event.stopPropagation()}>
+          <Button
+            bare
+            data-part="sub-issue-toggle"
+            aria-expanded={expandedSub.has(c.id)}
+            aria-label={t('toggleSubIssues', { label: c.label })}
+            tabIndex={tab ? 0 : -1}
+            onActivate={() => {
+              const next = new Set(expandedSub);
+              const open = !next.has(c.id);
+              if (open) next.add(c.id); else next.delete(c.id);
+              setExpandedSub(next);
+              onSubIssueToggle?.({ cardId: c.id, expanded: open });
+            }}
+            className={`${TOUCH} justify-start px-1 text-caption text-text-muted`}
+          >
+            {expandedSub.has(c.id)
+              ? <ChevronDown aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0" />
+              : <ChevronRight aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0" />}
+            <span>{t('subIssues', { count: cardSubIssues.length })}</span>
+          </Button>
+        </span>
+        {expandedSub.has(c.id) && cardSubIssues.map((child) => (
+          <div key={child.id} data-part="sub-issue" className="flex min-w-0 items-center gap-1 rounded-sm bg-surface-lane px-2 py-1 text-caption text-text-body">
+            {child.leading ? (
+              <span data-part="leading" className="inline-flex shrink-0 items-center">
+                {child.leading}
+              </span>
+            ) : null}
+            <span className="min-w-0 flex-1 truncate">{child.label}</span>
+            {child.estimate ? (
+              <span data-part="estimate" className="shrink-0 whitespace-nowrap text-caption tabular-nums text-text-muted">
+                {child.estimate}
+              </span>
+            ) : null}
+            {child.done ? <span className="shrink-0 text-text-muted">{t('done')}</span> : null}
+          </div>
+        ))}
+      </div>
+    ) : null;
+
+    if (ribbon) {
+      const prStatus = c.prStatus ?? null;
+      const actorInitials = actorName ? ribbonInitials(actorName) : null;
+      return (
+        <article
+          data-part="card"
+          data-card-id={c.id}
+          {...cardAttrs(state, props, c.id)}
+          aria-label={c.label}
+          title={c.label}
+          tabIndex={tab ? 0 : -1}
+          onFocus={() => store.dispatch({ type: 'focus', cardId: c.id })}
+          onClick={() => openCard(c)}
+          style={{ '--ribbon-accent': c.typeColor || 'var(--color-brand-500)' } as CSSProperties}
+          className={[
+            'ribbon-card', FOCUS,
+            lifted ? 'ribbon-card--lifted' : '',
+            state.focus === c.id ? 'ribbon-card--focused' : '',
+            busy ? 'pointer-events-none' : '',
+          ].filter(Boolean).join(' ')}
+        >
+          <div className="ribbon-card-line">
+            {c.typeIcon ? <span className="ribbon-ico" aria-hidden="true">{c.typeIcon}</span> : null}
+            <span className="ribbon-title">{c.label}</span>
+          </div>
+          <div className="ribbon-meta">
+            {c.keyLabel ? <span className="ribbon-key">{c.keyLabel}</span> : null}
+            {prStatus ? (
+              <span
+                className={`ribbon-pr ribbon-pr-${prStatus}`}
+                role="img"
+                aria-label={c.prLabel ?? `Pull request ${prStatus}`}
+                title={c.prLabel ?? undefined}
+              >
+                <GitPullRequest aria-hidden="true" data-icon />
+              </span>
+            ) : null}
+            {c.overdue ? <span className="ribbon-pill">{t('overdue')}</span> : null}
+            {c.blocked ? <span className="ribbon-pill">{t('blocked')}</span> : null}
+            {busy ? <span className="ribbon-pill">{t('saving')}</span> : null}
+            {c.estimate ? <span className="ribbon-estimate">{c.estimate}</span> : null}
+            {actorName && actorInitials ? (
+              <span
+                className="ribbon-avatar"
+                data-variant={ribbonAvatarVariant(actorName)}
+                title={actorName}
+                role="img"
+                aria-label={actorName}
+              >
+                {actorInitials}
+              </span>
+            ) : null}
+            {narrow && laneName !== null ? (
+              <span className="ribbon-lane" title={laneName}>{laneName}</span>
+            ) : null}
+            <span className="sr-only" onClick={(event) => event.stopPropagation()}>
+              <Button
+                bare
+                data-part="control"
+                data-actions="move"
+                aria-label={t('moveTo')}
+                aria-haspopup="listbox"
+                aria-expanded={menu === c.id}
+                tabIndex={tab ? 0 : -1}
+                disabled={saving}
+                onClickCapture={(event) => { menuAnchor.current = event.currentTarget as HTMLElement; }}
+                onActivate={() => (menu === c.id ? closeMenu() : openMenu(c.id, columns.findIndex((x) => x.id === col.id)))}
+              >
+                {t('moveTo')}
+              </Button>
+            </span>
+            {columnMenu(c.id, (columnId) => store.dispatch({ type: 'moveTo', cardId: c.id, columnId }), col.id)}
+          </div>
+          {subIssueBlock}
+        </article>
+      );
+    }
+
     return (
       <article
         data-part="card"
@@ -614,48 +747,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             </span>
           )}
         </div>
-        {subIssues.filter((s) => s.parentId === c.id).length > 0 && (
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className="contents" onClick={(event) => event.stopPropagation()}>
-              <Button
-                bare
-                data-part="sub-issue-toggle"
-                aria-expanded={expandedSub.has(c.id)}
-                aria-label={t('toggleSubIssues', { label: c.label })}
-                tabIndex={tab ? 0 : -1}
-                onActivate={() => {
-                  const next = new Set(expandedSub);
-                  const open = !next.has(c.id);
-                  if (open) next.add(c.id); else next.delete(c.id);
-                  setExpandedSub(next);
-                  onSubIssueToggle?.({ cardId: c.id, expanded: open });
-                }}
-                className={`${TOUCH} justify-start px-1 text-caption text-text-muted`}
-              >
-                {expandedSub.has(c.id)
-                  ? <ChevronDown aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0" />
-                  : <ChevronRight aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0" />}
-                <span>{t('subIssues', { count: subIssues.filter((s) => s.parentId === c.id).length })}</span>
-              </Button>
-            </span>
-            {expandedSub.has(c.id) && subIssues.filter((s) => s.parentId === c.id).map((child) => (
-              <div key={child.id} data-part="sub-issue" className="flex min-w-0 items-center gap-1 rounded-sm bg-surface-lane px-2 py-1 text-caption text-text-body">
-                {child.leading ? (
-                  <span data-part="leading" className="inline-flex shrink-0 items-center">
-                    {child.leading}
-                  </span>
-                ) : null}
-                <span className="min-w-0 flex-1 truncate">{child.label}</span>
-                {child.estimate ? (
-                  <span data-part="estimate" className="shrink-0 whitespace-nowrap text-caption tabular-nums text-text-muted">
-                    {child.estimate}
-                  </span>
-                ) : null}
-                {child.done ? <span className="shrink-0 text-text-muted">{t('done')}</span> : null}
-              </div>
-            ))}
-          </div>
-        )}
+        {subIssueBlock}
       </article>
     );
   };
@@ -701,7 +793,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             onActivate={() => { setQuickAt(key); setQuickLabel(''); }}
             className={`${TOUCH} w-full justify-start px-2 text-caption text-text-muted`}
           >
-            <span>{t('quickAdd')}</span>
+            <span>{ribbon ? '+ Add work item' : t('quickAdd')}</span>
           </Button>
         );
       }
@@ -774,7 +866,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
                 </Button>
               )}
               {inLane.length === 0 && (
-                <div data-part="empty" data-text="wrap" className="break-words text-caption text-text-muted">{at === null ? t('empty') : t('dropHere')}</div>
+                <div data-part="empty" data-text="wrap" className="break-words text-caption text-text-muted">{at === null ? (ribbon ? 'No work items' : t('empty')) : t('dropHere')}</div>
               )}
               {quickAdd && !isDisabled && quickForm(lane.id)}
             </div>
@@ -803,7 +895,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
                 </Button>
               )}
               {list.length === 0 && (
-                <div data-part="empty" data-text="wrap" className="break-words text-caption text-text-muted">{at === null ? t('empty') : t('dropHere')}</div>
+                <div data-part="empty" data-text="wrap" className="break-words text-caption text-text-muted">{at === null ? (ribbon ? 'No work items' : t('empty')) : t('dropHere')}</div>
               )}
               {quickAdd && !isDisabled && quickForm(null)}
             </div>
@@ -829,39 +921,52 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           fillHeight && !narrow ? 'min-h-0 h-full self-stretch' : '',
         ].join(' ')}
       >
-        {rail !== null && <div data-part="rail" aria-hidden="true" style={{ background: rail }} className={`h-[var(--space-1)] w-full shrink-0 [transform-origin:var(--origin-inline-start)] rounded-full ${over ? 'ds-at-risk-pulse' : 'ds-active-wash'}`} />}
-        <div data-part="column-header" className={`flex ${narrow ? 'flex-col items-stretch gap-1' : 'items-baseline justify-between gap-1'}`}>
+        {rail !== null && !ribbon && <div data-part="rail" aria-hidden="true" style={{ background: rail }} className={`h-[var(--space-1)] w-full shrink-0 [transform-origin:var(--origin-inline-start)] rounded-full ${over ? 'ds-at-risk-pulse' : 'ds-active-wash'}`} />}
+        <div data-part="column-header" className={`${ribbon ? 'ribbon-lane-head flex items-center' : `flex ${narrow ? 'flex-col items-stretch gap-1' : 'items-baseline justify-between gap-1'}`}`}>
           <Button
             variant="ghost"
             size="sm"
             aria-expanded={!collapsed}
             onActivate={() => store.dispatch({ type: 'toggleLane', columnId: col.id })}
-            className={`${TOUCH} ${narrow ? 'w-full' : 'min-w-0 flex-1'} justify-start px-0! text-start`}
+            className={ribbon
+              ? 'ribbon-lane-toggle min-h-0 w-full min-w-0 justify-start text-start'
+              : `${TOUCH} ${narrow ? 'w-full' : 'min-w-0 flex-1'} justify-start px-0! text-start`}
           >
-            {collapsed
-              ? <ChevronRight data-icon aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 text-text-muted" />
-              : <ChevronDown data-icon aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 text-text-muted" />}
-            <span className="min-w-0 truncate text-heading text-text-heading" title={col.label}>{col.label}</span>
-            {/* The column's own state carrier: word and glyph beside label. */}
-            {word !== null && WordGlyph !== null && (
-              <span data-part="indicator" className="inline-flex shrink-0 items-center gap-1 text-caption text-text-muted">
-                <WordGlyph aria-hidden="true" className={`h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 ${word === 'running' ? 'ds-spin' : ''}`} />
-                {t(word)}
-              </span>
+            {ribbon ? (
+              <>
+                <span className="ribbon-lane-dot" style={{ background: col.color || 'var(--color-brand-500)' }} aria-hidden="true" />
+                <span className="ribbon-lane-title" title={col.label}>{col.label}</span>
+              </>
+            ) : (
+              <>
+                {collapsed
+                  ? <ChevronRight data-icon aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 text-text-muted" />
+                  : <ChevronDown data-icon aria-hidden="true" className="h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 text-text-muted" />}
+                <span className="min-w-0 truncate text-heading text-text-heading" title={col.label}>{col.label}</span>
+                {/* The column's own state carrier: word and glyph beside label. */}
+                {word !== null && WordGlyph !== null && (
+                  <span data-part="indicator" className="inline-flex shrink-0 items-center gap-1 text-caption text-text-muted">
+                    <WordGlyph aria-hidden="true" className={`h-[var(--icon-size-sm)] w-[var(--icon-size-sm)] shrink-0 ${word === 'running' ? 'ds-spin' : ''}`} />
+                    {t(word)}
+                  </span>
+                )}
+              </>
             )}
           </Button>
-          {/* Count and WIP note stack vertically so the heading keeps its full width; in the narrow column they sit below it. */}
-          <span className={`flex shrink-0 gap-0.5 ${narrow ? 'flex-row items-center justify-end gap-1 self-end' : 'self-center flex-col items-end'}`}>
-            <span data-part="badge" aria-label={t('count', { count: displayCount(col) })} className="whitespace-nowrap rounded-[var(--component-badge-radius)] bg-surface-hover px-2 text-caption tabular-nums text-text-body">{displayCount(col)}</span>
-            {over && (
-              <span data-part="marker" className="whitespace-nowrap rounded-sm bg-surface-hover px-2 text-caption text-text-body">
-                {t('wipBreach', { count: col.count, limit: col.wipLimit! })}
-              </span>
-            )}
-            {!over && col.wipLimit !== null && (col.count === col.wipLimit
-              ? <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-state-at-risk">{t('wipAtLimit', { count: col.count })}</span>
-              : <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-text-muted">{col.count} / {col.wipLimit}</span>)}
-          </span>
+          {!ribbon ? (
+            /* Count and WIP note stack vertically so the heading keeps its full width; in the narrow column they sit below it. */
+            <span className={`flex shrink-0 gap-0.5 ${narrow ? 'flex-row items-center justify-end gap-1 self-end' : 'self-center flex-col items-end'}`}>
+              <span data-part="badge" aria-label={t('count', { count: displayCount(col) })} className="whitespace-nowrap rounded-[var(--component-badge-radius)] bg-surface-hover px-2 text-caption tabular-nums text-text-body">{displayCount(col)}</span>
+              {over && (
+                <span data-part="marker" className="whitespace-nowrap rounded-sm bg-surface-hover px-2 text-caption text-text-body">
+                  {t('wipBreach', { count: col.count, limit: col.wipLimit! })}
+                </span>
+              )}
+              {!over && col.wipLimit !== null && (col.count === col.wipLimit
+                ? <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-state-at-risk">{t('wipAtLimit', { count: col.count })}</span>
+                : <span data-part="marker" className="whitespace-nowrap px-1 text-caption text-text-muted">{col.count} / {col.wipLimit}</span>)}
+            </span>
+          ) : null}
         </div>
         {!collapsed && <div data-part="column-body" className={`flex min-w-0 grow flex-col rounded-sm ${GAP} ${isArmed ? 'bg-surface-selected' : ''} ${fillHeight && !narrow ? 'min-h-0 flex-1 overflow-y-auto' : ''}`}>{body}</div>}
       </div>
@@ -882,11 +987,13 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
       {...attrs.root}
       data-state={rootStates.join(' ')}
       data-narrow={narrow ? 'true' : 'false'}
+      data-variant={ribbon ? 'ribbon' : undefined}
       onKeyDown={onKeyDown}
       onKeyDownCapture={onKeyDownCapture}
       onKeyUpCapture={onKeyUpCapture}
-      className={`group relative flex w-full min-w-0 flex-col gap-2 rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-default bg-surface-default p-3 text-text-body shadow-sm ds-suspends ${fillHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`}
+      className={`group relative flex w-full min-w-0 flex-col gap-2 rounded-[var(--component-panel-radius)] border-[length:var(--border-width-hairline)] border-border-default bg-surface-default p-3 text-text-body shadow-sm ds-suspends ${ribbon ? 'ribbon-board' : ''} ${fillHeight ? 'h-full min-h-0' : ''} ${className ?? ''}`}
     >
+      {(!ribbon || narrow || filtered || lifted !== null) ? (
       <div data-part="toolbar" role="toolbar" className="flex flex-wrap items-center gap-2">
         <div className={`relative ${narrow ? 'w-full' : ''}`}>
           {/* Narrow shows one column at a time; this reaches the others. */}
@@ -942,6 +1049,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           </div>
         )}
       </div>
+      ) : null}
 
       {loading ? (
         // The skeleton mirrors the loaded tree so the reserved height matches.
@@ -968,7 +1076,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           ))}
         </div>
       ) : (
-        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${fillHeight && !narrow ? 'min-h-0 flex-1 items-stretch' : ''}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
+        <div className={`flex min-w-0 ${narrow ? 'flex-col' : 'flex-row flex-nowrap'} ${GAP} ${ribbon ? 'ribbon-lanes' : ''} ${fillHeight && !narrow ? 'min-h-0 flex-1 items-stretch' : ''}`}>{visibleCols.map((c, i) => columnBody(c, i))}</div>
       )}
 
       {deletable && (

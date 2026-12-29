@@ -23,6 +23,7 @@ from plane.app.serializers import (
     GithubPullRequestIssueSerializer,
     GithubRepositoryLinkSerializer,
     serialize_issue_development,
+    serialize_issue_pr_statuses,
     serialize_management_payload,
 )
 from plane.db.models import (
@@ -560,6 +561,19 @@ class IssueGithubDevelopmentEndpoint(BaseAPIView):
             return _issue_not_found()
         config = _get_connected_config(project)
         return Response(serialize_issue_development(issue, config), status=status.HTTP_200_OK)
+
+
+class ProjectIssuePrStatusEndpoint(BaseAPIView):
+    @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST], level="PROJECT")
+    def get(self, request, slug, project_id):
+        project = _get_project(slug, project_id)
+        if project is None:
+            return _project_not_found()
+        config = _get_connected_config(project)
+        return Response(
+            serialize_issue_pr_statuses(project, config),
+            status=status.HTTP_200_OK,
+        )
 
 
 class IssueGithubLinksEndpoint(BaseAPIView):

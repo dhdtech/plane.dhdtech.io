@@ -5,11 +5,14 @@
 import hashlib
 import hmac
 import json
+from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 import requests
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -1436,3 +1439,219 @@ class TestGithubSyncPagination:
         assert result["error"]
         assert "Unable to reach GitHub" in result["error"] or "unavailable" in result["error"]
         assert GithubBranch.objects.filter(repository=repo_link, name="main").exists()
+
+
+@pytest.mark.contract
+class TestProjectIssuePrStatus:
+    def _url(self, workspace, project):
+        return f"{_project_base(workspace, project)}/github/issue-pr-status/"
+
+    @pytest.mark.django_db
+    def test_aggregates_status_precedence_and_scopes_to_project(
+        self, session_client, project, config, repo_link, issue, states, create_user, workspace
+    ):
+        now = timezone.now()
+
+        def make_issue(name, target_project=None):
+            target = target_project or project
+            created = Issue(
+                name=name,
+                workspace=workspace,
+                project=target,
+                state=states["backlog"],
+            )
+            created.save(created_by_id=create_user.id)
+            return created
+
+        def make_pr(number, target_issue, repo, target_project=None, **overrides):
+            target = target_project or project
+            fields = {
+                "project": target,
+                "workspace": workspace,
+                "repository": repo,
+                "number": number,
+                "title": f"PR {number}",
+                "state": "open",
+                "html_url": f"https://github.com/{repo.full_name}/pull/{number}",
+            }
+            fields.update(overrides)
+            pr = GithubPullRequest.objects.create(**fields)
+            pr.issues.add(target_issue)
+            return pr
+
+        issue_open = issue
+        issue_merged = make_issue("Merged issue")
+        issue_closed = make_issue("Closed issue")
+        issue_deleted = make_issue("Deleted issue")
+        issue_deleted_pr = make_issue("Deleted PR issue")
+
+        make_pr(11, issue_open, repo_link, state="closed", github_updated_at=now)
+        make_pr(
+            12,
+            issue_open,
+            repo_link,
+            state="closed",
+            merged=True,
+            github_updated_at=now,
+        )
+        make_pr(13, issue_open, repo_link, github_updated_at=now - timedelta(hours=1))
+        make_pr(14, issue_open, repo_link, github_updated_at=now - timedelta(hours=2))
+
+        make_pr(21, issue_merged, repo_link, state="closed", github_updated_at=now)
+        make_pr(
+            22,
+            issue_merged,
+            repo_link,
+            state="merged",
+            merged=True,
+            github_updated_at=now - timedelta(hours=5),
+        )
+
+        make_pr(31, issue_closed, repo_link, state="closed", github_updated_at=now)
+
+        make_pr(
+            41,
+            issue_deleted_pr,
+            repo_link,
+            deleted_at=now,
+        )
+        make_pr(51, issue_deleted, repo_link)
+        Issue.all_objects.filter(id=issue_deleted.id).update(deleted_at=now)
+
+        other_project = Project.objects.create(
+            name="Other", identifier="OTH", workspace=workspace
+        )
+        other_config = GithubProjectConfig.objects.create(
+            project=other_project,
+            workspace=workspace,
+            access_token=encrypt_data("ghp_other_secret_token_1234"),
+        )
+        other_link = GithubRepositoryLink.objects.create(
+            project=other_project,
+            workspace=workspace,
+            integration=other_config,
+            repo_id=999,
+            owner="acme",
+            name="other",
+            full_name="acme/other",
+            html_url="https://github.com/acme/other",
+            default_branch="main",
+        )
+        other_issue = make_issue("Other project issue", target_project=other_project)
+        make_pr(61, other_issue, other_link, target_project=other_project)
+        make_pr(62, other_issue, repo_link)
+
+        response = session_client.get(self._url(workspace, project))
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["integration_connected"] is True
+        assert data["issue_pr_statuses"] == {
+            str(issue_open.id): {
+                "status": "open",
+                "number": 13,
+                "html_url": "https://github.com/acme/widgets/pull/13",
+            },
+            str(issue_merged.id): {
+                "status": "merged",
+                "number": 22,
+                "html_url": "https://github.com/acme/widgets/pull/22",
+            },
+            str(issue_closed.id): {
+                "status": "closed",
+                "number": 31,
+                "html_url": "https://github.com/acme/widgets/pull/31",
+            },
+        }
+
+    @pytest.mark.django_db
+    def test_aggregation_runs_in_single_query(
+        self, session_client, project, config, repo_link, issue, states, create_user
+    ):
+        for index in range(5):
+            extra_issue = Issue(
+                name=f"Issue {index}",
+                workspace=project.workspace,
+                project=project,
+                state=states["backlog"],
+            )
+            extra_issue.save(created_by_id=create_user.id)
+            pr = GithubPullRequest.objects.create(
+                project=project,
+                workspace=project.workspace,
+                repository=repo_link,
+                number=index + 1,
+                title=f"PR {index + 1}",
+                state="open",
+                html_url=f"https://github.com/acme/widgets/pull/{index + 1}",
+            )
+            pr.issues.add(issue)
+            pr.issues.add(extra_issue)
+
+        with CaptureQueriesContext(connection) as queries:
+            response = session_client.get(self._url(project.workspace, project))
+
+        assert response.status_code == status.HTTP_200_OK
+        assert len(response.json()["issue_pr_statuses"]) == 6
+        pr_queries = [
+            query["sql"]
+            for query in queries.captured_queries
+            if "github_pull_requests_issues" in query["sql"]
+        ]
+        assert len(pr_queries) == 1
+
+    @pytest.mark.django_db
+    def test_returns_empty_when_integration_is_not_connected(
+        self, session_client, project, issue
+    ):
+        response = session_client.get(self._url(project.workspace, project))
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == {
+            "integration_connected": False,
+            "issue_pr_statuses": {},
+        }
+
+    @pytest.mark.django_db
+    def test_returns_empty_when_integration_is_inactive(
+        self, session_client, project, config, repo_link, issue
+    ):
+        pr = GithubPullRequest.objects.create(
+            project=project,
+            workspace=project.workspace,
+            repository=repo_link,
+            number=7,
+            title="PR 7",
+            state="open",
+            html_url="https://github.com/acme/widgets/pull/7",
+        )
+        pr.issues.add(issue)
+        config.is_active = False
+        config.save()
+
+        response = session_client.get(self._url(project.workspace, project))
+        assert response.status_code == status.HTTP_200_OK
+        assert response.json() == {
+            "integration_connected": False,
+            "issue_pr_statuses": {},
+        }
+
+    @pytest.mark.django_db
+    def test_permissions_allow_guest_and_reject_non_member(
+        self, project, issue, db, workspace
+    ):
+        guest = User.objects.create(
+            email="guest@plane.so", username="guest", first_name="G", last_name="U"
+        )
+        guest.set_password("pw")
+        guest.save()
+        WorkspaceMember.objects.create(workspace=workspace, member=guest, role=5)
+        ProjectMember.objects.create(project=project, member=guest, workspace=workspace, role=5)
+        guest_response = _client_for(guest).get(self._url(workspace, project))
+        assert guest_response.status_code == status.HTTP_200_OK
+
+        outsider = User.objects.create(
+            email="outsider@plane.so", username="outsider", first_name="O", last_name="U"
+        )
+        outsider.set_password("pw")
+        outsider.save()
+        outsider_response = _client_for(outsider).get(self._url(workspace, project))
+        assert outsider_response.status_code == status.HTTP_403_FORBIDDEN

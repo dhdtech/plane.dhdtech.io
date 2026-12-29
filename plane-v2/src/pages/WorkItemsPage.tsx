@@ -1,17 +1,22 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Bug,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Filter,
   GanttChart as GanttIcon,
   LayoutGrid,
   List,
+  Palette,
   Plus,
   Save,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Table2,
+  Wrench,
   X,
 } from "lucide-react";
 import { KanbanBoard } from "@ds/kanban-board/KanbanBoard";
@@ -33,7 +38,7 @@ import {
   type ViewMode,
 } from "../app/views";
 import { IssueDetailPage } from "./IssueDetailPage";
-import { TicketTypeIcon } from "../components/TicketTypeIcon";
+import { TicketTypeIcon, resolveTicketType } from "../components/TicketTypeIcon";
 import {
   formatRelative,
   groupBySameStateParent,
@@ -43,6 +48,7 @@ import {
   priorityLabel,
 } from "../app/util";
 import { usePlane } from "../app/workspace";
+import { getProjectIssuePrStatus, type GitHubIssuePrStatusEntry } from "../api/github";
 import {
   createIssue,
   getProjectBundle,
@@ -61,6 +67,7 @@ import type {
   PlanePage,
   PlaneProjectMember,
   PlaneState,
+  PlaneTicketType,
 } from "../api/types";
 import {
   AvatarChip,
@@ -71,6 +78,44 @@ import {
   PriorityBadge,
   StatusBadge,
 } from "../components/ui";
+
+const RIBBON_TYPE_COLORS: Record<string, string> = {
+  bug: "#ef4444",
+  feature: "#3b82f6",
+  design: "#a855f7",
+  docs: "#10b981",
+  chore: "#f59e0b",
+  improvement: "#06b6d4",
+};
+
+function ribbonTypeMeta(
+  typeId: string | null | undefined,
+  ticketTypesById: Record<string, PlaneTicketType>,
+): { color: string; icon: React.ReactNode } {
+  const resolved = resolveTicketType(typeId, ticketTypesById);
+  const name = resolved.name.trim().toLowerCase();
+  const type = typeId ? ticketTypesById?.[typeId] : undefined;
+  const rawLogoColor = (type?.logo_props as { icon?: { color?: unknown } } | null | undefined)?.icon?.color;
+  const logoColor =
+    typeof rawLogoColor === "string" && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(rawLogoColor.trim())
+      ? rawLogoColor.trim()
+      : null;
+  let key: keyof typeof RIBBON_TYPE_COLORS | "generic" = "generic";
+  if (name.includes("bug")) key = "bug";
+  else if (name.includes("feature")) key = "feature";
+  else if (name.includes("design")) key = "design";
+  else if (name.includes("doc")) key = "docs";
+  else if (name.includes("chore")) key = "chore";
+  else if (name.includes("improvement")) key = "improvement";
+  const color = (key !== "generic" ? RIBBON_TYPE_COLORS[key] : null) ?? logoColor ?? resolved.color;
+  let icon: React.ReactNode = <List size={10} aria-hidden="true" />;
+  if (key === "bug") icon = <Bug size={10} aria-hidden="true" />;
+  else if (key === "design") icon = <Palette size={10} aria-hidden="true" />;
+  else if (key === "docs") icon = <FileText size={10} aria-hidden="true" />;
+  else if (key === "chore") icon = <Wrench size={10} aria-hidden="true" />;
+  else if (key === "improvement") icon = <Sparkles size={10} aria-hidden="true" />;
+  return { color, icon };
+}
 
 const VIEWS: Array<{ id: ViewMode; label: string; icon: React.ReactNode }> = [
   { id: "board", label: "Board", icon: <LayoutGrid size={13} aria-hidden="true" /> },
@@ -166,6 +211,7 @@ export function WorkItemsPage() {
   const [display, setDisplay] = useState<DisplayOptions>(initialAddress.display);
   const [sortBy, setSortBy] = useState<SortField>(initialAddress.sortBy);
   const [sortDir, setSortDir] = useState<"asc" | "desc">(initialAddress.sortDir);
+  const [issuePrStatus, setIssuePrStatus] = useState<Record<string, GitHubIssuePrStatusEntry>>({});
   const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(() => {
     try {
       return localStorage.getItem("plane:board:always-show-statuses") !== "false";
@@ -315,6 +361,26 @@ export function WorkItemsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    if (!workspace || !project || view !== "board") {
+      setIssuePrStatus({});
+      return () => {
+        active = false;
+      };
+    }
+    getProjectIssuePrStatus(workspace.slug, project.id)
+      .then((map) => {
+        if (active) setIssuePrStatus(map);
+      })
+      .catch(() => {
+        if (active) setIssuePrStatus({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace, project, view]);
 
   useEffect(() => {
     if (createSignal > 0) {
@@ -829,6 +895,7 @@ export function WorkItemsPage() {
     wipLimit: null,
     collapsed: false,
     count: sortedFiltered.filter((i) => i.state_id === state.id).length,
+    color: state.color,
   }));
   const columns = allColumns.filter(
     (column) => alwaysShowStatuses || column.count > 0 || expandedEmptyStatuses.has(column.id)
@@ -845,6 +912,8 @@ export function WorkItemsPage() {
         `${member.member.first_name ?? ""} ${member.member.last_name ?? ""}`.trim() ||
         member.member.email
       : null;
+    const pr = issuePrStatus[issue.id];
+    const typeMeta = ribbonTypeMeta(issue.type_id, ticketTypesById);
     return {
       id: issue.id,
       label: issue.name,
@@ -856,6 +925,13 @@ export function WorkItemsPage() {
       blocked: false,
       leading: ticketIcon(issue.type_id, 16),
       estimate: boardEstimate(issue),
+      typeColor: typeMeta.color,
+      typeIcon: typeMeta.icon,
+      keyLabel: `${project.identifier}-${issue.sequence_id}`,
+      prStatus: pr?.status ?? null,
+      prLabel: pr
+        ? `Pull request${pr.number ? ` #${pr.number}` : ""} ${pr.status}${pr.title ? ` · ${pr.title}` : ""}`
+        : null,
     };
   });
   const boardSubIssues = boardGroups.visible.flatMap((parent) =>
@@ -1357,6 +1433,7 @@ export function WorkItemsPage() {
               subIssues={boardSubIssues}
               quickAdd
               fillHeight
+              ribbon
               onMove={(moved) => {
                 void moveCard(moved);
               }}

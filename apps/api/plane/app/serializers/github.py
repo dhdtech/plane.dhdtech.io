@@ -249,6 +249,49 @@ def _empty_issue_development_payload():
     }
 
 
+_PR_STATUS_PRECEDENCE = {"open": 0, "merged": 1, "closed": 2}
+
+
+def _pull_request_status(state, merged):
+    if state == "open":
+        return "open"
+    if merged or state == "merged":
+        return "merged"
+    return "closed"
+
+
+def serialize_issue_pr_statuses(project, config):
+    if config is None:
+        return {"integration_connected": False, "issue_pr_statuses": {}}
+
+    rows = (
+        GithubPullRequest.objects.filter(
+            project_id=project.id,
+            workspace_id=project.workspace_id,
+            deleted_at__isnull=True,
+            issues__project_id=project.id,
+            issues__workspace_id=project.workspace_id,
+            issues__deleted_at__isnull=True,
+        )
+        .order_by(F("github_updated_at").desc(nulls_last=True), "-created_at")
+        .values_list("issues__id", "state", "merged", "number", "html_url")
+    )
+    issue_pr_statuses = {}
+    for issue_id, state, merged, number, html_url in rows:
+        status = _pull_request_status(state, merged)
+        current = issue_pr_statuses.get(str(issue_id))
+        if (
+            current is None
+            or _PR_STATUS_PRECEDENCE[status] < _PR_STATUS_PRECEDENCE[current["status"]]
+        ):
+            issue_pr_statuses[str(issue_id)] = {
+                "status": status,
+                "number": number,
+                "html_url": html_url,
+            }
+    return {"integration_connected": True, "issue_pr_statuses": issue_pr_statuses}
+
+
 def serialize_issue_development(issue, config):
     if config is None:
         return _empty_issue_development_payload()

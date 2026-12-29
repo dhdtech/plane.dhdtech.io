@@ -13,8 +13,13 @@ const MESSAGES = {
   cancelled: 'Move cancelled. {label} returned to {column}.',
 } as const;
 
-export interface BoardColumn { id: string; label: string; state: string; wipLimit: number | null; collapsed: boolean; count: number }
-export interface BoardCard { id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean; leading?: ReactNode; estimate?: ReactNode }
+export interface BoardColumn { id: string; label: string; state: string; wipLimit: number | null; collapsed: boolean; count: number; color?: string }
+export interface BoardCard {
+  id: string; label: string; columnId: string; laneId: string | null; order: number; actor: unknown; overdue: boolean; blocked: boolean;
+  leading?: ReactNode; estimate?: ReactNode;
+  typeColor?: string | null; typeIcon?: ReactNode; keyLabel?: string | null;
+  prStatus?: 'open' | 'merged' | 'closed' | null; prLabel?: string | null;
+}
 export interface KBProps extends Host {
   id: string; columns: readonly BoardColumn[]; cards: readonly BoardCard[]; lanes: readonly { id: string; label: string }[];
   keyboardMove: boolean; saving: boolean; error: string | null;

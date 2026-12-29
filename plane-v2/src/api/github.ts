@@ -282,3 +282,68 @@ export function createIssueBranch(
 ): Promise<GitHubBranch> {
   return apiPost<GitHubBranch>(`${issueBase(slug, projectId, issueId)}branches/`, body);
 }
+
+
+export type GitHubIssuePrStatus = 'open' | 'merged' | 'closed';
+
+export interface GitHubIssuePrStatusEntry {
+  status: GitHubIssuePrStatus;
+  number?: number | null;
+  title?: string | null;
+  url?: string | null;
+}
+
+export type GitHubIssuePrStatusMap = Record<string, GitHubIssuePrStatusEntry>;
+
+interface GitHubIssuePrStatusResponse {
+  integration_connected: boolean;
+  issue_pr_statuses: Record<
+    string,
+    {
+      status: string;
+      number?: number | null;
+      html_url?: string | null;
+    }
+  >;
+}
+
+function normalizeIssuePrStatus(value: unknown): GitHubIssuePrStatus | null {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'open') return 'open';
+  if (normalized === 'merged') return 'merged';
+  if (normalized === 'closed') return 'closed';
+  return null;
+}
+
+/**
+ * Project-level map of issue id -> linked pull request status. Returns an empty map when the
+ * integration is disconnected, the endpoint fails, or the payload is malformed, so board indicators hide cleanly.
+ */
+export async function getProjectIssuePrStatus(
+  slug: string,
+  projectId: string,
+): Promise<GitHubIssuePrStatusMap> {
+  try {
+    const payload = await apiGet<GitHubIssuePrStatusResponse>(
+      `${projectBase(slug, projectId)}issue-pr-status/`,
+    );
+    if (!payload || payload.integration_connected !== true) return {};
+    const statuses = payload.issue_pr_statuses;
+    if (!statuses || typeof statuses !== 'object') return {};
+    const out: GitHubIssuePrStatusMap = {};
+    for (const [issueId, raw] of Object.entries(statuses)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const status = normalizeIssuePrStatus(raw.status);
+      if (!status) continue;
+      out[issueId] = {
+        status,
+        number: typeof raw.number === 'number' ? raw.number : null,
+        url: typeof raw.html_url === 'string' ? raw.html_url : null,
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
