@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, ExternalLink, GitPullRequest, RefreshCw, Trash2 } from "lucide-react";
+import { BookOpen, Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { Badge } from "@ds/badge/Badge";
 import { Button } from "@ds/button/Button";
+import { ConfirmDialog } from "@ds/confirm-dialog/ConfirmDialog";
+import { Dialog } from "@ds/dialog/Dialog";
+import { EmptyState } from "@ds/empty-state/EmptyState";
+import { IconButton } from "@ds/icon-button/IconButton";
 import { InlineAlert } from "@ds/inline-alert/InlineAlert";
+import { InputSelect } from "@ds/input-select/InputSelect";
+import { InputText } from "@ds/input-text/InputText";
+import { PasswordField } from "@ds/password-field/PasswordField";
+import { ToggleSwitch } from "@ds/toggle-switch/ToggleSwitch";
 import { formatRelative, initialsOf, safeExternalUrl } from "../app/util";
 import {
   connectGitHub,
@@ -16,7 +24,6 @@ import {
   type GitHubAutomation,
   type GitHubAvailableRepository,
   type GitHubIntegrationStatus,
-  type GitHubLinkRepositoryResponse,
   type GitHubRepositoryLink,
   type GitHubSyncRepositoryResult,
 } from "../api/github";
@@ -29,11 +36,29 @@ interface AutomationDraft {
   branch_template: string;
 }
 
-interface PanelNotice {
-  tone: "success" | "warning" | "error";
-  title?: string;
+interface WebhookSetup {
+  repoName: string;
+  endpoint: string;
+  secret: string;
+  events: string[];
+}
+
+interface SyncNotice {
+  tone: "success" | "warning";
   text: string;
 }
+
+const WEBHOOK_EVENTS = [
+  "push",
+  "pull_request",
+  "pull_request_review",
+  "check_run",
+  "check_suite",
+  "workflow_run",
+  "deployment_status",
+  "deployment",
+  "create",
+];
 
 function toAutomationDraft(automation: Partial<GitHubAutomation> | null | undefined): AutomationDraft {
   return {
@@ -72,14 +97,20 @@ export function GitHubIntegrationPanel({
   const [tokenEditValue, setTokenEditValue] = useState("");
   const [tokenSaving, setTokenSaving] = useState(false);
   const [tokenEditError, setTokenEditError] = useState<string | null>(null);
+
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+  const [disconnectError, setDisconnectError] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
 
-  const [notice, setNotice] = useState<PanelNotice | null>(null);
+  const [notice, setNotice] = useState<SyncNotice | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncingAll, setSyncingAll] = useState(false);
+  const [syncOutcomes, setSyncOutcomes] = useState<Record<string, GitHubSyncRepositoryResult>>({});
+
+  const [unlinkTarget, setUnlinkTarget] = useState<GitHubRepositoryLink | null>(null);
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
-  const [syncResults, setSyncResults] = useState<GitHubSyncRepositoryResult[] | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -90,17 +121,18 @@ export function GitHubIntegrationPanel({
   const [selectedRepoKey, setSelectedRepoKey] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
-  const [linkResult, setLinkResult] = useState<GitHubLinkRepositoryResponse | null>(null);
   const availableSeq = useRef(0);
+
+  const [webhookSetup, setWebhookSetup] = useState<WebhookSetup | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState(false);
+  const copyTimer = useRef<number | null>(null);
 
   const [automationDraft, setAutomationDraft] = useState<AutomationDraft>(() => toAutomationDraft(null));
   const [savingAutomation, setSavingAutomation] = useState(false);
   const [automationError, setAutomationError] = useState<string | null>(null);
   const [automationSaved, setAutomationSaved] = useState(false);
   const automationServerRef = useRef("");
-
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const copyTimer = useRef<number | null>(null);
 
   const load = useCallback(
     async (silent = false) => {
@@ -119,7 +151,7 @@ export function GitHubIntegrationPanel({
         setLoadError(null);
       } catch (err) {
         if (reqId !== requestSeq.current) return;
-        const message = err instanceof Error ? err.message : "Could not load GitHub integration.";
+        const message = err instanceof Error ? err.message : "Could not load GitHub.";
         if (silent) setActionError(message);
         else setLoadError(message);
       } finally {
@@ -143,16 +175,21 @@ export function GitHubIntegrationPanel({
     setTokenEditOpen(false);
     setTokenEditValue("");
     setTokenEditError(null);
+    setDisconnectOpen(false);
+    setDisconnectError(null);
     setNotice(null);
     setActionError(null);
-    setSyncResults(null);
+    setSyncOutcomes({});
+    setUnlinkTarget(null);
+    setUnlinkError(null);
     setAddOpen(false);
     setSearch("");
     setAvailable(null);
     setAvailableError(null);
     setSelectedRepoKey(null);
     setLinkError(null);
-    setLinkResult(null);
+    setWebhookSetup(null);
+    setCopyError(false);
     setAutomationError(null);
     setAutomationSaved(false);
     automationServerRef.current = "";
@@ -205,21 +242,48 @@ export function GitHubIntegrationPanel({
   }, [addOpen, search, searchNonce, loadAvailable]);
 
   const copyValue = async (key: string, value: string) => {
+    setCopyError(false);
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
       if (copyTimer.current) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      setActionError("Could not copy to clipboard.");
+      setCopyError(true);
     }
+  };
+
+  const closeAddDialog = () => {
+    setAddOpen(false);
+    setSearch("");
+    setSelectedRepoKey(null);
+    setLinkError(null);
+    setAvailable(null);
+    setAvailableError(null);
+  };
+
+  const closeTokenDialog = () => {
+    setTokenEditOpen(false);
+    setTokenEditValue("");
+    setTokenEditError(null);
+  };
+
+  const openWebhookForRepo = (repo: GitHubRepositoryLink) => {
+    setCopiedKey(null);
+    setCopyError(false);
+    setWebhookSetup({
+      repoName: repo.full_name,
+      endpoint: status?.webhook_endpoint ?? "",
+      secret: status?.webhook_secret ?? "",
+      events: WEBHOOK_EVENTS,
+    });
   };
 
   const handleConnect = async (event: FormEvent) => {
     event.preventDefault();
     const value = token.trim();
     if (!value) {
-      setConnectError("Enter a GitHub personal access token.");
+      setConnectError("Enter a personal access token.");
       return;
     }
     setConnecting(true);
@@ -229,19 +293,17 @@ export function GitHubIntegrationPanel({
       setStatus(next);
       automationServerRef.current = "";
       setToken("");
-      setNotice({ tone: "success", text: "GitHub connected." });
     } catch (err) {
-      setConnectError(err instanceof Error ? err.message : "Could not connect GitHub.");
+      setConnectError(err instanceof Error ? err.message : "Could not connect.");
     } finally {
       setConnecting(false);
     }
   };
 
-  const handleUpdateToken = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleUpdateToken = async () => {
     const value = tokenEditValue.trim();
     if (!value) {
-      setTokenEditError("Enter a GitHub personal access token.");
+      setTokenEditError("Enter a personal access token.");
       return;
     }
     setTokenSaving(true);
@@ -249,24 +311,17 @@ export function GitHubIntegrationPanel({
     try {
       const next = await connectGitHub(workspaceSlug, projectId, value);
       setStatus(next);
-      setTokenEditOpen(false);
-      setTokenEditValue("");
-      setNotice({ tone: "success", text: "GitHub token updated." });
+      closeTokenDialog();
     } catch (err) {
-      setTokenEditError(err instanceof Error ? err.message : "Could not update token.");
+      setTokenEditError(err instanceof Error ? err.message : "Could not save token.");
     } finally {
       setTokenSaving(false);
     }
   };
 
   const handleDisconnect = async () => {
-    const confirmed = window.confirm(
-      "Disconnect GitHub from this project?\n\nThis removes the stored token, unlinks the project's repositories, and stops syncing pull requests, commits and branches. Existing links on work items stay as recorded.",
-    );
-    if (!confirmed) return;
+    setDisconnectError(null);
     setDisconnecting(true);
-    setActionError(null);
-    setNotice(null);
     try {
       await disconnectGitHub(workspaceSlug, projectId);
       setStatus((prev) =>
@@ -289,12 +344,15 @@ export function GitHubIntegrationPanel({
           : prev,
       );
       automationServerRef.current = "";
-      setTokenEditOpen(false);
-      setSyncResults(null);
-      setLinkResult(null);
-      setNotice({ tone: "success", text: "GitHub disconnected from this project." });
+      closeTokenDialog();
+      setSyncOutcomes({});
+      setWebhookSetup(null);
+      closeAddDialog();
+      setUnlinkTarget(null);
+      setNotice(null);
+      setDisconnectOpen(false);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not disconnect GitHub.");
+      setDisconnectError(err instanceof Error ? err.message : "Could not disconnect.");
     } finally {
       setDisconnecting(false);
     }
@@ -308,23 +366,26 @@ export function GitHubIntegrationPanel({
     try {
       const result = await syncGitHub(workspaceSlug, projectId, repo?.id);
       const rows = Array.isArray(result?.repositories) ? result.repositories : [];
-      setSyncResults(rows);
+      setSyncOutcomes((prev) => {
+        const next = { ...prev };
+        for (const row of rows) next[row.id] = row;
+        return next;
+      });
       const failed = rows.filter((row) => row.error);
       if (failed.length) {
         setNotice({
           tone: "warning",
-          title: "Sync completed with errors",
-          text: failed.map((row) => `${row.full_name}: ${row.error}`).join(" "),
+          text: `Sync finished with ${failed.length} ${failed.length === 1 ? "error" : "errors"}`,
         });
       } else {
         setNotice({
           tone: "success",
-          text: repo ? `Synced ${repo.full_name}.` : "Synced all linked repositories.",
+          text: `Synced ${rows.length} ${rows.length === 1 ? "repository" : "repositories"}`,
         });
       }
       await load(true);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not sync repositories.");
+      setActionError(err instanceof Error ? err.message : "Could not sync.");
     } finally {
       if (repo) setSyncingId(null);
       else setSyncingAll(false);
@@ -332,23 +393,23 @@ export function GitHubIntegrationPanel({
   };
 
   const handleUnlinkRepo = async (repo: GitHubRepositoryLink) => {
-    const confirmed = window.confirm(
-      `Unlink ${repo.full_name}?\n\nSync for this repository stops. Work item links to its pull requests, commits and branches stay as recorded.`,
-    );
-    if (!confirmed) return;
     setUnlinkingId(repo.id);
-    setActionError(null);
-    setNotice(null);
+    setUnlinkError(null);
     try {
       await unlinkGitHubRepository(workspaceSlug, projectId, repo.id);
       setStatus((prev) =>
         prev ? { ...prev, repositories: prev.repositories.filter((entry) => entry.id !== repo.id) } : prev,
       );
-      setSyncResults((prev) => (prev ? prev.filter((row) => row.id !== repo.id) : prev));
-      setNotice({ tone: "success", text: `${repo.full_name} unlinked.` });
+      setSyncOutcomes((prev) => {
+        if (!(repo.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[repo.id];
+        return next;
+      });
+      setUnlinkTarget(null);
       await load(true);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not unlink repository.");
+      setUnlinkError(err instanceof Error ? err.message : "Could not unlink.");
     } finally {
       setUnlinkingId(null);
     }
@@ -357,16 +418,13 @@ export function GitHubIntegrationPanel({
   const selectedRepo =
     available?.find((repo) => repoOptionKey(repo) === selectedRepoKey) ?? null;
 
-  const handleLinkRepo = async (event: FormEvent) => {
-    event.preventDefault();
+  const handleLinkRepo = async () => {
     if (!selectedRepo) {
-      setLinkError("Select a repository to link.");
+      setLinkError("Select a repository.");
       return;
     }
     setLinkBusy(true);
     setLinkError(null);
-    setLinkResult(null);
-    setNotice(null);
     setActionError(null);
     try {
       const result = await linkGitHubRepository(workspaceSlug, projectId, {
@@ -374,12 +432,17 @@ export function GitHubIntegrationPanel({
         owner: selectedRepo.owner,
         name: selectedRepo.name,
       });
-      setLinkResult(result);
-      setSelectedRepoKey(null);
-      setAddOpen(false);
-      setAvailable(null);
-      if (!result.webhook_error && !result.manual_webhook) {
-        setNotice({ tone: "success", text: `${selectedRepo.full_name} linked. Webhook configured.` });
+      closeAddDialog();
+      if (result.webhook_error || result.manual_webhook) {
+        const manual = result.manual_webhook;
+        setCopiedKey(null);
+        setCopyError(false);
+        setWebhookSetup({
+          repoName: result.repository?.full_name ?? selectedRepo.full_name,
+          endpoint: manual?.endpoint ?? status?.webhook_endpoint ?? "",
+          secret: manual?.secret ?? status?.webhook_secret ?? "",
+          events: manual?.events ?? WEBHOOK_EVENTS,
+        });
       }
       await load(true);
     } catch (err) {
@@ -392,6 +455,7 @@ export function GitHubIntegrationPanel({
   const updateAutomation = (patch: Partial<AutomationDraft>) => {
     setAutomationDraft((prev) => ({ ...prev, ...patch }));
     setAutomationSaved(false);
+    setAutomationError(null);
   };
 
   const handleSaveAutomation = async (event: FormEvent) => {
@@ -411,604 +475,710 @@ export function GitHubIntegrationPanel({
       setStatus(updated);
       setAutomationSaved(true);
     } catch (err) {
-      setAutomationError(err instanceof Error ? err.message : "Could not save automation settings.");
+      setAutomationError(err instanceof Error ? err.message : "Could not save changes.");
     } finally {
       setSavingAutomation(false);
     }
   };
 
-  const stateSelect = (
-    id: string,
-    label: string,
-    value: string,
-    onChange: (next: string) => void,
-    states: GitHubIntegrationStatus["available_states"],
-  ) => (
-    <div className="form-field">
-      <label htmlFor={id}>{label}</label>
-      <select
-        id={id}
-        className="state-select gh-select-full"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">No automatic change</option>
-        {states.map((state) => (
-          <option key={state.id} value={state.id}>
-            {state.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
+  const handleResetAutomation = () => {
+    setAutomationDraft(toAutomationDraft(status?.automation));
+    setAutomationError(null);
+    setAutomationSaved(false);
+  };
 
-  const manualWebhook = linkResult?.manual_webhook ?? null;
-  const needsManualWebhook = Boolean(linkResult && (linkResult.webhook_error || manualWebhook));
+  const serverAutomation = toAutomationDraft(status?.automation);
+  const automationDirty =
+    automationDraft.on_pr_open_state_id !== serverAutomation.on_pr_open_state_id ||
+    automationDraft.on_pr_merge_state_id !== serverAutomation.on_pr_merge_state_id ||
+    automationDraft.on_pr_close_state_id !== serverAutomation.on_pr_close_state_id ||
+    automationDraft.smart_commands_enabled !== serverAutomation.smart_commands_enabled ||
+    automationDraft.branch_template !== serverAutomation.branch_template;
+
+  const stateOptions = [
+    { value: "", label: "No change" },
+    ...(status?.available_states ?? []).map((state) => ({ value: state.id, label: state.name })),
+  ];
   const linkedRepos = status?.repositories ?? [];
-  const availableStates = status?.available_states ?? [];
+  const webhookIssues = linkedRepos.filter((repo) => !repo.webhook_active).length;
+  const latestSync = linkedRepos.reduce<string | null>((latest, repo) => {
+    if (!repo.last_synced_at) return latest;
+    if (!latest) return repo.last_synced_at;
+    return Date.parse(repo.last_synced_at) > Date.parse(latest) ? repo.last_synced_at : latest;
+  }, null);
+  const lastSyncShort = latestSync ? formatRelative(latestSync).replace(" ago", "") : "—";
+
+  if (!canManage) {
+    return (
+      <section className="gh-panel" aria-label="GitHub">
+        <InlineAlert tone="info" title="Project admin access is required to manage GitHub." />
+      </section>
+    );
+  }
 
   return (
-    <section className="card stack gh-panel" aria-labelledby="gh-panel-title">
-      <div className="section-row gh-panel-head">
-        <div>
-          <h2 className="card-title" id="gh-panel-title">
-            <GitPullRequest size={16} aria-hidden="true" /> GitHub
-          </h2>
-          <p className="card-sub">Connect GitHub to link commits and pull requests to work items in this project.</p>
-        </div>
-        {canManage && status?.connected ? (
+    <section className="gh-panel" aria-label="GitHub">
+      {loading && !status ? (
+        <p className="muted gh-loading" role="status" aria-busy="true">
+          Loading GitHub…
+        </p>
+      ) : loadError && !status ? (
+        <div className="flex flex-col items-start gap-3">
+          <InlineAlert tone="error" title="Couldn't load GitHub" description={loadError} />
           <Button
             variant="secondary"
             size="sm"
-            disabled={refreshing}
             onClick={() => {
-              void load(true);
+              void load();
             }}
           >
-            <RefreshCw size={14} aria-hidden="true" /> {refreshing ? "Refreshing…" : "Refresh"}
+            Retry
           </Button>
-        ) : null}
-      </div>
-
-      {!canManage ? (
-        <InlineAlert
-          tone="info"
-          title="Admin access required"
-          description="Only project admins can connect GitHub or change integration settings. Ask a project admin to manage this integration."
-        />
-      ) : loading && !status ? (
-        <p className="muted gh-loading" role="status" aria-busy="true">
-          Loading GitHub integration…
-        </p>
-      ) : loadError && !status ? (
-        <div className="stack" style={{ gap: 10 }}>
-          <InlineAlert tone="error" title="Could not load GitHub integration" description={loadError} />
-          <div>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                void load();
-              }}
-            >
-              <RefreshCw size={14} aria-hidden="true" /> Retry
-            </Button>
-          </div>
         </div>
       ) : status ? (
-        <>
-          {notice ? <InlineAlert tone={notice.tone} title={notice.title} description={notice.text} /> : null}
-          {actionError ? <InlineAlert tone="error" title="GitHub action failed" description={actionError} /> : null}
-          {status.last_error ? (
-            <InlineAlert tone="warning" title="GitHub reported an error" description={status.last_error} />
-          ) : null}
-
-          {!status.connected ? (
-            <div className="gh-disconnected stack">
-              <p className="gh-intro">
-                Connect a GitHub account to auto-link commits and pull requests to work items in this project.
-              </p>
-              <form className="stack gh-form" onSubmit={handleConnect}>
-                <div className="form-field">
-                  <label htmlFor="gh-token-input">GitHub personal access token</label>
-                  <input
-                    id="gh-token-input"
-                    className="field-input"
-                    type="password"
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="ghp_…"
-                    value={token}
-                    disabled={connecting}
-                    aria-describedby="gh-token-help"
-                    aria-invalid={connectError ? true : undefined}
-                    onChange={(event) => setToken(event.target.value)}
-                  />
+        <div className="gh-console">
+          <aside className="gh-rail" aria-label="GitHub connection">
+            <div className="gh-rail-card">
+              <div className="gh-acct-head">
+                <div className="gh-brand">
+                  <span className="gh-brand-logo" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22" />
+                    </svg>
+                  </span>
+                  GitHub
                 </div>
-                <div className="gh-help" id="gh-token-help">
-                  <p className="gh-help-title">Required token permissions</p>
-                  <ul className="gh-permissions">
-                    <li>
-                      <strong>Contents:</strong> read/write (branch creation)
-                    </li>
-                    <li>
-                      <strong>Pull requests:</strong> read
-                    </li>
-                    <li>
-                      <strong>Checks</strong> and <strong>Commit statuses:</strong> read
-                    </li>
-                    <li>
-                      <strong>Webhooks:</strong> read/write
-                    </li>
-                    <li>
-                      <strong>Metadata:</strong> read
-                    </li>
-                  </ul>
-                </div>
-                {connectError ? (
-                  <InlineAlert tone="error" title="Could not connect GitHub" description={connectError} />
-                ) : null}
-                <div className="row">
-                  <Button type="submit" loading={connecting} disabled={connecting || !token.trim()}>
-                    Connect GitHub
-                  </Button>
-                </div>
-              </form>
-            </div>
-          ) : (
-            <>
-              <div className="gh-account-row">
-                <span className="gh-avatar" aria-hidden="true">
-                  {initialsOf(status.account?.name || status.account?.login || "GitHub")}
-                </span>
-                <div className="gh-account-main">
-                  <strong>{status.account?.login ?? "GitHub account"}</strong>
-                  {status.account?.name ? <span className="muted">{status.account.name}</span> : null}
-                  {status.token_masked ? (
-                    <span className="muted">
-                      Token <code className="mono gh-token-mask">{status.token_masked}</code>
-                    </span>
-                  ) : null}
-                </div>
-                <div className="gh-account-actions">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setTokenEditOpen((open) => !open);
-                      setTokenEditError(null);
-                    }}
-                  >
-                    {tokenEditOpen ? "Close" : "Update token"}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    loading={disconnecting}
-                    disabled={disconnecting}
-                    onClick={() => {
-                      void handleDisconnect();
-                    }}
-                  >
-                    Disconnect
-                  </Button>
-                </div>
+                <Badge
+                  tone={status.connected ? "success" : "neutral"}
+                  size="sm"
+                  label={status.connected ? "Connected" : "Not connected"}
+                />
               </div>
 
-              {tokenEditOpen ? (
-                <form className="stack gh-inline-form" onSubmit={handleUpdateToken}>
-                  <div className="form-field">
-                    <label htmlFor="gh-token-update">New GitHub personal access token</label>
-                    <input
-                      id="gh-token-update"
-                      className="field-input"
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="ghp_…"
-                      value={tokenEditValue}
-                      disabled={tokenSaving}
-                      aria-invalid={tokenEditError ? true : undefined}
-                      onChange={(event) => setTokenEditValue(event.target.value)}
-                    />
+              {status.connected ? (
+                <>
+                  <div className="gh-user-card">
+                    <span className="gh-avatar" aria-hidden="true">
+                      {initialsOf(status.account?.name || status.account?.login || "GitHub")}
+                    </span>
+                    <div className="gh-account-main">
+                      <strong>{status.account?.login ?? "GitHub"}</strong>
+                      <span>{status.account?.name || "GitHub account"}</span>
+                    </div>
                   </div>
-                  {tokenEditError ? (
-                    <InlineAlert tone="error" title="Could not update token" description={tokenEditError} />
+                  {status.token_masked ? (
+                    <div className="gh-token-line">
+                      <span>Token</span>
+                      <span className="mono">{status.token_masked}</span>
+                    </div>
                   ) : null}
-                  <div className="row">
-                    <Button type="submit" loading={tokenSaving} disabled={tokenSaving || !tokenEditValue.trim()}>
-                      Save token
-                    </Button>
+                  <div className="gh-rail-actions">
                     <Button
                       variant="secondary"
-                      disabled={tokenSaving}
+                      block
                       onClick={() => {
-                        setTokenEditOpen(false);
-                        setTokenEditValue("");
-                        setTokenEditError(null);
+                        closeTokenDialog();
+                        setTokenEditOpen(true);
                       }}
                     >
-                      Cancel
+                      Edit token
+                    </Button>
+                    <Button
+                      variant="danger"
+                      block
+                      loading={disconnecting}
+                      disabled={disconnecting}
+                      onClick={() => {
+                        setDisconnectError(null);
+                        setDisconnectOpen(true);
+                      }}
+                    >
+                      Disconnect
                     </Button>
                   </div>
-                </form>
+                  <div className="gh-rail-metrics">
+                    <div>
+                      <strong>{linkedRepos.length}</strong>
+                      <span>Repos</span>
+                    </div>
+                    <div>
+                      <strong>{webhookIssues}</strong>
+                      <span>Alerts</span>
+                    </div>
+                    <div>
+                      <strong>{lastSyncShort}</strong>
+                      <span>Last sync</span>
+                    </div>
+                  </div>
+                </>
               ) : null}
+            </div>
+            <div className="gh-rail-card gh-rail-note">
+              Connecting GitHub syncs commits, branches and pull request status onto linked work items.
+            </div>
+          </aside>
 
-              <div className="gh-section stack">
-                <div className="section-row">
+          <main className="gh-main">
+            {!status.connected ? (
+              <>
+                <div className="gh-hero">
                   <div>
-                    <h3 className="gh-section-title">Repositories</h3>
-                    <p className="card-sub">Repositories whose commits, branches and pull requests sync to this project.</p>
-                  </div>
-                  <div className="row gh-repo-actions">
-                    {linkedRepos.length > 1 ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={syncingAll}
-                        disabled={syncingAll || syncingId !== null}
-                        onClick={() => {
-                          void handleSync();
-                        }}
-                      >
-                        <RefreshCw size={14} aria-hidden="true" /> {syncingAll ? "Syncing…" : "Sync all"}
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setAddOpen((open) => !open);
-                        setLinkError(null);
-                        setSearch("");
-                      }}
-                    >
-                      {addOpen ? "Close" : "Add repository"}
-                    </Button>
+                    <h1>Connection</h1>
+                    <p>Connect GitHub to sync commits and pull requests.</p>
                   </div>
                 </div>
-
-                {needsManualWebhook && linkResult ? (
-                  <div className="gh-manual-webhook stack">
-                    <InlineAlert
-                      tone="warning"
-                      title="Webhook needs manual setup"
-                      description={
-                        linkResult.webhook_error ||
-                        `Automatic webhook creation for ${linkResult.repository?.full_name ?? "this repository"} failed. Add the webhook in GitHub to receive pull request and commit updates.`
-                      }
-                      dismissible
-                      onDismiss={() => setLinkResult(null)}
-                    />
-                    {manualWebhook ? (
-                      <div className="stack gh-webhook-details">
-                        <p className="gh-help">
-                          In <strong>{linkResult.repository?.full_name}</strong>, open Settings → Webhooks → Add
-                          webhook and use these values:
-                        </p>
-                        <div className="gh-code-field">
-                          <span className="gh-code-label">Payload URL</span>
-                          <code className="mono gh-code-value">{manualWebhook.endpoint}</code>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            aria-label="Copy webhook URL"
-                            onClick={() => {
-                              void copyValue("endpoint", manualWebhook.endpoint);
-                            }}
-                          >
-                            {copiedKey === "endpoint" ? (
-                              <Check size={14} aria-hidden="true" />
-                            ) : (
-                              <Copy size={14} aria-hidden="true" />
-                            )}
-                            {copiedKey === "endpoint" ? "Copied" : "Copy"}
-                          </Button>
-                        </div>
-                        <div className="gh-code-field">
-                          <span className="gh-code-label">Secret</span>
-                          <code className="mono gh-code-value">{manualWebhook.secret}</code>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            aria-label="Copy webhook secret"
-                            onClick={() => {
-                              void copyValue("secret", manualWebhook.secret);
-                            }}
-                          >
-                            {copiedKey === "secret" ? (
-                              <Check size={14} aria-hidden="true" />
-                            ) : (
-                              <Copy size={14} aria-hidden="true" />
-                            )}
-                            {copiedKey === "secret" ? "Copied" : "Copy"}
-                          </Button>
-                        </div>
-                        <div>
-                          <span className="gh-code-label">Events</span>
-                          <div className="row gh-events">
-                            {(manualWebhook.events ?? []).map((event) => (
-                              <Badge key={event} tone="neutral" variant="outlined" size="sm" label={event} />
-                            ))}
-                          </div>
-                        </div>
-                        <p className="gh-help">Set Content type to application/json and keep SSL verification enabled.</p>
-                      </div>
-                    ) : null}
+                <section className="gh-auto-card" aria-labelledby="gh-connection-title">
+                  <div className="gh-sec-title gh-auto-title">
+                    <h2 id="gh-connection-title">Connect account</h2>
+                    <Badge tone="neutral" size="sm" label="Not connected" />
                   </div>
-                ) : null}
-
-                {addOpen ? (
-                  <form className="stack gh-add-repo" onSubmit={handleLinkRepo}>
-                    <div className="gh-search-row">
-                      <div className="form-field gh-search-field">
-                        <label htmlFor="gh-repo-search">Search repositories</label>
-                        <input
-                          id="gh-repo-search"
-                          className="field-input"
-                          type="search"
-                          placeholder="Search by repo or owner…"
-                          value={search}
-                          onChange={(event) => setSearch(event.target.value)}
-                        />
-                      </div>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        loading={availableLoading}
-                        disabled={availableLoading}
-                        aria-label="Refresh repository list"
-                        onClick={() => setSearchNonce((value) => value + 1)}
-                      >
-                        <RefreshCw size={14} aria-hidden="true" /> Refresh
-                      </Button>
-                    </div>
-                    {availableError ? (
-                      <InlineAlert tone="error" title="Could not load repositories" description={availableError} />
+                  <form className="gh-form" onSubmit={handleConnect}>
+                    <PasswordField
+                      label="Personal access token"
+                      value={token}
+                      onChange={setToken}
+                      helper="Needs repository, pull request, checks, status, and webhook access."
+                      confirm={false}
+                      criteria={[]}
+                      autoComplete="off"
+                      disabled={connecting}
+                    />
+                    <details className="gh-disclosure">
+                      <summary>Required permissions</summary>
+                      <ul className="gh-permissions">
+                        <li>Repository contents: read/write</li>
+                        <li>Pull requests: read</li>
+                        <li>Checks and commit statuses: read</li>
+                        <li>Webhooks: read/write</li>
+                        <li>Metadata: read</li>
+                      </ul>
+                    </details>
+                    {connectError ? (
+                      <InlineAlert tone="error" title="Couldn't connect" description={connectError} />
                     ) : null}
-                    {availableLoading && !available ? (
-                      <p className="muted" role="status">
-                        Loading repositories…
-                      </p>
-                    ) : available && available.length === 0 ? (
-                      <p className="muted gh-available-empty">
-                        {search.trim() ? `No repositories match “${search.trim()}”.` : "No repositories available on this GitHub account."}
-                      </p>
-                    ) : available ? (
-                      <fieldset className="gh-available-list">
-                        <legend className="gh-code-label">Available repositories</legend>
-                        {available.map((repo) => {
-                          const key = repoOptionKey(repo);
-                          const disabled = repo.already_linked || linkBusy;
-                          return (
-                            <label
-                              key={key}
-                              className={`gh-repo-option${disabled ? " is-disabled" : ""}${selectedRepoKey === key ? " is-selected" : ""}`}
-                            >
-                              <input
-                                type="radio"
-                                name="gh-available-repo"
-                                value={key}
-                                checked={selectedRepoKey === key}
-                                disabled={disabled}
-                                onChange={() => setSelectedRepoKey(key)}
-                              />
-                              <span className="gh-repo-option-main">
-                                <span className="gh-repo-option-title">
-                                  <span className="mono">{repo.full_name}</span>
-                                  {repo.private ? (
-                                    <Badge tone="neutral" variant="outlined" size="sm" label="Private" />
-                                  ) : null}
-                                  {repo.already_linked ? (
-                                    <Badge tone="success" variant="subtle" size="sm" label="Already linked" />
-                                  ) : null}
-                                </span>
-                                {repo.description ? (
-                                  <span className="muted gh-repo-description">{repo.description}</span>
-                                ) : null}
-                                <span className="muted gh-repo-meta">
-                                  Default branch <span className="mono">{repo.default_branch}</span>
-                                </span>
-                              </span>
-                            </label>
-                          );
-                        })}
-                      </fieldset>
-                    ) : null}
-                    {linkError ? (
-                      <InlineAlert tone="error" title="Could not link repository" description={linkError} />
-                    ) : null}
-                    <div className="row">
-                      <Button type="submit" loading={linkBusy} disabled={linkBusy || !selectedRepo}>
-                        Link repository
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={linkBusy}
-                        onClick={() => {
-                          setAddOpen(false);
-                          setLinkError(null);
-                          setSelectedRepoKey(null);
-                        }}
-                      >
-                        Cancel
+                    <div className="gh-form-actions">
+                      <Button type="submit" variant="primary" loading={connecting} disabled={connecting || !token.trim()}>
+                        Connect
                       </Button>
                     </div>
                   </form>
-                ) : null}
-
-                {linkedRepos.length === 0 ? (
-                  <p className="muted gh-empty">No repositories linked yet. Add a repository to start syncing GitHub activity.</p>
-                ) : (
-                  <ul className="gh-repo-list">
-                    {linkedRepos.map((repo) => {
-                      const href = safeExternalUrl(repo.html_url);
-                      return (
-                        <li key={repo.id} className="gh-repo-row">
-                          <div className="gh-repo-main">
-                            <div className="gh-repo-title">
-                              {href ? (
-                                <a href={href} target="_blank" rel="noreferrer noopener" className="gh-repo-link">
-                                  <span className="mono">{repo.full_name}</span>
-                                  <ExternalLink size={12} aria-hidden="true" />
-                                </a>
-                              ) : (
-                                <span className="mono">{repo.full_name}</span>
-                              )}
-                              {repo.webhook_active ? (
-                                <Badge tone="success" variant="subtle" size="sm" label="Webhook active" />
-                              ) : (
-                                <Badge tone="warning" variant="subtle" size="sm" label="Webhook not configured" />
-                              )}
-                            </div>
-                            <div className="gh-repo-meta">
-                              <span>
-                                Default branch <span className="mono">{repo.default_branch}</span>
-                              </span>
-                              <span>
-                                {repo.last_synced_at
-                                  ? `Synced ${formatRelative(repo.last_synced_at)}`
-                                  : "Never synced"}
-                              </span>
-                            </div>
-                            {repo.last_error ? (
-                              <p className="gh-repo-error" role="status">
-                                {repo.last_error}
-                              </p>
-                            ) : null}
-                          </div>
-                          <div className="gh-repo-actions">
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              loading={syncingId === repo.id}
-                              disabled={syncingId !== null || syncingAll}
-                              onClick={() => {
-                                void handleSync(repo);
-                              }}
-                            >
-                              <RefreshCw size={14} aria-hidden="true" />
-                              {syncingId === repo.id ? "Syncing…" : "Sync now"}
-                            </Button>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              loading={unlinkingId === repo.id}
-                              disabled={unlinkingId !== null}
-                              aria-label={`Unlink ${repo.full_name}`}
-                              onClick={() => {
-                                void handleUnlinkRepo(repo);
-                              }}
-                            >
-                              <Trash2 size={14} aria-hidden="true" /> Unlink
-                            </Button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {syncResults && syncResults.length > 0 ? (
-                  <ul className="gh-sync-results" aria-label="Last sync results">
-                    {syncResults.map((row) => (
-                      <li key={row.id} className="gh-sync-row">
-                        <span className="mono">{row.full_name}</span>
-                        {row.error ? (
-                          <span className="gh-repo-error">{row.error}</span>
-                        ) : (
-                          <span className="muted">
-                            {row.pull_requests} PRs · {row.commits} commits · {row.branches} branches ·{" "}
-                            {row.checks} checks
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              <div className="gh-section stack">
-                <div>
-                  <h3 className="gh-section-title">Automation</h3>
-                  <p className="card-sub">Move linked work items automatically as pull requests change state.</p>
+                </section>
+                <p className="muted gh-connect-note">Repositories and automation will appear after connecting.</p>
+              </>
+            ) : (
+              <>
+                <div className="gh-hero">
+                  <div>
+                    <h1>Repositories</h1>
+                    <p>Link repositories to sync commits and pull requests.</p>
+                  </div>
                 </div>
-                <form className="stack gh-form" onSubmit={handleSaveAutomation}>
-                  <div className="gh-automation-grid">
-                    {stateSelect(
-                      "gh-pr-open-state",
-                      "When a pull request opens",
-                      automationDraft.on_pr_open_state_id,
-                      (next) => updateAutomation({ on_pr_open_state_id: next }),
-                      availableStates,
-                    )}
-                    {stateSelect(
-                      "gh-pr-merge-state",
-                      "When a pull request is merged",
-                      automationDraft.on_pr_merge_state_id,
-                      (next) => updateAutomation({ on_pr_merge_state_id: next }),
-                      availableStates,
-                    )}
-                    {stateSelect(
-                      "gh-pr-close-state",
-                      "When a pull request closes without merging",
-                      automationDraft.on_pr_close_state_id,
-                      (next) => updateAutomation({ on_pr_close_state_id: next }),
-                      availableStates,
-                    )}
+
+                <section aria-labelledby="gh-repositories-title">
+                  <div className="gh-sec-head">
+                    <div className="gh-sec-title">
+                      <h2 id="gh-repositories-title">Linked repositories</h2>
+                      <Badge tone="neutral" size="sm" label={`${linkedRepos.length} linked`} />
+                    </div>
+                    <div className="gh-toolbar">
+                      <div className="gh-action-pair">
+                        {linkedRepos.length > 1 ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={syncingAll}
+                            disabled={syncingAll || syncingId !== null}
+                            onClick={() => {
+                              void handleSync();
+                            }}
+                          >
+                            Sync all
+                          </Button>
+                        ) : null}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => {
+                            setLinkError(null);
+                            setAddOpen(true);
+                          }}
+                        >
+                          Add repo
+                        </Button>
+                      </div>
+                    </div>
                   </div>
 
-                  <label className="gh-checkbox-row" htmlFor="gh-smart-commands">
-                    <input
-                      id="gh-smart-commands"
-                      type="checkbox"
-                      checked={automationDraft.smart_commands_enabled}
-                      onChange={(event) => updateAutomation({ smart_commands_enabled: event.target.checked })}
-                    />
-                    <span>
-                      <strong>Smart commit commands</strong>
-                      <span className="gh-hint">
-                        Include <code className="mono">#start</code> or <code className="mono">#close</code> in a
-                        commit or pull request text to move the linked work item.
-                      </span>
-                    </span>
-                  </label>
+                  {actionError ? (
+                    <InlineAlert tone="error" title="Couldn't sync" description={actionError} />
+                  ) : null}
+                  {notice ? <InlineAlert tone={notice.tone} title={notice.text} /> : null}
 
-                  <div className="form-field">
-                    <label htmlFor="gh-branch-template">Branch name template</label>
-                    <input
-                      id="gh-branch-template"
-                      className="field-input mono"
-                      type="text"
-                      placeholder="{key}-{slug}"
+                  {linkedRepos.length === 0 ? (
+                    <EmptyState
+                      variant="compact"
+                      title="No repositories linked"
+                      description="Add a repository to start syncing commits and pull requests."
+                      action={() => {
+                        setLinkError(null);
+                        setAddOpen(true);
+                      }}
+                      actionLabel="Add repo"
+                    />
+                  ) : (
+                    <ul className="gh-repo-list">
+                      {linkedRepos.map((repo) => {
+                        const href = safeExternalUrl(repo.html_url);
+                        const outcome = syncOutcomes[repo.id];
+                        const error = outcome?.error ?? repo.last_error;
+                        return (
+                          <li key={repo.id} className="gh-repo-row">
+                            <div className="gh-repo-main">
+                              <div className="gh-repo-title">
+                                <BookOpen size={14} aria-hidden="true" />
+                                {href ? (
+                                  <a href={href} target="_blank" rel="noreferrer noopener" className="gh-repo-link">
+                                    <span className="mono">{repo.full_name}</span>
+                                    <ExternalLink size={12} aria-hidden="true" />
+                                    <span className="sr-only"> (opens in new tab)</span>
+                                  </a>
+                                ) : (
+                                  <span className="mono">{repo.full_name}</span>
+                                )}
+                              </div>
+                              <div className="gh-meta">
+                                <span className="gh-chip">{repo.default_branch}</span>
+                                <span className="gh-chip">
+                                  {repo.last_synced_at ? `Synced ${formatRelative(repo.last_synced_at)}` : "Never synced"}
+                                </span>
+                                <Badge
+                                  tone={repo.webhook_active ? "success" : "warning"}
+                                  variant="subtle"
+                                  size="sm"
+                                  label={repo.webhook_active ? "Webhook active" : "Webhook missing"}
+                                />
+                                {!error && outcome ? (
+                                  <span className="gh-chip">
+                                    {outcome.pull_requests} PRs · {outcome.commits} commits
+                                  </span>
+                                ) : null}
+                                {!repo.webhook_active ? (
+                                  <button
+                                    type="button"
+                                    className="gh-link-btn"
+                                    onClick={() => openWebhookForRepo(repo)}
+                                  >
+                                    Set up webhook
+                                  </button>
+                                ) : null}
+                              </div>
+                              {error ? (
+                                <p className="gh-repo-error" role="status">
+                                  {error}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="gh-repo-actions">
+                              <div className="gh-action-pair">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  loading={syncingId === repo.id}
+                                  disabled={syncingId !== null || syncingAll}
+                                  aria-label={`Sync ${repo.full_name}`}
+                                  onClick={() => {
+                                    void handleSync(repo);
+                                  }}
+                                >
+                                  Sync
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  size="sm"
+                                  loading={unlinkingId === repo.id}
+                                  disabled={unlinkingId !== null}
+                                  aria-label={`Unlink ${repo.full_name}`}
+                                  onClick={() => {
+                                    setUnlinkError(null);
+                                    setUnlinkTarget(repo);
+                                  }}
+                                >
+                                  Unlink
+                                </Button>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="gh-auto-card" aria-labelledby="gh-automation-title">
+                  <div className="gh-sec-title gh-auto-title">
+                    <h2 id="gh-automation-title">Automation</h2>
+                    <Badge tone="neutral" size="sm" label="On changes" />
+                  </div>
+                  <form className="gh-form" onSubmit={handleSaveAutomation}>
+                    <div className="gh-automation-grid">
+                      <InputSelect
+                        label="Pull request opened"
+                        options={stateOptions}
+                        value={automationDraft.on_pr_open_state_id}
+                        disabled={savingAutomation}
+                        onChange={(value) => updateAutomation({ on_pr_open_state_id: String(value ?? "") })}
+                      />
+                      <InputSelect
+                        label="Pull request merged"
+                        options={stateOptions}
+                        value={automationDraft.on_pr_merge_state_id}
+                        disabled={savingAutomation}
+                        onChange={(value) => updateAutomation({ on_pr_merge_state_id: String(value ?? "") })}
+                      />
+                      <InputSelect
+                        label="Pull request closed"
+                        options={stateOptions}
+                        value={automationDraft.on_pr_close_state_id}
+                        disabled={savingAutomation}
+                        onChange={(value) => updateAutomation({ on_pr_close_state_id: String(value ?? "") })}
+                      />
+                    </div>
+
+                    <div className="gh-auto-row">
+                      <ToggleSwitch
+                        label="Smart commands"
+                        helper="Use #start or #close in commits and pull request descriptions."
+                        value={automationDraft.smart_commands_enabled}
+                        disabled={savingAutomation}
+                        onChange={(next) => updateAutomation({ smart_commands_enabled: next })}
+                      />
+                    </div>
+
+                    <InputText
+                      label="Branch template"
                       value={automationDraft.branch_template}
-                      aria-describedby="gh-branch-template-hint"
-                      onChange={(event) => updateAutomation({ branch_template: event.target.value })}
+                      disabled={savingAutomation}
+                      helper="Tokens: {key} · {slug} · {title}"
+                      onChange={(value) => updateAutomation({ branch_template: value })}
                     />
-                    <span className="gh-hint" id="gh-branch-template-hint">
-                      Tokens: <code className="mono">{"{key}"}</code>, <code className="mono">{"{slug}"}</code>,{" "}
-                      <code className="mono">{"{title}"}</code>. Default <code className="mono">{"{key}-{slug}"}</code>.
-                    </span>
-                  </div>
 
-                  {automationError ? (
-                    <InlineAlert tone="error" title="Could not save automation" description={automationError} />
-                  ) : null}
-                  {automationSaved ? (
-                    <p className="gh-saved" role="status">
-                      <Check size={14} aria-hidden="true" /> Automation settings saved.
-                    </p>
-                  ) : null}
-                  <div className="row">
-                    <Button type="submit" loading={savingAutomation} disabled={savingAutomation}>
-                      Save automation
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            </>
-          )}
-        </>
+                    {automationError ? (
+                      <InlineAlert tone="error" title="Couldn't save changes" description={automationError} />
+                    ) : null}
+
+                    <div className="gh-save-row">
+                      <span className="gh-saved" role="status" aria-live="polite">
+                        {automationSaved && !automationDirty ? "Changes saved" : ""}
+                      </span>
+                      <div className="gh-action-pair">
+                        {automationDirty ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={savingAutomation}
+                            onClick={handleResetAutomation}
+                          >
+                            Reset
+                          </Button>
+                        ) : null}
+                        <Button type="submit" size="sm" loading={savingAutomation} disabled={!automationDirty || savingAutomation}>
+                          Save changes
+                        </Button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+              </>
+            )}
+          </main>
+        </div>
       ) : null}
+
+      <Dialog
+        open={tokenEditOpen}
+        onOpenChange={(open) => {
+          if (!open) closeTokenDialog();
+        }}
+        title="Replace token"
+        content={
+          <div className="flex w-full min-w-0 flex-col gap-3">
+            <PasswordField
+              label="New personal access token"
+              value={tokenEditValue}
+              onChange={setTokenEditValue}
+              confirm={false}
+              criteria={[]}
+              autoComplete="off"
+              disabled={tokenSaving}
+            />
+            {tokenEditError ? (
+              <InlineAlert tone="error" title="Couldn't save token" description={tokenEditError} />
+            ) : null}
+          </div>
+        }
+        footer={
+          <div className="gh-action-pair">
+            <Button variant="secondary" size="sm" disabled={tokenSaving} onClick={closeTokenDialog}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={tokenSaving}
+              disabled={tokenSaving || !tokenEditValue.trim()}
+              onClick={() => {
+                void handleUpdateToken();
+              }}
+            >
+              Save token
+            </Button>
+          </div>
+        }
+      />
+
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          if (!open) closeAddDialog();
+        }}
+        title="Add repository"
+        content={
+          <div className="flex w-full min-w-0 flex-col gap-3">
+            <div className="gh-field-action-row">
+              <div className="gh-grow">
+                <InputText
+                  label="Search repositories"
+                  placeholder="Owner or name"
+                  value={search}
+                  disabled={linkBusy}
+                  onChange={setSearch}
+                />
+              </div>
+              <IconButton
+                label="Refresh repositories"
+                style="outline"
+                size="sm"
+                loading={availableLoading}
+                disabled={availableLoading}
+                onActivate={() => setSearchNonce((value) => value + 1)}
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+              </IconButton>
+            </div>
+            {availableError ? (
+              <InlineAlert tone="error" title="Couldn't load repositories" description={availableError} />
+            ) : null}
+            {availableLoading && !available ? (
+              <p className="muted" role="status">
+                Loading repositories…
+              </p>
+            ) : available && available.length === 0 ? (
+              <p className="muted gh-empty">
+                {search.trim() ? `No repositories match “${search.trim()}”.` : "No repositories found."}
+              </p>
+            ) : available ? (
+              <fieldset className="gh-available-list">
+                <legend className="sr-only">Repositories</legend>
+                {available.map((repo) => {
+                  const key = repoOptionKey(repo);
+                  const disabled = repo.already_linked || linkBusy;
+                  return (
+                    <label
+                      key={key}
+                      className={`gh-repo-option${disabled ? " is-disabled" : ""}${selectedRepoKey === key ? " is-selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="gh-available-repo"
+                        value={key}
+                        checked={selectedRepoKey === key}
+                        disabled={disabled}
+                        onChange={() => setSelectedRepoKey(key)}
+                      />
+                      <span className="gh-repo-option-main">
+                        <span className="gh-repo-option-title">
+                          <span className="mono">{repo.full_name}</span>
+                          {repo.private ? (
+                            <Badge tone="neutral" variant="outlined" size="sm" label="Private" />
+                          ) : null}
+                          {repo.already_linked ? (
+                            <Badge tone="success" variant="subtle" size="sm" label="Linked" />
+                          ) : null}
+                        </span>
+                        {repo.description ? (
+                          <span className="muted gh-repo-description">{repo.description}</span>
+                        ) : null}
+                        <span className="muted gh-repo-meta">
+                          <span className="mono">{repo.default_branch}</span>
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ) : null}
+            {linkError ? <InlineAlert tone="error" title="Couldn't link repository" description={linkError} /> : null}
+          </div>
+        }
+        footer={
+          <div className="gh-action-pair">
+            <Button variant="secondary" size="sm" disabled={linkBusy} onClick={closeAddDialog}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={linkBusy}
+              disabled={linkBusy || !selectedRepo}
+              onClick={() => {
+                void handleLinkRepo();
+              }}
+            >
+              Link repository
+            </Button>
+          </div>
+        }
+      />
+
+      <Dialog
+        open={webhookSetup !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setWebhookSetup(null);
+            setCopiedKey(null);
+            setCopyError(false);
+          }
+        }}
+        title={webhookSetup ? `Set up webhook for ${webhookSetup.repoName}` : "Set up webhook"}
+        content={
+          webhookSetup ? (
+            <div className="flex w-full min-w-0 flex-col gap-3">
+              <p className="gh-intro">
+                Automatic setup failed. In GitHub, open the repository, then Settings → Webhooks → Add webhook.
+              </p>
+              <div className="gh-code-field">
+                <span className="gh-code-label">Payload URL</span>
+                <div className="gh-field-action-row">
+                  <code className="mono gh-code-value gh-grow">{webhookSetup.endpoint}</code>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Copy payload URL"
+                    onClick={() => {
+                      void copyValue("endpoint", webhookSetup.endpoint);
+                    }}
+                  >
+                    {copiedKey === "endpoint" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    {copiedKey === "endpoint" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              </div>
+              <div className="gh-code-field">
+                <span className="gh-code-label">Secret</span>
+                <div className="gh-field-action-row">
+                  <code className="mono gh-code-value gh-grow">{webhookSetup.secret}</code>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label="Copy secret"
+                    onClick={() => {
+                      void copyValue("secret", webhookSetup.secret);
+                    }}
+                  >
+                    {copiedKey === "secret" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    {copiedKey === "secret" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              </div>
+              <div>
+                <span className="gh-code-label">Events</span>
+                <div className="flex flex-wrap gap-1">
+                  {webhookSetup.events.map((event) => (
+                    <Badge key={event} tone="neutral" variant="outlined" size="sm" label={event} />
+                  ))}
+                </div>
+              </div>
+              <p className="gh-hint">Content type: application/json. SSL verification: on.</p>
+              {copyError ? (
+                <InlineAlert tone="error" title="Couldn't copy" description="Select the value and copy it manually." />
+              ) : null}
+              <span className="sr-only" role="status" aria-live="polite">
+                {copiedKey ? "Copied" : ""}
+              </span>
+            </div>
+          ) : null
+        }
+        footer={
+          <div className="gh-action-pair">
+            <Button
+              size="sm"
+              onClick={() => {
+                setWebhookSetup(null);
+                setCopiedKey(null);
+                setCopyError(false);
+              }}
+            >
+              Done
+            </Button>
+          </div>
+        }
+      />
+
+      <ConfirmDialog
+        open={disconnectOpen}
+        variant="delete"
+        title="Disconnect GitHub?"
+        description="Repositories will be unlinked and syncing will stop. Automation settings will be reset."
+        confirmLabel="Disconnect"
+        cancelLabel="Cancel"
+        loading={disconnecting}
+        error={disconnectError}
+        onOpenChange={(open) => {
+          if (!open && !disconnecting) {
+            setDisconnectOpen(false);
+            setDisconnectError(null);
+          }
+        }}
+        onCancel={() => {
+          setDisconnectOpen(false);
+          setDisconnectError(null);
+        }}
+        onConfirm={() => {
+          void handleDisconnect();
+        }}
+      />
+
+      <ConfirmDialog
+        open={unlinkTarget !== null}
+        variant="delete"
+        title={unlinkTarget ? `Unlink ${unlinkTarget.full_name}?` : "Unlink repository?"}
+        description="Syncing will stop for this repository. Existing work items are kept."
+        confirmLabel="Unlink"
+        cancelLabel="Cancel"
+        loading={unlinkingId !== null}
+        error={unlinkError}
+        onOpenChange={(open) => {
+          if (!open && unlinkingId === null) {
+            setUnlinkTarget(null);
+            setUnlinkError(null);
+          }
+        }}
+        onCancel={() => {
+          setUnlinkTarget(null);
+          setUnlinkError(null);
+        }}
+        onConfirm={() => {
+          if (unlinkTarget) void handleUnlinkRepo(unlinkTarget);
+        }}
+      />
     </section>
   );
 }

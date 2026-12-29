@@ -298,6 +298,7 @@ function ProjectSettingsPage({
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [estimatesError, setEstimatesError] = useState<string | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(false);
 
@@ -335,6 +336,28 @@ function ProjectSettingsPage({
     }
   }, [projectKey]);
 
+  const fetchEstimates = useCallback(async () => {
+    if (!projectKey) {
+      setEstimates([]);
+      setEstimatesError(null);
+      return;
+    }
+    try {
+      const list = await getProjectEstimates(workspaceSlug, projectKey, true);
+      const normalized = Array.isArray(list) ? list.filter(Boolean) : [];
+      setEstimates(
+        normalized.map((estimate) => ({
+          ...estimate,
+          points: Array.isArray(estimate.points) ? estimate.points.filter(Boolean) : [],
+        })),
+      );
+      setEstimatesError(null);
+    } catch (err) {
+      setEstimates([]);
+      setEstimatesError(err instanceof Error ? err.message : 'Could not load estimates.');
+    }
+  }, [workspaceSlug, projectKey]);
+
   const load = useCallback(async () => {
     if (!projectKey) {
       setLoading(false);
@@ -343,9 +366,9 @@ function ProjectSettingsPage({
     setLoading(true);
     setFailure(null);
     try {
-      const [coreResult, estimateResult] = await Promise.allSettled([
+      const [coreResult] = await Promise.allSettled([
         getProjectCore(workspaceSlug, projectKey),
-        getProjectEstimates(workspaceSlug, projectKey, true),
+        fetchEstimates(),
       ]);
       if (coreResult.status === 'fulfilled') {
         setStates(coreResult.value.states);
@@ -353,17 +376,12 @@ function ProjectSettingsPage({
       } else if (!projectArchived) {
         throw coreResult.reason;
       }
-      if (estimateResult.status === 'fulfilled') {
-        setEstimates(estimateResult.value);
-      } else if (!projectArchived) {
-        throw estimateResult.reason;
-      }
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'Could not load project settings.');
     } finally {
       setLoading(false);
     }
-  }, [workspaceSlug, projectKey, projectArchived]);
+  }, [workspaceSlug, projectKey, projectArchived, fetchEstimates]);
 
   useEffect(() => {
     void load();
@@ -441,8 +459,7 @@ function ProjectSettingsPage({
   };
 
   const reloadEstimates = async () => {
-    const list = await getProjectEstimates(workspaceSlug, project.id, true);
-    setEstimates(list);
+    await fetchEstimates();
   };
 
   const defaultCloseStateId = () =>
@@ -477,7 +494,7 @@ function ProjectSettingsPage({
         id: estimate.id,
         name: estimate.name || 'Estimate',
         type: estimate.type,
-        points: (estimate.points ?? []).map((point) => ({
+        points: (Array.isArray(estimate.points) ? estimate.points : []).filter(Boolean).map((point) => ({
           id: point.id,
           key: point.key,
           value: point.value,
@@ -511,6 +528,8 @@ function ProjectSettingsPage({
     })),
     alwaysShowStatuses,
     estimates: estimateItems,
+    estimatesError,
+    onRetryEstimates: () => { void fetchEstimates(); },
     automationRules,
     actionError,
     deactivated: projectArchived,
@@ -708,18 +727,23 @@ function ProjectSettingsPage({
       setActionError(null);
       const estimate = estimates.find((entry) => entry.id === id);
       if (!estimate) return;
-      const existingPoints = (estimate.points ?? []).map((point) => ({
+      const existingPoints = (Array.isArray(estimate.points) ? estimate.points : []).filter(Boolean).map((point) => ({
         id: point.id,
         key: point.key ?? 0,
         value: point.value,
       }));
+      // Backend PATCH requires a non-empty estimate_points list even for metadata-only edits;
+      // an unmatched UUID satisfies the length guard without touching any point.
+      const estimatePointsPayload = existingPoints.length
+        ? existingPoints
+        : [{ id: '00000000-0000-0000-0000-000000000000', key: 0, value: '' }];
       try {
         const updated = await updateProjectEstimate(workspaceSlug, project.id, id, {
           estimate: {
             ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
             ...(changes.type !== undefined ? { type: changes.type } : {}),
           },
-          estimate_points: existingPoints,
+          estimate_points: estimatePointsPayload,
         });
         if (updated && typeof updated === 'object') {
           setEstimates((previous) => previous.map((entry) => (entry.id === id ? { ...entry, ...updated } : entry)));
@@ -751,7 +775,7 @@ function ProjectSettingsPage({
       setActionError(null);
       try {
         const estimate = estimates.find((entry) => entry.id === estimateId);
-        const keys = (estimate?.points ?? []).map((point) => point.key ?? 0);
+        const keys = (Array.isArray(estimate?.points) ? estimate?.points ?? [] : []).filter(Boolean).map((point) => point.key ?? 0);
         const key = keys.length ? Math.max(...keys) + 1 : 1;
         await createEstimatePoint(workspaceSlug, project.id, estimateId, { key, value: trimmed });
         await reloadEstimates();
@@ -776,7 +800,7 @@ function ProjectSettingsPage({
             entry.id === estimateId
               ? {
                   ...entry,
-                  points: (entry.points ?? []).map((point) =>
+                  points: (Array.isArray(entry.points) ? entry.points : []).map((point) =>
                     point.id === pointId ? { ...point, ...payload, ...(updated || {}) } : point,
                   ),
                 }

@@ -1280,13 +1280,13 @@ export const PaginatedTable = forwardRef<PaginatedTableHandle, PaginatedTablePro
         }`}
       >
         {selectable ? (
-          <td data-part="cell" className="w-[var(--size-12)] px-0.5 align-middle">
+          <td data-part="cell" className="w-[var(--size-12)] px-0.5 align-middle [box-shadow:inset_0_-1px_0_0_var(--color-border-default)]">
             <InputCheckbox data-part="select" className="min-w-[var(--component-field-height)]!" aria-label={rowId} value={isSelected} onChange={() => toggleRow(row)} />
           </td>
         ) : null}
         {orderedVisible.map((column) => gridCell(column, row))}
         {rowActions && rowActions.length ? (
-          <td data-part="cell" className="w-[var(--size-12)] px-3 align-middle">
+          <td data-part="cell" className="w-[var(--size-12)] px-3 align-middle [box-shadow:inset_0_-1px_0_0_var(--color-border-default)]">
             <Button
               size="sm"
               variant="ghost"
