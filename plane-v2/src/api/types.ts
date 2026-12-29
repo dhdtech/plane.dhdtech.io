@@ -48,6 +48,7 @@ export interface PlaneProject {
   close_in?: number;
   default_state?: string | null;
   estimate?: string | null;
+  archived_at?: string | null;
 }
 
 export interface PlaneState {

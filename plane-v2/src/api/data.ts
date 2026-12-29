@@ -437,3 +437,11 @@ export function updateApiToken(
 export function deleteApiToken(id: string): Promise<void> {
   return apiDelete<void>(`/api/users/api-tokens/${id}/`);
 }
+
+export function archiveProject(slug: string, projectId: string): Promise<{ archived_at?: string }> {
+  return apiPost<{ archived_at?: string }>(`/api/workspaces/${slug}/projects/${projectId}/archive/`);
+}
+
+export function unarchiveProject(slug: string, projectId: string): Promise<void> {
+  return apiDelete<void>(`/api/workspaces/${slug}/projects/${projectId}/archive/`);
+}

@@ -6,6 +6,7 @@ import { getActiveProjectId, persistActiveProjectId } from '../app/activeProject
 import type { NavigateOptions } from '../app/router';
 import { usePlane } from '../app/workspace';
 import {
+  archiveProject,
   createEstimatePoint,
   createProjectEstimate,
   createProjectLabel,
@@ -25,6 +26,7 @@ import {
   updateProjectLabel,
   updateProjectState,
   updateWorkspace,
+  unarchiveProject,
 } from '../api/data';
 import type { PlaneEstimate, PlaneInvitation, PlaneLabel, PlaneProject, PlaneState, PlaneTicketType } from '../api/types';
 import { ErrorBlock } from '../components/ui';
@@ -296,6 +298,7 @@ function ProjectSettingsPage({
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [alwaysShowStatuses, setAlwaysShowStatuses] = useState(false);
 
   useEffect(() => {
@@ -320,6 +323,7 @@ function ProjectSettingsPage({
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
   const projectKey = project?.id ?? '';
+  const projectArchived = Boolean(project?.archived_at);
 
   useEffect(() => {
     if (!projectKey) return;
@@ -339,19 +343,27 @@ function ProjectSettingsPage({
     setLoading(true);
     setFailure(null);
     try {
-      const [core, estimateList] = await Promise.all([
+      const [coreResult, estimateResult] = await Promise.allSettled([
         getProjectCore(workspaceSlug, projectKey),
         getProjectEstimates(workspaceSlug, projectKey, true),
       ]);
-      setStates(core.states);
-      setLabels(core.labels);
-      setEstimates(estimateList);
+      if (coreResult.status === 'fulfilled') {
+        setStates(coreResult.value.states);
+        setLabels(coreResult.value.labels);
+      } else if (!projectArchived) {
+        throw coreResult.reason;
+      }
+      if (estimateResult.status === 'fulfilled') {
+        setEstimates(estimateResult.value);
+      } else if (!projectArchived) {
+        throw estimateResult.reason;
+      }
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'Could not load project settings.');
     } finally {
       setLoading(false);
     }
-  }, [workspaceSlug, projectKey]);
+  }, [workspaceSlug, projectKey, projectArchived]);
 
   useEffect(() => {
     void load();
@@ -398,6 +410,33 @@ function ProjectSettingsPage({
       patchProject(project.id, previous);
       setActionError(err instanceof Error ? err.message : errorMessage);
       return false;
+    }
+  };
+
+  const setProjectArchived = async (deactivate: boolean) => {
+    setActionError(null);
+    setArchiveBusy(true);
+    const previousArchivedAt = project.archived_at ?? null;
+    try {
+      if (deactivate) {
+        const result = await archiveProject(workspaceSlug, project.id);
+        patchProject(project.id, { archived_at: result?.archived_at ?? new Date().toISOString() });
+      } else {
+        await unarchiveProject(workspaceSlug, project.id);
+        patchProject(project.id, { archived_at: null });
+      }
+      invalidateProjectCache(project.id);
+    } catch (err) {
+      patchProject(project.id, { archived_at: previousArchivedAt });
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : deactivate
+            ? 'Could not deactivate project.'
+            : 'Could not reactivate project.',
+      );
+    } finally {
+      setArchiveBusy(false);
     }
   };
 
@@ -474,6 +513,10 @@ function ProjectSettingsPage({
     estimates: estimateItems,
     automationRules,
     actionError,
+    deactivated: projectArchived,
+    deactivating: archiveBusy,
+    onDeactivate: () => setProjectArchived(true),
+    onReactivate: () => setProjectArchived(false),
     integrations:
       category === 'integrations' ? (
         <GitHubIntegrationPanel
@@ -805,6 +848,7 @@ function ProjectSettingsPage({
         <div className="row">
           <span className="muted">Project</span>
           <strong>{project.name}</strong>
+          {projectArchived ? <span className="label-chip project-deactivated-badge">Deactivated</span> : null}
         </div>
         <button type="button" className="link-btn" onClick={() => navigate(`/app/projects/${project.id}/work-items`)}>
           Open work items

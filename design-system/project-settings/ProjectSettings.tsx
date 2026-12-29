@@ -122,6 +122,10 @@ export interface ProjectSettingsProps extends Omit<HTMLAttributes<HTMLDivElement
   onSaveAutomation?: (rule: ProjectAutomationRule) => void;
   onDeleteAutomation?: (id: string) => void;
   integrations?: ReactNode;
+  deactivated?: boolean;
+  onDeactivate?: () => void | Promise<void>;
+  onReactivate?: () => void | Promise<void>;
+  deactivating?: boolean;
   actionError?: string | null;
   readOnly?: boolean;
   loading?: boolean;
@@ -200,6 +204,16 @@ const EN: Record<string, string> = {
   noEstimatesHint: 'Create an estimate and add its points.',
   noAutomation: 'No automation rules',
   noAutomationHint: 'Auto-archive and auto-close rules appear here.',
+  projectDeactivated: 'Project is deactivated',
+  projectDeactivatedHint: 'This project is deactivated. Reactivate it to edit settings and work items.',
+  deactivateProject: 'Deactivate project',
+  reactivateProject: 'Reactivate project',
+  deactivateTitle: 'Deactivate project',
+  deactivateConfirm: 'Deactivate this project? It will be hidden from the default projects list and cannot be edited until reactivated.',
+  reactivateTitle: 'Reactivate project',
+  reactivateConfirm: 'Reactivate this project? It will reappear in the default projects list and can be edited again.',
+  confirmDeactivate: 'Deactivate',
+  confirmReactivate: 'Reactivate',
 };
 
 const STATE_PALETTE = [
@@ -347,6 +361,10 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
     onSaveAutomation,
     onDeleteAutomation,
     integrations,
+    deactivated = false,
+    onDeactivate,
+    onReactivate,
+    deactivating = false,
     actionError = null,
     readOnly = false,
     loading = false,
@@ -403,6 +421,7 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
   const [rules, setRules] = useState<Array<ProjectAutomationRule>>(automationRules);
   const [modalRuleId, setModalRuleId] = useState<string | null>(null);
   const [monthDraft, setMonthDraft] = useState('1');
+  const [confirmLifecycle, setConfirmLifecycle] = useState<'deactivate' | 'reactivate' | null>(null);
 
   useEffect(() => {
     setRules(automationRules);
@@ -650,15 +669,48 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
           {actionError ? <InlineAlert tone="error" title={actionError} /> : null}
 
           <section data-part="section" data-section="general" hidden={category !== 'general'} className={SECTION} aria-label={t('general')}>
+            {deactivated ? (
+              <InlineAlert tone="warning" title={t('projectDeactivated')} description={t('projectDeactivatedHint')} />
+            ) : null}
             <div data-part="form" className="flex w-full min-w-0 flex-col gap-3">
-              <InputText label={t('name')} value={draft.name} disabled={blocked} onChange={(v) => setDraft({ ...draft, name: v })} />
-              <InputText label={t('identifier')} value={draft.identifier} disabled={blocked} onChange={(v) => setDraft({ ...draft, identifier: v })} />
-              <InputTextarea label={t('description')} value={draft.description ?? ''} disabled={blocked} onChange={(v) => setDraft({ ...draft, description: v })} />
+              <InputText label={t('name')} value={draft.name} disabled={blocked || deactivated} onChange={(v) => setDraft({ ...draft, name: v })} />
+              <InputText label={t('identifier')} value={draft.identifier} disabled={blocked || deactivated} onChange={(v) => setDraft({ ...draft, identifier: v })} />
+              <InputTextarea label={t('description')} value={draft.description ?? ''} disabled={blocked || deactivated} onChange={(v) => setDraft({ ...draft, description: v })} />
               <div className={FIELD_ROW}>
-                <Button data-part="save-general" disabled={blocked} onClick={() => onSaveGeneral?.(draft)}>
+                <Button data-part="save-general" disabled={blocked || deactivated} onClick={() => onSaveGeneral?.(draft)}>
                   {t('save')}
                 </Button>
               </div>
+            </div>
+            <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-md border-[length:var(--border-width-hairline)] border-border-default p-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <strong className="text-body text-text-heading">
+                  {deactivated ? t('reactivateProject') : t('deactivateProject')}
+                </strong>
+                <span className={MUTED}>
+                  {deactivated ? t('projectDeactivatedHint') : t('deactivateConfirm')}
+                </span>
+              </div>
+              {deactivated ? (
+                <Button
+                  data-part="reactivate-project"
+                  disabled={blocked || deactivating}
+                  loading={deactivating}
+                  onClick={() => setConfirmLifecycle('reactivate')}
+                >
+                  {t('reactivateProject')}
+                </Button>
+              ) : (
+                <Button
+                  variant="secondary"
+                  data-part="deactivate-project"
+                  disabled={blocked || deactivating}
+                  loading={deactivating}
+                  onClick={() => setConfirmLifecycle('deactivate')}
+                >
+                  {t('deactivateProject')}
+                </Button>
+              )}
             </div>
           </section>
 
@@ -1118,6 +1170,39 @@ export const ProjectSettings = forwardRef<HTMLDivElement, ProjectSettingsProps>(
           </section>
         </div>
       </div>
+
+      <Dialog
+        open={confirmLifecycle !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmLifecycle(null);
+        }}
+        variant="confirm"
+        tone={confirmLifecycle === 'deactivate' ? 'danger' : 'default'}
+        title={confirmLifecycle === 'deactivate' ? t('deactivateTitle') : t('reactivateTitle')}
+        content={
+          <p className="m-0 text-body text-text-body">
+            {confirmLifecycle === 'deactivate' ? t('deactivateConfirm') : t('reactivateConfirm')}
+          </p>
+        }
+        footer={
+          <div className={FIELD_ROW}>
+            <Button variant="secondary" data-part="lifecycle-cancel" disabled={deactivating} onClick={() => setConfirmLifecycle(null)}>{t('cancel')}</Button>
+            <Button
+              data-part="lifecycle-confirm"
+              disabled={deactivating}
+              loading={deactivating}
+              onClick={() => {
+                const action = confirmLifecycle;
+                setConfirmLifecycle(null);
+                if (action === 'deactivate') void onDeactivate?.();
+                else if (action === 'reactivate') void onReactivate?.();
+              }}
+            >
+              {confirmLifecycle === 'deactivate' ? t('confirmDeactivate') : t('confirmReactivate')}
+            </Button>
+          </div>
+        }
+      />
 
       <Dialog
         open={modalRuleId !== null}

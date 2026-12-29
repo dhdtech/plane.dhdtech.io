@@ -4,6 +4,7 @@ import { useApp } from '../app/context';
 import { usePlane } from '../app/workspace';
 import { createProject, loadAllProjectCores, textToHtml, type ProjectCore } from '../api/data';
 import type { PlaneProject } from '../api/types';
+import { ToggleSwitch } from '@ds/toggle-switch/ToggleSwitch';
 import { EmptyBlock, ErrorBlock, LoadingBlock, PageHeader, StatusBadge } from '../components/ui';
 
 const ACCENTS = [
@@ -21,6 +22,7 @@ export function ProjectsPage() {
   const { workspace, projects, setProjects, refresh, refreshing } = usePlane();
   const [filter, setFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
+  const [showDeactivated, setShowDeactivated] = useState(false);
   const wantsCreate = /[?&]new=1(?:&|$)/.test(path);
   const [createOpen, setCreateOpen] = useState(wantsCreate);
   const [creating, setCreating] = useState(false);
@@ -28,14 +30,16 @@ export function ProjectsPage() {
   const [cores, setCores] = useState<Record<string, ProjectCore>>({});
   const [loadingStats, setLoadingStats] = useState(false);
 
+  const activeProjects = useMemo(() => projects.filter((project) => !project.archived_at), [projects]);
+
   const loadStats = useCallback(async () => {
-    if (!workspace || !projects.length) {
+    if (!workspace || !activeProjects.length) {
       setCores({});
       return;
     }
     setLoadingStats(true);
     try {
-      const loaded = await loadAllProjectCores(workspace.slug, projects);
+      const loaded = await loadAllProjectCores(workspace.slug, activeProjects);
       const next: Record<string, ProjectCore> = {};
       for (const entry of loaded) next[entry.project.id] = entry.core;
       setCores(next);
@@ -44,7 +48,7 @@ export function ProjectsPage() {
     } finally {
       setLoadingStats(false);
     }
-  }, [workspace, projects]);
+  }, [workspace, activeProjects]);
 
   useEffect(() => {
     void loadStats();
@@ -60,16 +64,25 @@ export function ProjectsPage() {
     if (wantsCreate) navigate('/app/projects', { replace: true });
   };
 
-  const visible = useMemo(
+  const statusScoped = useMemo(
     () =>
       projects.filter((project) => {
-        if (filter === 'admin' && project.member_role !== 20) return false;
-        if (filter === 'member' && project.member_role === 20) return false;
+        if (Boolean(project.archived_at) !== showDeactivated) return false;
         const q = query.trim().toLowerCase();
         if (q && !`${project.name} ${project.identifier}`.toLowerCase().includes(q)) return false;
         return true;
       }),
-    [projects, filter, query],
+    [projects, showDeactivated, query],
+  );
+
+  const visible = useMemo(
+    () =>
+      statusScoped.filter((project) => {
+        if (filter === 'admin' && project.member_role !== 20) return false;
+        if (filter === 'member' && project.member_role === 20) return false;
+        return true;
+      }),
+    [statusScoped, filter],
   );
 
   if (previewState === 'loading' || (refreshing && !projects.length)) {
@@ -110,44 +123,89 @@ export function ProjectsPage() {
         <div className="view-tabs" role="tablist" aria-label="Filter projects">
           {(['all', 'admin', 'member'] as RoleFilter[]).map((f) => (
             <button key={f} type="button" className="view-tab" role="tab" aria-selected={filter === f} data-active={filter === f ? 'true' : undefined} onClick={() => setFilter(f)}>
-              {f === 'all' ? `All projects · ${projects.length}` : f === 'admin' ? `Admin · ${projects.filter((p) => p.member_role === 20).length}` : `Member · ${projects.filter((p) => p.member_role !== 20).length}`}
+              {f === 'all' ? `All projects · ${statusScoped.length}` : f === 'admin' ? `Admin · ${statusScoped.filter((p) => p.member_role === 20).length}` : `Member · ${statusScoped.filter((p) => p.member_role !== 20).length}`}
             </button>
           ))}
         </div>
-        <label className="search-field">
-          <Search size={14} aria-hidden="true" />
-          <input aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects…" />
-        </label>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label className="search-field">
+            <Search size={14} aria-hidden="true" />
+            <input aria-label="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects…" />
+          </label>
+          <ToggleSwitch
+            size="sm"
+            layout="inline"
+            label="Show only deactivated"
+            value={showDeactivated}
+            onChange={setShowDeactivated}
+          />
+        </div>
       </div>
 
       {previewState === 'empty' || visible.length === 0 ? (
         <EmptyBlock
           compact
-          title={projects.length === 0 ? 'No projects yet' : 'No matching projects'}
-          description={projects.length === 0 ? 'Create your first project to start planning work with your team.' : 'Try a different search or filter.'}
-          actionLabel={projects.length === 0 ? 'Create project' : 'Clear filters'}
+          title={
+            projects.length === 0
+              ? 'No projects yet'
+              : statusScoped.length === 0
+                ? query.trim()
+                  ? 'No matching projects'
+                  : showDeactivated
+                    ? 'No deactivated projects'
+                    : 'No active projects'
+                : 'No matching projects'
+          }
+          description={
+            projects.length === 0
+              ? 'Create your first project to start planning work with your team.'
+              : statusScoped.length === 0 && !query.trim()
+                ? showDeactivated
+                  ? 'Projects you deactivate appear here. Turn off the filter to see active projects.'
+                  : 'All projects are deactivated. Turn on “Show only deactivated” or reactivate one from project settings.'
+                : 'Try a different search or filter.'
+          }
+          actionLabel={
+            projects.length === 0
+              ? 'Create project'
+              : statusScoped.length === 0 && !query.trim()
+                ? showDeactivated
+                  ? 'Show active projects'
+                  : 'Show only deactivated'
+                : 'Clear filters'
+          }
           onAction={() => {
             if (projects.length === 0) setCreateOpen(true);
-            else { setQuery(''); setFilter('all'); }
+            else if (statusScoped.length === 0 && !query.trim()) setShowDeactivated(!showDeactivated);
+            else {
+              setQuery('');
+              setFilter('all');
+            }
           }}
         />
       ) : (
         <div className="project-grid">
           {visible.map((project, index) => {
             const core = cores[project.id];
+            const deactivated = Boolean(project.archived_at);
             const total = core?.issues.length ?? 0;
             const done = core?.issues.filter((i) => i.state__group === 'completed').length ?? 0;
             const open = core?.issues.filter((i) => i.state__group !== 'completed' && i.state__group !== 'cancelled').length ?? 0;
             const progress = total ? Math.round((done / total) * 100) : 0;
             const role = project.member_role === 20 ? 'admin' : project.member_role === 15 ? 'member' : project.member_role === 5 ? 'guest' : 'no access';
+            const settingsHref = `/app/settings/project?project=${project.id}&category=general`;
             return (
-              <article key={project.id} className="project-card">
+              <article
+                key={project.id}
+                className={`project-card${deactivated ? ' project-card--deactivated' : ''}`}
+                data-deactivated={deactivated ? 'true' : undefined}
+              >
                 <button
                   type="button"
                   className="project-cover"
                   style={{ background: ACCENTS[index % ACCENTS.length] }}
-                  onClick={() => navigate(`/app/projects/${project.id}/work-items`)}
-                  aria-label={`Open ${project.name}`}
+                  onClick={() => navigate(deactivated ? settingsHref : `/app/projects/${project.id}/work-items`)}
+                  aria-label={deactivated ? `Open settings for deactivated project ${project.name}` : `Open ${project.name}`}
                 >
                   <span className="project-cover-mark" aria-hidden="true">{project.identifier.slice(0, 2)}</span>
                   <span className="project-cover-id mono" aria-hidden="true">{project.identifier}</span>
@@ -155,7 +213,7 @@ export function ProjectsPage() {
                 <div className="project-body">
                   <div className="section-row" style={{ marginBottom: 2 }}>
                     <h2 style={{ margin: 0, fontSize: 15, fontWeight: 650, color: 'var(--color-text-heading)', letterSpacing: '-0.01em' }}>{project.name}</h2>
-                    <StatusBadge status="Published" />
+                    {deactivated ? <span className="label-chip project-deactivated-badge">Deactivated</span> : <StatusBadge status="Published" />}
                   </div>
                   <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
                     {project.description || `${project.identifier} project in ${workspace?.name ?? 'your workspace'}.`}
@@ -167,20 +225,30 @@ export function ProjectsPage() {
                     {project.module_view ? <span className="label-chip">Modules</span> : null}
                     {project.page_view ? <span className="label-chip">Pages</span> : null}
                   </div>
-                  <div>
-                    <div className="section-row" style={{ marginBottom: 5 }}>
-                      <span className="muted">{loadingStats && !core ? 'Loading progress…' : 'Progress'}</span>
-                      <span className="muted mono">{progress}% · {open} open · {total} total</span>
+                  {deactivated ? (
+                    <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>
+                      This project is deactivated. Reactivate it from project settings to resume work.
+                    </p>
+                  ) : (
+                    <div>
+                      <div className="section-row" style={{ marginBottom: 5 }}>
+                        <span className="muted">{loadingStats && !core ? 'Loading progress…' : 'Progress'}</span>
+                        <span className="muted mono">{progress}% · {open} open · {total} total</span>
+                      </div>
+                      <div className="progress-track"><span className="progress-fill" style={{ width: `${progress}%`, background: 'var(--color-brand-500)' }} /></div>
                     </div>
-                    <div className="progress-track"><span className="progress-fill" style={{ width: `${progress}%`, background: 'var(--color-brand-500)' }} /></div>
-                  </div>
+                  )}
                   <div className="project-foot">
                     <span className="row" style={{ gap: 4 }}>
                       <Users size={13} aria-hidden="true" style={{ color: 'var(--color-text-muted)' }} />
                       <span className="muted">Identifier {project.identifier}</span>
                     </span>
-                    <button type="button" className="link-btn" onClick={() => navigate(`/app/projects/${project.id}/work-items`)}>
-                      Open project <ArrowUpRight size={13} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => navigate(deactivated ? settingsHref : `/app/projects/${project.id}/work-items`)}
+                    >
+                      {deactivated ? 'Project settings' : 'Open project'} <ArrowUpRight size={13} aria-hidden="true" />
                     </button>
                   </div>
                 </div>

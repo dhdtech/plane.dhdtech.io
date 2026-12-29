@@ -1776,6 +1776,19 @@ textarea.field-input {
 .project-card:hover {
   border-color: var(--color-border-strong);
 }
+.project-card--deactivated {
+  border-style: dashed;
+  background: var(--color-surface-sunken);
+}
+.project-card--deactivated .project-cover {
+  filter: grayscale(0.75);
+  opacity: 0.78;
+}
+.project-deactivated-badge {
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-warning);
+  font-weight: 600;
+}
 .project-cover {
   position: relative;
   height: 96px;
