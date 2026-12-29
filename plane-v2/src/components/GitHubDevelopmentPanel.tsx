@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
-  CheckCircle2,
-  Clock,
   ExternalLink,
   GitBranch,
-  GitCommit,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -13,7 +10,6 @@ import {
   RefreshCw,
   Rocket,
   Trash2,
-  XCircle,
 } from "lucide-react";
 import { Badge, type BadgeTone } from "@ds/badge/Badge";
 import { Button } from "@ds/button/Button";
@@ -33,12 +29,9 @@ import {
   type GitHubDeployment,
   type GitHubDeploymentRef,
   type GitHubIssueDevelopment,
-  type GitHubIssueDevelopmentSummary,
   type GitHubLinkKind,
   type GitHubPullRequest,
 } from "../api/github";
-
-const COMMIT_PAGE_SIZE = 5;
 
 interface DevNotice {
   tone: "success" | "error";
@@ -63,11 +56,6 @@ function prStateKind(pr: GitHubPullRequest): PrStateKind {
   if (pr.is_draft && norm(pr.state) === "open") return "draft";
   if (norm(pr.state) === "open") return "open";
   return "closed";
-}
-
-function isTerminalPr(pr: GitHubPullRequest): boolean {
-  const kind = prStateKind(pr);
-  return kind === "merged" || kind === "closed";
 }
 
 function prStateMeta(pr: GitHubPullRequest): {
@@ -149,23 +137,6 @@ function checksStatusMeta(
   }
 }
 
-function summarizeChecks(pullRequests: GitHubPullRequest[]): { label: string; tone: BadgeTone } | null {
-  const active = pullRequests.filter((pr) => !isTerminalPr(pr));
-  if (!active.length) return null;
-  const metas: ChecksMeta[] = [];
-  for (const pr of active) {
-    const meta = checksStatusMeta(pr.checks_status, pr.checks);
-    if (meta) metas.push(meta);
-  }
-  if (!metas.length) return null;
-  const worst =
-    metas.find((meta) => meta.state === "failing") ??
-    metas.find((meta) => meta.state === "pending") ??
-    metas.find((meta) => meta.state === "neutral") ??
-    metas[0];
-  return { label: worst.label, tone: worst.tone };
-}
-
 function checkRunTone(check: GitHubCheckRun): BadgeTone {
   const value = norm(check.conclusion || check.status);
   if (value === "success") return "success";
@@ -196,23 +167,6 @@ function deploymentTone(state: string): BadgeTone {
 
 function firstLine(message: string | null | undefined): string {
   return (message ?? "").split(/\r?\n/)[0] || "No commit message";
-}
-
-function computeSummaryFallback(
-  pullRequests: GitHubPullRequest[],
-  commits: GitHubCommit[],
-  branches: GitHubBranch[],
-  deployments: GitHubDeployment[],
-): GitHubIssueDevelopmentSummary {
-  return {
-    pull_requests: pullRequests.length,
-    open_pull_requests: pullRequests.filter((pr) => norm(pr.state) === "open" && !pr.merged).length,
-    merged_pull_requests: pullRequests.filter((pr) => pr.merged).length,
-    checks_status: null,
-    commits: commits.length,
-    branches: branches.length,
-    deployments: deployments.length,
-  };
 }
 
 function DeploymentInline({ deployment }: { deployment: GitHubDeploymentRef }) {
@@ -272,7 +226,6 @@ export function GitHubDevelopmentPanel({
   const [branchError, setBranchError] = useState<string | null>(null);
   const [branchBusy, setBranchBusy] = useState(false);
 
-  const [commitLimit, setCommitLimit] = useState(COMMIT_PAGE_SIZE);
 
   const load = useCallback(
     async (silent = false) => {
@@ -317,17 +270,12 @@ export function GitHubDevelopmentPanel({
     setBranchRepoId("");
     setBranchError(null);
     setNotice(null);
-    setCommitLimit(COMMIT_PAGE_SIZE);
   }, [workspaceSlug, projectId, issueId]);
 
   const pullRequests = data?.pull_requests ?? [];
   const branches = data?.branches ?? [];
   const commits = data?.commits ?? [];
   const deployments = data?.deployments ?? [];
-  const summary = data?.summary ?? computeSummaryFallback(pullRequests, commits, branches, deployments);
-  const summaryChecks = summarizeChecks(pullRequests);
-  const SummaryCheckIcon =
-    summaryChecks?.tone === "success" ? CheckCircle2 : summaryChecks?.tone === "error" ? XCircle : Clock;
 
   const linkedRepos = useMemo(() => {
     const map = new Map<string, { id: string; full_name: string }>();
@@ -451,7 +399,7 @@ export function GitHubDevelopmentPanel({
 
   const allEmpty =
     pullRequests.length === 0 && branches.length === 0 && commits.length === 0 && deployments.length === 0;
-  const visibleCommits = commits.slice(0, commitLimit);
+  const visibleCommits = commits.slice(0, 1);
   const busy = busyKey !== null;
 
   return (
@@ -532,53 +480,6 @@ export function GitHubDevelopmentPanel({
               </div>
             ) : null}
 
-            <div className="gh-summary" aria-label="Development summary">
-              <div className="gh-stat">
-                <GitPullRequest size={14} aria-hidden="true" />
-                <span className="gh-stat-body">
-                  <strong>{summary.pull_requests}</strong>
-                  <span className="gh-stat-label">Pull requests</span>
-                  <span className="gh-stat-sub">
-                    {summary.open_pull_requests} open · {summary.merged_pull_requests} merged
-                  </span>
-                </span>
-              </div>
-              <div className="gh-stat">
-                <SummaryCheckIcon size={14} aria-hidden="true" />
-                <span className="gh-stat-body">
-                  <span className="gh-stat-label">Checks</span>
-                  {summaryChecks ? (
-                    <Badge tone={summaryChecks.tone} variant="subtle" size="sm" label={summaryChecks.label} />
-                  ) : (
-                    <span className="muted">None</span>
-                  )}
-                </span>
-              </div>
-              <div className="gh-stat">
-                <GitCommit size={14} aria-hidden="true" />
-                <span className="gh-stat-body">
-                  <strong>{summary.commits}</strong>
-                  <span className="gh-stat-label">Commits</span>
-                </span>
-              </div>
-              <div className="gh-stat">
-                <GitBranch size={14} aria-hidden="true" />
-                <span className="gh-stat-body">
-                  <strong>{summary.branches}</strong>
-                  <span className="gh-stat-label">Branches</span>
-                </span>
-              </div>
-              {summary.deployments > 0 ? (
-                <div className="gh-stat">
-                  <Rocket size={14} aria-hidden="true" />
-                  <span className="gh-stat-body">
-                    <strong>{summary.deployments}</strong>
-                    <span className="gh-stat-label">Deployments</span>
-                  </span>
-                </div>
-              ) : null}
-            </div>
-
             {allEmpty ? (
               <div className="gh-empty stack">
                 <p className="gh-empty-title">
@@ -592,7 +493,7 @@ export function GitHubDevelopmentPanel({
                 <p className="muted">
                   Create a branch or link a pull request to connect this work item with GitHub activity.
                 </p>
-                <div className="row">
+                <div className="gh-dev-actions">
                   <Button variant="secondary" size="sm" disabled={busy} onClick={openBranchForm}>
                     <GitBranch size={14} aria-hidden="true" />{" "}
                     {branchFormOpen ? "Close branch form" : "Create branch"}
@@ -604,7 +505,7 @@ export function GitHubDevelopmentPanel({
                 </div>
               </div>
             ) : (
-              <div className="row gh-actions">
+              <div className="gh-dev-actions">
                 <Button variant="secondary" size="sm" disabled={busy} onClick={openBranchForm}>
                   <GitBranch size={14} aria-hidden="true" />{" "}
                   {branchFormOpen ? "Close branch form" : "Create branch"}
@@ -976,17 +877,6 @@ export function GitHubDevelopmentPanel({
                     );
                   })}
                 </ul>
-                {commits.length > visibleCommits.length ? (
-                  <div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setCommitLimit((limit) => limit + COMMIT_PAGE_SIZE)}
-                    >
-                      Show more ({commits.length - visibleCommits.length} remaining)
-                    </Button>
-                  </div>
-                ) : null}
               </div>
             ) : null}
 

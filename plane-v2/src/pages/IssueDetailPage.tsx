@@ -632,8 +632,8 @@ export function IssueDetailPage({
   });
 
   return (
-    <div className="page issue-page">
-      <div className="issue-nav">
+    <div className={`page issue-page${peek ? " issue-page--peek" : ""}`}>
+      <div className={`issue-nav${peek ? " issue-nav--peek" : ""}`}>
         {!peek ? (
           <button type="button" className="link-btn" onClick={backToWorkItems}>
             <ArrowLeft size={13} aria-hidden="true" /> Back
@@ -642,12 +642,11 @@ export function IssueDetailPage({
         {peek && onClose ? (
           <button
             type="button"
-            className="icon-btn"
-            style={{ marginLeft: "auto" }}
+            className="issue-peek-close"
             aria-label="Close work item detail"
             onClick={onClose}
           >
-            <X size={16} aria-hidden="true" />
+            <X size={14} aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -1033,20 +1032,6 @@ export function IssueDetailPage({
                   );
                 })
               )}
-              <div className="activity-list">
-                <div className="activity-item">
-                  <span className="activity-dot ok" aria-hidden="true" />
-                  <span>
-                    Created <span className="muted">· {formatDate(issue.created_at)}</span>
-                  </span>
-                </div>
-                <div className="activity-item">
-                  <span className="activity-dot" aria-hidden="true" />
-                  <span>
-                    Last updated <span className="muted">· {formatRelative(issue.updated_at)}</span>
-                  </span>
-                </div>
-              </div>
             </div>
           </section>
         </div>
@@ -1237,23 +1222,6 @@ export function IssueDetailPage({
                 ) : (
                   <span className="muted">None</span>
                 )}
-              </span>
-            </div>
-          </section>
-
-          <section className="card">
-            <h2 className="card-title" style={{ marginBottom: 10 }}>
-              Context
-            </h2>
-            <div className="prop-row">
-              <span className="prop-label">Project</span>
-              <span className="prop-value">{displayProject?.name ?? "Project"}</span>
-            </div>
-            <div className="prop-row">
-              <span className="prop-label">Work item</span>
-              <span className="prop-value mono ticket-key">
-                {ticketIcon(issue.type_id, 14)}
-                {keyValue}
               </span>
             </div>
             <div className="prop-row">

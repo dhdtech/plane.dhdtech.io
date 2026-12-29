@@ -1895,6 +1895,7 @@ textarea.field-input {
 .issue-side {
   position: sticky;
   top: 72px;
+  min-width: 0;
 }
 .prop-row {
   display: flex;
@@ -3001,13 +3002,102 @@ textarea.field-input {
   top: 0;
   right: 0;
   bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   width: min(720px, 92vw);
   z-index: 71;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: var(--color-surface-default);
   border-left: 1px solid var(--color-border-default);
   box-shadow: -12px 0 30px rgba(0, 0, 0, 0.2);
-  padding: 16px;
+  padding: 8px 16px 16px;
+}
+.issue-nav--peek {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: 22px;
+  height: 22px;
+}
+.issue-peek-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.issue-peek-close:hover,
+.issue-peek-close:focus-visible {
+  background: var(--color-surface-hover);
+  color: var(--color-text-heading);
+}
+.issue-page--peek {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  gap: 8px;
+  overflow: hidden;
+}
+.issue-page--peek .issue-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  overflow: hidden;
+}
+.issue-page--peek .issue-layout > * {
+  min-width: 0;
+}
+.issue-page--peek .issue-layout > .stack {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+.issue-page--peek .issue-layout > .stack > *,
+.issue-page--peek .issue-side > * {
+  flex: none;
+}
+.issue-page--peek .issue-side {
+  position: static;
+  top: auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+@media (max-width: 960px) {
+  .issue-page--peek .issue-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .issue-page--peek .issue-layout > .stack,
+  .issue-page--peek .issue-side {
+    height: auto;
+    overflow: visible;
+    padding-right: 0;
+    scrollbar-gutter: auto;
+  }
 }
 
 /* ── Mobile lane board and compact list rows ─────────────────────── */
@@ -3980,6 +4070,20 @@ textarea.field-input {
 }
 .gh-actions {
   gap: 6px;
+}
+.gh-dev-panel .gh-dev-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.gh-dev-panel .gh-dev-actions > button {
+  width: 100%;
+  min-width: 0;
+  gap: 4px;
+  padding-inline: 6px;
+  font-size: 11px;
 }
 .gh-pr-state {
   display: inline-flex;
