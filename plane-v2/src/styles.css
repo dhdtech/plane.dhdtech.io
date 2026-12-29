@@ -1616,11 +1616,17 @@ a {
   min-width: 0;
   margin-top: auto;
   padding: 6px 4px;
-  border-top: 1px solid var(--color-border-default);
-  border-radius: 0;
+  border: 0;
+  border-radius: 0 !important;
+  background: transparent;
+  box-shadow: none;
   justify-content: flex-start;
   font-size: 10.5px;
   color: var(--color-text-muted);
+}
+.ribbon-board [data-part="quick-add"]:hover,
+.ribbon-board [data-part="quick-add"]:focus-visible {
+  background: transparent;
 }
 .ribbon-board [data-part="quick-add-form"] {
   display: flex;
@@ -1629,7 +1635,9 @@ a {
   min-width: 0;
   margin-top: auto;
   padding-top: 4px;
-  border-top: 1px solid var(--color-border-default);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 .ribbon-board [data-part="quick-add-type"] {
   display: inline-flex;

@@ -820,8 +820,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
       if (quickAt !== key) {
         return (
           <Button
-            variant="ghost"
-            size="sm"
+            bare
             data-part="quick-add"
             data-actions="quick-add"
             aria-label={t('quickAdd')}
