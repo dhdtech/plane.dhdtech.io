@@ -9,6 +9,7 @@ from rest_framework import serializers
 from plane.db.models import Account, Profile, User, Workspace, WorkspaceMemberInvite
 from plane.utils.permissions.project import user_has_project_access
 from plane.utils.url import contains_url
+from plane.utils.user import serialize_user_lite
 
 from .base import BaseSerializer
 
@@ -164,6 +165,9 @@ class UserLiteSerializer(BaseSerializer):
             "display_name",
         ]
         read_only_fields = ["id", "is_bot"]
+
+    def to_representation(self, instance):
+        return serialize_user_lite(instance)
 
 
 class UserAdminLiteSerializer(BaseSerializer):

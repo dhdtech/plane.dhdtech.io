@@ -17,12 +17,14 @@ from plane.db.models import (
     Project,
     ProjectMember,
     State,
+    User,
     WorkspaceMember,
     IssueAssignee,
     ModuleIssue,
     IssueLabel,
     IssueType,
 )
+from plane.utils.user import serialize_user_lite
 from typing import Optional, Dict, Tuple, Any, Union, List
 
 
@@ -101,6 +103,30 @@ def issue_queryset_grouper(
     return queryset.annotate(**default_annotations)
 
 
+def attach_issue_user_details(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Attach created_by_detail and qa_engineer_detail to issue row dicts in place."""
+    user_ids = set()
+    for row in rows:
+        for key in ("created_by", "qa_engineer_id"):
+            value = row.get(key)
+            if value:
+                user_ids.add(value)
+
+    users = {}
+    if user_ids:
+        users = {
+            user.id: serialize_user_lite(user)
+            for user in User.objects.filter(id__in=user_ids).select_related("avatar_asset")
+        }
+
+    for row in rows:
+        created_by = row.get("created_by")
+        qa_engineer_id = row.get("qa_engineer_id")
+        row["created_by_detail"] = users.get(created_by) if created_by else None
+        row["qa_engineer_detail"] = users.get(qa_engineer_id) if qa_engineer_id else None
+    return rows
+
+
 def issue_on_results(
     issues: QuerySet[Issue],
     group_by: Optional[str],
@@ -130,6 +156,7 @@ def issue_on_results(
         "project_id",
         "parent_id",
         "type_id",
+        "qa_engineer_id",
         "cycle_id",
         "sub_issues_count",
         "created_at",
@@ -155,7 +182,7 @@ def issue_on_results(
         original_list.append(sub_group_by)
 
     required_fields.extend(original_list)
-    return list(issues.values(*required_fields))
+    return attach_issue_user_details(list(issues.values(*required_fields)))
 
 
 def issue_group_values(

@@ -6,7 +6,7 @@
 import random
 
 # Django imports
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef
 
 # Third Party imports
@@ -19,6 +19,7 @@ from plane.app.serializers import LabelSerializer
 from plane.app.permissions import allow_permission, ProjectBasePermission, ROLE
 from plane.db.models import Project, Label, ProjectMember
 from plane.utils.cache import invalidate_cache
+from plane.utils.label import resolve_label_color
 
 
 class LabelViewSet(BaseViewSet):
@@ -47,11 +48,15 @@ class LabelViewSet(BaseViewSet):
     @allow_permission([ROLE.ADMIN])
     def create(self, request, slug, project_id):
         try:
-            serializer = LabelSerializer(data=request.data, context={"project_id": project_id})
-            if serializer.is_valid():
-                serializer.save(project_id=project_id)
-                return Response(serializer.data, status=status.HTTP_201_CREATED)
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            with transaction.atomic():
+                Project.objects.select_for_update().filter(pk=project_id).first()
+                data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+                data["color"] = resolve_label_color(project_id, data.get("color"))
+                serializer = LabelSerializer(data=data, context={"project_id": project_id})
+                if serializer.is_valid():
+                    serializer.save(project_id=project_id)
+                    return Response(serializer.data, status=status.HTTP_201_CREATED)
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except IntegrityError:
             return Response(
                 {"error": "Label with the same name already exists in the project"},
@@ -61,29 +66,34 @@ class LabelViewSet(BaseViewSet):
     @invalidate_cache(path="/api/workspaces/:slug/labels/", url_params=True, user=False)
     @allow_permission([ROLE.ADMIN])
     def partial_update(self, request, *args, **kwargs):
-        # Check if the label name is unique within the project
-        if (
-            "name" in request.data
-            and Label.objects.filter(project_id=kwargs["project_id"], name=request.data["name"])
-            .exclude(pk=kwargs["pk"])
-            .exists()
-        ):
-            return Response(
-                {"error": "Label with the same name already exists in the project"},
-                status=status.HTTP_400_BAD_REQUEST,
+        with transaction.atomic():
+            Project.objects.select_for_update().filter(pk=kwargs["project_id"]).first()
+            # Check if the label name is unique within the project
+            if (
+                "name" in request.data
+                and Label.objects.filter(project_id=kwargs["project_id"], name=request.data["name"])
+                .exclude(pk=kwargs["pk"])
+                .exists()
+            ):
+                return Response(
+                    {"error": "Label with the same name already exists in the project"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+            if "color" in data:
+                data["color"] = resolve_label_color(kwargs["project_id"], data.get("color"), exclude_id=kwargs["pk"])
+            serializer = LabelSerializer(
+                instance=self.get_object(),
+                data=data,
+                context={"project_id": kwargs["project_id"]},
+                partial=True,
             )
 
-        serializer = LabelSerializer(
-            instance=self.get_object(),
-            data=request.data,
-            context={"project_id": kwargs["project_id"]},
-            partial=True,
-        )
-
-        if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     @invalidate_cache(path="/api/workspaces/:slug/labels/", url_params=True, user=False)
     @allow_permission([ROLE.ADMIN])

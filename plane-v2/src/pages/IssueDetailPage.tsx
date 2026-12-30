@@ -29,6 +29,7 @@ import {
   createIssue,
   createIssueComment,
   createIssueRelation,
+  createProjectLabel,
   getIssueAttachments,
   getIssueByKey,
   getIssueComments,
@@ -42,6 +43,7 @@ import {
   peekIssueByKey,
   removeIssueRelation,
   takeIssueRelated,
+  updateCachedIssueDetail,
   textToHtml,
   uploadIssueAttachment,
 } from "../api/data";
@@ -52,6 +54,7 @@ import type {
   PlaneIssue,
   PlaneIssueAttachment,
   PlaneIssueDetail,
+  PlaneIssueUserDetail,
   PlaneLabel,
   PlaneProjectMember,
   PlaneRelations,
@@ -122,6 +125,11 @@ export function IssueDetailPage({
   const [subIssueBusy, setSubIssueBusy] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState(false);
   const [estimateUndo, setEstimateUndo] = useState<string | number | null | undefined>(undefined);
+  const [editingProp, setEditingProp] = useState<string | null>(null);
+  const [labelQuery, setLabelQuery] = useState("");
+  const [labelBusy, setLabelBusy] = useState(false);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const labelPickerRef = useRef<HTMLDivElement | null>(null);
   const descriptionEditorRef = useRef<HTMLDivElement | null>(null);
 
   const project = projects.find((p) => p.id === (issue?.project_id ?? projectId)) ?? projectFromRoute;
@@ -166,11 +174,30 @@ export function IssueDetailPage({
   useEffect(() => {
     if (!peek || !onClose) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !editingDescription) onClose();
+      if (event.key === "Escape" && !editingDescription && !editingProp) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [peek, onClose, editingDescription]);
+  }, [peek, onClose, editingDescription, editingProp]);
+
+  useEffect(() => {
+    setEditingProp(null);
+    setLabelQuery("");
+    setLabelError(null);
+  }, [keyValue]);
+
+  useEffect(() => {
+    if (editingProp !== "labels") return;
+    const onDown = (event: MouseEvent) => {
+      if (labelPickerRef.current && !labelPickerRef.current.contains(event.target as Node)) {
+        setEditingProp(null);
+        setLabelQuery("");
+        setLabelError(null);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [editingProp]);
 
   useEffect(() => {
     if (!editingDescription && !descriptionDirty && !commentDraft.trim()) return;
@@ -376,6 +403,7 @@ export function IssueDetailPage({
     setIssue((prev) => (prev ? { ...prev, ...optimistic } : prev));
     try {
       await patchIssue(workspace.slug, issue.project_id, issue.id, patch);
+      updateCachedIssueDetail(workspace.slug, keyValue, optimistic);
       invalidateProjectCache(issue.project_id);
       setNotice({ tone: "ok", text: successText });
       return true;
@@ -390,7 +418,11 @@ export function IssueDetailPage({
                 state__group: issue.state__group,
                 priority: issue.priority,
                 assignee_ids: issue.assignee_ids,
+                start_date: issue.start_date,
                 target_date: issue.target_date,
+                label_ids: issue.label_ids,
+                qa_engineer_id: issue.qa_engineer_id,
+                qa_engineer_detail: issue.qa_engineer_detail,
                 description_html: issue.description_html,
                 estimate_point: issue.estimate_point,
               } as Partial<PlaneIssueDetail>),
@@ -436,6 +468,113 @@ export function IssueDetailPage({
     if (value === null || value === undefined || value === "") return "No points";
     const point = typeof value === "string" ? estimatePointById.get(value) : undefined;
     return `${point?.value ?? String(value)} pts`;
+  };
+  const formatDateOnly = (value: string | null | undefined) =>
+    value ? formatDate(value, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
+  const userDetailName = (detail: PlaneIssueUserDetail | null | undefined) => {
+    if (!detail) return "";
+    return detail.display_name || `${detail.first_name ?? ""} ${detail.last_name ?? ""}`.trim() || detail.email || "";
+  };
+  const memberNameForId = (id: string | null | undefined) => {
+    if (!id) return "";
+    const entry = membersById[id];
+    if (!entry) return "";
+    const m = entry.member;
+    return m.display_name || `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || m.email || "";
+  };
+  const reporterId = issue?.created_by ?? issue?.created_by_detail?.id ?? null;
+  const reporterName = userDetailName(issue?.created_by_detail) || memberNameForId(reporterId);
+  const qaEngineerId = issue?.qa_engineer_id ?? issue?.qa_engineer_detail?.id ?? null;
+  const qaEngineerName = userDetailName(issue?.qa_engineer_detail) || memberNameForId(qaEngineerId);
+  const memberDetailFor = (id: string | null): PlaneIssueUserDetail | null => {
+    if (!id) return null;
+    const entry = membersById[id];
+    if (!entry) {
+      if (issue?.qa_engineer_detail?.id === id) return issue.qa_engineer_detail;
+      return { id };
+    }
+    const m = entry.member;
+    return {
+      id: m.id,
+      display_name: m.display_name ?? null,
+      first_name: m.first_name ?? null,
+      last_name: m.last_name ?? null,
+      email: m.email ?? null,
+      avatar_url: m.avatar_url ?? null,
+    };
+  };
+  const filteredLabels = useMemo(() => {
+    const needle = labelQuery.trim().toLowerCase();
+    if (!needle) return labels;
+    return labels.filter((label) => label.name.toLowerCase().includes(needle));
+  }, [labels, labelQuery]);
+  const exactLabelMatch = useMemo(() => {
+    const needle = labelQuery.trim().toLowerCase();
+    if (!needle) return null;
+    return labels.find((label) => label.name.trim().toLowerCase() === needle) ?? null;
+  }, [labels, labelQuery]);
+
+  const toggleIssueLabel = async (labelId: string) => {
+    if (!issue) return;
+    const current = issue.label_ids ?? [];
+    const next = current.includes(labelId) ? current.filter((id) => id !== labelId) : [...current, labelId];
+    await updateIssue(
+      "labels",
+      { label_ids: next },
+      { label_ids: next },
+      next.length ? "Labels updated." : "Labels cleared."
+    );
+  };
+
+  const createAndAttachLabel = async (rawName: string) => {
+    if (!workspace || !issue || labelBusy) return;
+    const name = rawName.trim();
+    if (!name) return;
+    setLabelError(null);
+    if (exactLabelMatch) {
+      if (!(issue.label_ids ?? []).includes(exactLabelMatch.id)) {
+        await toggleIssueLabel(exactLabelMatch.id);
+      }
+      setLabelQuery("");
+      return;
+    }
+    setLabelBusy(true);
+    try {
+      const created = await createProjectLabel(workspace.slug, issue.project_id, { name });
+      if (!created || !created.id) throw new Error("The label was not created.");
+      const newLabel: PlaneLabel = {
+        ...created,
+        id: String(created.id),
+        name: created.name || name,
+        color: created.color || "var(--color-text-muted)",
+      };
+      setLabels((previous) =>
+        previous.some((label) => label.id === newLabel.id) ? previous : [...previous, newLabel]
+      );
+      invalidateProjectCache(issue.project_id);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("plane:project-labels-updated", {
+            detail: { projectId: issue.project_id, label: newLabel },
+          })
+        );
+      }
+      const current = issue.label_ids ?? [];
+      if (!current.includes(newLabel.id)) {
+        const next = [...current, newLabel.id];
+        await updateIssue(
+          "labels",
+          { label_ids: next },
+          { label_ids: next },
+          `Label “${newLabel.name}” added.`
+        );
+      }
+      setLabelQuery("");
+    } catch (err) {
+      setLabelError(err instanceof Error ? err.message : "Could not create label.");
+    } finally {
+      setLabelBusy(false);
+    }
   };
 
   const relationsList = useMemo(() => {
@@ -566,6 +705,105 @@ export function IssueDetailPage({
     );
     if (trackUndo) setEstimateUndo(previous);
   };
+
+  const renderPropSelect = (
+    field: string,
+    label: React.ReactNode,
+    ariaLabel: string,
+    value: string,
+    options: Array<{ value: string; label: string }>,
+    onCommit: (next: string) => void,
+    display: React.ReactNode,
+    disabled = false
+  ) => (
+    <div className="prop-row">
+      <span className="prop-label">{label}</span>
+      {editingProp === field ? (
+        <select
+          className="prop-select prop-edit-control"
+          aria-label={ariaLabel}
+          autoFocus
+          value={value}
+          disabled={disabled || savingField === field}
+          onChange={(event) => {
+            const next = event.target.value;
+            setEditingProp(null);
+            onCommit(next);
+          }}
+          onBlur={() => setEditingProp(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setEditingProp(null);
+            }
+          }}
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <button
+          type="button"
+          className="prop-value-btn"
+          aria-label={`Edit ${ariaLabel}`}
+          onClick={() => setEditingProp(field)}
+        >
+          {display}
+          <ChevronDown size={12} className="prop-edit-caret" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
+  const renderPropDate = (
+    field: string,
+    label: React.ReactNode,
+    ariaLabel: string,
+    value: string,
+    onCommit: (next: string) => void,
+    display: React.ReactNode
+  ) => (
+    <div className="prop-row">
+      <span className="prop-label">{label}</span>
+      {editingProp === field ? (
+        <input
+          type="date"
+          className="prop-date prop-edit-control"
+          aria-label={ariaLabel}
+          autoFocus
+          value={value}
+          disabled={savingField === field}
+          onChange={(event) => {
+            const next = event.target.value;
+            setEditingProp(null);
+            onCommit(next);
+          }}
+          onBlur={() => setEditingProp(null)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setEditingProp(null);
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          className="prop-value-btn"
+          aria-label={`Edit ${ariaLabel}`}
+          onClick={() => setEditingProp(field)}
+        >
+          {display}
+          <ChevronDown size={12} className="prop-edit-caret" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
 
   const relationTarget = (rel: PlaneIssue): string | null => {
     const targetProject = projects.find((p) => p.id === rel.project_id);
@@ -1041,188 +1279,370 @@ export function IssueDetailPage({
             <h2 className="card-title" style={{ marginBottom: 10 }}>
               Properties
             </h2>
-            <div className="prop-row">
-              <span className="prop-label">
-                <StatusBadge status={state?.name ?? "Backlog"} />
-              </span>
-              <select
-                className="prop-select"
-                aria-label="State"
-                value={issue.state_id}
-                disabled={savingField === "state"}
-                onChange={(e) => {
-                  const nextState = states.find((s) => s.id === e.target.value);
-                  if (!nextState || !issue) return;
-                  void (async () => {
-                    const saved = await updateIssue(
-                      "state",
-                      { state_id: nextState.id },
-                      { state_id: nextState.id, state__group: nextState.group },
-                      `State changed to ${nextState.name}.`
+            {renderPropSelect(
+              "state",
+              "State",
+              "State",
+              issue.state_id,
+              states.map((entry) => ({ value: entry.id, label: entry.name })),
+              (next) => {
+                const nextState = states.find((entry) => entry.id === next);
+                if (!nextState) return;
+                void (async () => {
+                  const saved = await updateIssue(
+                    "state",
+                    { state_id: nextState.id },
+                    { state_id: nextState.id, state__group: nextState.group },
+                    `State changed to ${nextState.name}.`
+                  );
+                  if (saved) {
+                    setProjectIssues((prev) =>
+                      prev.map((sub) =>
+                        sub.parent_id === issue.id
+                          ? { ...sub, state_id: nextState.id, state__group: nextState.group }
+                          : sub
+                      )
                     );
-                    if (saved) {
-                      setProjectIssues((prev) =>
-                        prev.map((sub) =>
-                          sub.parent_id === issue.id
-                            ? { ...sub, state_id: nextState.id, state__group: nextState.group }
-                            : sub
-                        )
-                      );
-                      onStateChanged?.(issue.id, nextState.id, nextState.group);
-                    }
-                  })();
-                }}
-              >
-                {states.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="prop-row">
-              <span className="prop-label">
+                    onStateChanged?.(issue.id, nextState.id, nextState.group);
+                  }
+                })();
+              },
+              <StatusBadge status={state?.name ?? "Backlog"} />
+            )}
+            {renderPropSelect(
+              "priority",
+              <>
                 <Flag size={14} aria-hidden="true" />
                 <span>Priority</span>
-              </span>
-              <select
-                className="prop-select"
-                aria-label="Priority"
-                value={(issue.priority || "none").toLowerCase()}
-                disabled={savingField === "priority"}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  void updateIssue(
-                    "priority",
-                    { priority: next },
-                    { priority: next },
-                    `Priority set to ${priorityLabel(next)}.`
-                  );
-                }}
-              >
-                {PRIORITIES.map((p) => (
-                  <option key={p} value={p}>
-                    {priorityLabel(p)}
-                  </option>
-                ))}
-              </select>
-            </div>
+              </>,
+              "Priority",
+              (issue.priority || "none").toLowerCase(),
+              PRIORITIES.map((entry) => ({ value: entry, label: priorityLabel(entry) })),
+              (next) => {
+                void updateIssue(
+                  "priority",
+                  { priority: next },
+                  { priority: next },
+                  `Priority set to ${priorityLabel(next)}.`
+                );
+              },
+              <PriorityBadge priority={priorityLabel(issue.priority)} />
+            )}
+            {renderPropSelect(
+              "assignee",
+              <>
+                <User size={14} aria-hidden="true" />
+                <span>Assignee</span>
+              </>,
+              "Assignee",
+              assigneeId ?? "",
+              [
+                { value: "", label: "Unassigned" },
+                ...projectMemberEntries.map((entry) => {
+                  const m = entry.member;
+                  return {
+                    value: m.id,
+                    label:
+                      m.display_name ||
+                      `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() ||
+                      m.email ||
+                      m.id,
+                  };
+                }),
+              ],
+              (next) => {
+                const value = next || null;
+                void updateIssue(
+                  "assignee",
+                  { assignee_ids: value ? [value] : [] },
+                  { assignee_ids: value ? [value] : [] },
+                  value ? "Assignee updated." : "Work item unassigned."
+                );
+              },
+              <span className={assigneeName ? undefined : "muted"}>{assigneeName || "Unassigned"}</span>
+            )}
             <div className="prop-row">
               <span className="prop-label">
                 <User size={14} aria-hidden="true" />
-                <span>Assignee</span>
+                <span>Reporter</span>
               </span>
-              <select
-                className="prop-select"
-                aria-label="Assignee"
-                value={assigneeId ?? ""}
-                disabled={savingField === "assignee"}
-                onChange={(e) => {
-                  const next = e.target.value || null;
-                  void updateIssue(
-                    "assignee",
-                    { assignee_ids: next ? [next] : [] },
-                    { assignee_ids: next ? [next] : [] },
-                    next ? "Assignee updated." : "Work item unassigned."
-                  );
-                }}
-              >
-                <option value="">Unassigned</option>
-                {projectMemberEntries.map((entry) => {
-                  const m = entry.member;
-                  const name = m.display_name || `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || m.email || m.id;
-                  return (
-                    <option key={m.id} value={m.id}>
-                      {name}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-            <div className="prop-row">
-              <span className="prop-label">
-                <CalendarDays size={14} aria-hidden="true" />
-                <span>Target date</span>
-              </span>
-              <input
-                type="date"
-                className="prop-date"
-                aria-label="Target date"
-                value={issue.target_date ? issue.target_date.slice(0, 10) : ""}
-                disabled={savingField === "target_date"}
-                onChange={(e) => {
-                  const next = e.target.value || null;
-                  void updateIssue(
-                    "target_date",
-                    { target_date: next },
-                    { target_date: next },
-                    next ? "Target date updated." : "Target date cleared."
-                  );
-                }}
-              />
-            </div>
-            <div className="prop-row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <span className="prop-label">
-                <Clock size={14} aria-hidden="true" />
-                <span>Points</span>
-              </span>
-              <span className="row" style={{ gap: 6 }}>
-                {estimateUndo !== undefined ? (
-                  <button
-                    type="button"
-                    className="link-btn"
-                    onClick={() => {
-                      const restore = estimateUndo;
-                      setEstimateUndo(undefined);
-                      void changeEstimate(restore ?? "", false);
-                    }}
-                  >
-                    Undo
-                  </button>
-                ) : null}
-                <select
-                  className="prop-select"
-                  aria-label="Points"
-                  value={issue.estimate_point ?? ""}
-                  disabled={savingField === "estimate" || estimatePoints.length === 0}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    if (
-                      !next &&
-                      issue.estimate_point !== null &&
-                      issue.estimate_point !== undefined &&
-                      issue.estimate_point !== ""
-                    ) {
-                      if (!window.confirm("Clear points from this work item?")) return;
-                    }
-                    void changeEstimate(next);
-                  }}
-                >
-                  <option value="">No points</option>
-                  {estimatePoints.map((point) => (
-                    <option key={point.id} value={point.id}>
-                      {point.value} pts
-                    </option>
-                  ))}
-                </select>
-              </span>
-            </div>
-            <div className="prop-row">
-              <span className="prop-label">
-                <Tag size={14} aria-hidden="true" />
-                <span>Labels</span>
-              </span>
-              <span className="row" style={{ gap: 4 }}>
-                {(issue.label_ids ?? []).length ? (
-                  (issue.label_ids ?? []).map((labelId) => (
-                    <span key={labelId} className="label-chip">
-                      {labelMap.get(labelId) ?? "Unavailable label"}
-                    </span>
-                  ))
+              <span className="prop-value prop-user-value">
+                {reporterName ? (
+                  <>
+                    <AvatarChip name={reporterName} />
+                    <span>{reporterName}</span>
+                  </>
                 ) : (
                   <span className="muted">None</span>
                 )}
               </span>
+            </div>
+            {renderPropSelect(
+              "qa_engineer",
+              <>
+                <User size={14} aria-hidden="true" />
+                <span>QA Engineer</span>
+              </>,
+              "QA Engineer",
+              qaEngineerId ?? "",
+              [
+                { value: "", label: "Unassigned" },
+                ...projectMemberEntries.map((entry) => {
+                  const m = entry.member;
+                  return {
+                    value: m.id,
+                    label:
+                      m.display_name ||
+                      `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() ||
+                      m.email ||
+                      m.id,
+                  };
+                }),
+              ],
+              (next) => {
+                const value = next || null;
+                void updateIssue(
+                  "qa_engineer",
+                  { qa_engineer_id: value },
+                  { qa_engineer_id: value, qa_engineer_detail: memberDetailFor(value) },
+                  value ? "QA Engineer updated." : "QA Engineer cleared."
+                );
+              },
+              <span className={qaEngineerName ? undefined : "muted"}>{qaEngineerName || "Unassigned"}</span>
+            )}
+            {renderPropDate(
+              "start_date",
+              <>
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>Start date</span>
+              </>,
+              "Start date",
+              issue.start_date ? issue.start_date.slice(0, 10) : "",
+              (next) => {
+                const value = next || null;
+                void updateIssue(
+                  "start_date",
+                  { start_date: value },
+                  { start_date: value },
+                  value ? "Start date updated." : "Start date cleared."
+                );
+              },
+              issue.start_date ? formatDateOnly(issue.start_date) : <span className="muted">None</span>
+            )}
+            {renderPropDate(
+              "target_date",
+              <>
+                <CalendarDays size={14} aria-hidden="true" />
+                <span>Target date</span>
+              </>,
+              "Target date",
+              issue.target_date ? issue.target_date.slice(0, 10) : "",
+              (next) => {
+                const value = next || null;
+                void updateIssue(
+                  "target_date",
+                  { target_date: value },
+                  { target_date: value },
+                  value ? "Target date updated." : "Target date cleared."
+                );
+              },
+              issue.target_date ? formatDateOnly(issue.target_date) : <span className="muted">None</span>
+            )}
+            {estimateUndo !== undefined ? (
+              <div className="prop-row prop-row--undo">
+                <span className="prop-label" />
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    const restore = estimateUndo;
+                    setEstimateUndo(undefined);
+                    void changeEstimate(restore ?? "", false);
+                  }}
+                >
+                  Undo previous points
+                </button>
+              </div>
+            ) : null}
+            {renderPropSelect(
+              "estimate",
+              <>
+                <Clock size={14} aria-hidden="true" />
+                <span>Points</span>
+              </>,
+              "Points",
+              issue.estimate_point !== null && issue.estimate_point !== undefined ? String(issue.estimate_point) : "",
+              [
+                { value: "", label: "No points" },
+                ...estimatePoints.map((point) => ({ value: point.id, label: `${point.value} pts` })),
+              ],
+              (next) => {
+                if (
+                  !next &&
+                  issue.estimate_point !== null &&
+                  issue.estimate_point !== undefined &&
+                  issue.estimate_point !== ""
+                ) {
+                  if (!window.confirm("Clear points from this work item?")) return;
+                }
+                void changeEstimate(next);
+              },
+              <span className={issue.estimate_point ? undefined : "muted"}>{estimateLabel(issue.estimate_point)}</span>,
+              estimatePoints.length === 0
+            )}
+            <div className="prop-row prop-row--labels">
+              <span className="prop-label">
+                <Tag size={14} aria-hidden="true" />
+                <span>Labels</span>
+              </span>
+              <div className="prop-edit-anchor" ref={labelPickerRef}>
+                <button
+                  type="button"
+                  className="prop-value-btn prop-value-btn--labels"
+                  aria-label="Edit Labels"
+                  aria-haspopup="dialog"
+                  aria-expanded={editingProp === "labels"}
+                  onClick={() => {
+                    if (editingProp === "labels") {
+                      setEditingProp(null);
+                      setLabelQuery("");
+                      setLabelError(null);
+                    } else {
+                      setEditingProp("labels");
+                      setLabelError(null);
+                    }
+                  }}
+                >
+                  {(issue.label_ids ?? []).length ? (
+                    <span className="prop-label-chips">
+                      {(issue.label_ids ?? []).map((labelId) => {
+                        const label = labels.find((entry) => entry.id === labelId);
+                        return (
+                          <span
+                            key={labelId}
+                            className="label-chip"
+                            style={
+                              label?.color
+                                ? {
+                                    background: `color-mix(in srgb, ${label.color} 18%, transparent)`,
+                                    color: "var(--color-text-heading)",
+                                  }
+                                : undefined
+                            }
+                          >
+                            {label?.name ?? labelMap.get(labelId) ?? "Unavailable label"}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  ) : (
+                    <span className="muted">None</span>
+                  )}
+                  <ChevronDown size={12} className="prop-edit-caret" aria-hidden="true" />
+                </button>
+                {editingProp === "labels" ? (
+                  <div
+                    className="prop-label-picker"
+                    role="dialog"
+                    aria-label="Choose or create labels"
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setEditingProp(null);
+                        setLabelQuery("");
+                        setLabelError(null);
+                      }
+                    }}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                        setEditingProp(null);
+                        setLabelQuery("");
+                        setLabelError(null);
+                      }
+                    }}
+                  >
+                    <input
+                      className="prop-label-search"
+                      aria-label="Search or create a label"
+                      placeholder="Search or create a label…"
+                      autoFocus
+                      value={labelQuery}
+                      disabled={labelBusy}
+                      onChange={(event) => {
+                        setLabelQuery(event.target.value);
+                        setLabelError(null);
+                      }}
+                      onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          setEditingProp(null);
+                          setLabelQuery("");
+                          setLabelError(null);
+                        } else if (event.key === "Enter") {
+                          event.preventDefault();
+                          void createAndAttachLabel(labelQuery);
+                        }
+                      }}
+                    />
+                    <div
+                      className="prop-label-options"
+                      role="listbox"
+                      aria-multiselectable="true"
+                      aria-label="Project labels"
+                    >
+                      {filteredLabels.map((label) => {
+                        const selected = (issue.label_ids ?? []).includes(label.id);
+                        return (
+                          <button
+                            key={label.id}
+                            type="button"
+                            role="option"
+                            aria-selected={selected}
+                            className="prop-label-option"
+                            disabled={labelBusy}
+                            onClick={() => {
+                              void toggleIssueLabel(label.id);
+                            }}
+                          >
+                            <span
+                              className="prop-label-dot"
+                              aria-hidden="true"
+                              style={{ background: label.color || "var(--color-text-muted)" }}
+                            />
+                            <span className="prop-label-name">{label.name}</span>
+                            {selected ? <Check size={13} aria-hidden="true" /> : null}
+                          </button>
+                        );
+                      })}
+                      {!filteredLabels.length && !labelQuery.trim() ? (
+                        <span className="prop-label-empty muted">
+                          No labels yet. Type a name and press Enter to create one.
+                        </span>
+                      ) : null}
+                      {labelQuery.trim() && !exactLabelMatch ? (
+                        <button
+                          type="button"
+                          className="prop-label-option prop-label-create"
+                          disabled={labelBusy}
+                          onClick={() => {
+                            void createAndAttachLabel(labelQuery);
+                          }}
+                        >
+                          <Plus size={13} aria-hidden="true" />
+                          <span>{labelBusy ? "Creating…" : `Create “${labelQuery.trim()}”`}</span>
+                        </button>
+                      ) : null}
+                    </div>
+                    {labelError ? (
+                      <span className="field-error" role="alert">
+                        {labelError}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
             </div>
             <div className="prop-row">
               <span className="prop-label">Created</span>

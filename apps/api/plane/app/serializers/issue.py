@@ -98,6 +98,9 @@ class IssueCreateSerializer(BaseSerializer):
     type_id = serializers.PrimaryKeyRelatedField(
         source="type", queryset=IssueType.objects.all(), required=False, allow_null=True
     )
+    qa_engineer_id = serializers.PrimaryKeyRelatedField(
+        source="qa_engineer", queryset=User.objects.all(), required=False, allow_null=True
+    )
     label_ids = serializers.ListField(
         child=serializers.PrimaryKeyRelatedField(queryset=Label.objects.all()),
         write_only=True,
@@ -827,8 +830,11 @@ class IssueIntakeSerializer(DynamicBaseSerializer):
 class IssueSerializer(DynamicBaseSerializer):
     # ids
     type_id = serializers.UUIDField(read_only=True)
+    qa_engineer_id = serializers.UUIDField(read_only=True)
     cycle_id = serializers.PrimaryKeyRelatedField(read_only=True)
     module_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
+    created_by_detail = UserLiteSerializer(read_only=True, source="created_by")
+    qa_engineer_detail = UserLiteSerializer(read_only=True, source="qa_engineer")
 
     # Many to many
     label_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
@@ -858,6 +864,8 @@ class IssueSerializer(DynamicBaseSerializer):
             "project_id",
             "parent_id",
             "type_id",
+            "qa_engineer_id",
+            "qa_engineer_detail",
             "cycle_id",
             "module_ids",
             "label_ids",
@@ -866,6 +874,7 @@ class IssueSerializer(DynamicBaseSerializer):
             "created_at",
             "updated_at",
             "created_by",
+            "created_by_detail",
             "updated_by",
             "attachment_count",
             "link_count",
@@ -919,6 +928,7 @@ class IssueListDetailSerializer(serializers.Serializer):
             "project_id": instance.project_id,
             "parent_id": instance.parent_id,
             "type_id": instance.type_id,
+            "qa_engineer_id": instance.qa_engineer_id,
             "created_at": instance.created_at,
             "updated_at": instance.updated_at,
             "created_by": instance.created_by_id,

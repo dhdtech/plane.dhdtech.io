@@ -16,6 +16,8 @@ import {
   RETIRED_VIEW_NOTICES,
   VELOCITY_VIEW_LABELS,
   collectAccessibleAssigneeIds,
+  collectAccessibleQaEngineerIds,
+  collectAccessibleReporterIds,
   collectStatusOptions,
   collectTagOptions,
   collectTicketTypeOptions,
@@ -241,6 +243,8 @@ function FilterControls({
   statusOptions,
   selectedStatusIds,
   assigneeOptions,
+  reporterOptions,
+  qaEngineerOptions,
   tagOptions,
   ticketTypeOptions,
   priorityOptions,
@@ -259,6 +263,8 @@ function FilterControls({
   statusOptions: StatusFilterOption[];
   selectedStatusIds: Set<string>;
   assigneeOptions: SimpleOption[];
+  reporterOptions: SimpleOption[];
+  qaEngineerOptions: SimpleOption[];
   tagOptions: SimpleOption[];
   ticketTypeOptions: SimpleOption[];
   priorityOptions: SimpleOption[];
@@ -270,7 +276,11 @@ function FilterControls({
   onDateBasisChange: (basis: DateBasis) => void;
   onStatusToggle: (id: string, checked: boolean) => void;
   onStatusesMode: (mode: "default" | "all") => void;
-  onListToggle: (key: "assignees" | "tags" | "ticketTypes" | "priorities", id: string, checked: boolean) => void;
+  onListToggle: (
+    key: "assignees" | "reporters" | "qaEngineers" | "tags" | "ticketTypes" | "priorities",
+    id: string,
+    checked: boolean
+  ) => void;
 }) {
   const statusSummary =
     filters.statuses === "all"
@@ -377,6 +387,20 @@ function FilterControls({
         options={assigneeOptions}
         selected={new Set(filters.assignees)}
         onToggle={(id, checked) => onListToggle("assignees", id, checked)}
+      />
+      <MultiSelect
+        label="Reporters"
+        summary={summarizeSelected(reporterOptions, new Set(filters.reporters))}
+        options={reporterOptions}
+        selected={new Set(filters.reporters)}
+        onToggle={(id, checked) => onListToggle("reporters", id, checked)}
+      />
+      <MultiSelect
+        label="QA engineers"
+        summary={summarizeSelected(qaEngineerOptions, new Set(filters.qaEngineers))}
+        options={qaEngineerOptions}
+        selected={new Set(filters.qaEngineers)}
+        onToggle={(id, checked) => onListToggle("qaEngineers", id, checked)}
       />
       <MultiSelect
         label="Tags"
@@ -930,6 +954,8 @@ function filtersFingerprint(filters: ReportFilters): string {
     dateBasis: filters.dateBasis,
     statuses: filters.statuses,
     assignees: filters.assignees,
+    reporters: filters.reporters,
+    qaEngineers: filters.qaEngineers,
     tags: filters.tags,
     ticketTypes: filters.ticketTypes,
     priorities: filters.priorities,
@@ -946,6 +972,8 @@ function sanitizeFilterIds(
     tagIds: Set<string>;
     typeIds: Set<string>;
     assigneeIds: Set<string>;
+    reporterIds: Set<string>;
+    qaEngineerIds: Set<string>;
     priorityIds: Set<string>;
   }
 ): { next: ReportFilters; changed: boolean } {
@@ -963,6 +991,20 @@ function sanitizeFilterIds(
     if (kept.length !== candidate.assignees.length) {
       changed = true;
       next.assignees = kept;
+    }
+  }
+  if (candidate.reporters.length) {
+    const kept = candidate.reporters.filter((id) => ids.reporterIds.has(id));
+    if (kept.length !== candidate.reporters.length) {
+      changed = true;
+      next.reporters = kept;
+    }
+  }
+  if (candidate.qaEngineers.length) {
+    const kept = candidate.qaEngineers.filter((id) => ids.qaEngineerIds.has(id));
+    if (kept.length !== candidate.qaEngineers.length) {
+      changed = true;
+      next.qaEngineers = kept;
     }
   }
   if (candidate.tags.length) {
@@ -1400,6 +1442,24 @@ export function ReportsPage() {
       .filter((option) => Boolean(option.label))
       .toSorted((a, b) => a.label.localeCompare(b.label));
   }, [assignedIds, memberNames]);
+  const reporterIds = useMemo(() => collectAccessibleReporterIds(dataset), [dataset]);
+  const reporterOptions = useMemo<SimpleOption[]>(
+    () =>
+      reporterIds
+        .map((id) => ({ id, label: memberNames[id] ?? "" }))
+        .filter((option) => Boolean(option.label))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [reporterIds, memberNames]
+  );
+  const qaEngineerIds = useMemo(() => collectAccessibleQaEngineerIds(dataset), [dataset]);
+  const qaEngineerOptions = useMemo<SimpleOption[]>(
+    () =>
+      qaEngineerIds
+        .map((id) => ({ id, label: memberNames[id] ?? "" }))
+        .filter((option) => Boolean(option.label))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [qaEngineerIds, memberNames]
+  );
   const priorityOptions = useMemo<SimpleOption[]>(
     () => PRIORITY_VALUES.map((value) => ({ id: value, label: priorityLabel(value) })),
     []
@@ -1422,6 +1482,8 @@ export function ReportsPage() {
       tagIds: new Set(tagOptions.map((option) => option.id)),
       typeIds: new Set(ticketTypeOptions.map((option) => option.id)),
       assigneeIds: new Set(assigneeOptions.map((option) => option.id)),
+      reporterIds: new Set(reporterOptions.map((option) => option.id)),
+      qaEngineerIds: new Set(qaEngineerOptions.map((option) => option.id)),
       priorityIds: new Set(priorityOptions.map((option) => option.id)),
     };
     const appliedCheck = sanitizeFilterIds(appliedFilters, ids);
@@ -1433,7 +1495,7 @@ export function ReportsPage() {
     }
     if (draftCheck.changed) setDraftFilters(draftCheck.next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataset, statusOptions, tagOptions, ticketTypeOptions, assigneeOptions, priorityOptions]);
+  }, [dataset, statusOptions, tagOptions, ticketTypeOptions, assigneeOptions, reporterOptions, qaEngineerOptions, priorityOptions]);
 
   // Report computation (one consistent snapshot per render, bound to applied filters).
   const reportResult = useMemo<SeriesReportResult | DistributionReportResult | null>(() => {
@@ -1695,7 +1757,11 @@ export function ReportsPage() {
   );
 
   const handleListToggle = useCallback(
-    (key: "assignees" | "tags" | "ticketTypes" | "priorities", id: string, checked: boolean) => {
+    (
+      key: "assignees" | "reporters" | "qaEngineers" | "tags" | "ticketTypes" | "priorities",
+      id: string,
+      checked: boolean
+    ) => {
       const current = new Set(draftFilters[key]);
       if (checked) current.add(id);
       else current.delete(id);
@@ -1714,6 +1780,8 @@ export function ReportsPage() {
     const cleared = {
       statuses: "all" as const,
       assignees: [],
+      reporters: [],
+      qaEngineers: [],
       tags: [],
       ticketTypes: [],
       priorities: [],
@@ -1766,6 +1834,12 @@ export function ReportsPage() {
       } else if (kind === "assignee" && value) {
         nextApplied = { ...nextApplied, assignees: appliedFilters.assignees.filter((id) => id !== value) };
         nextDraft = { ...nextDraft, assignees: draftFilters.assignees.filter((id) => id !== value) };
+      } else if (kind === "reporter" && value) {
+        nextApplied = { ...nextApplied, reporters: appliedFilters.reporters.filter((id) => id !== value) };
+        nextDraft = { ...nextDraft, reporters: draftFilters.reporters.filter((id) => id !== value) };
+      } else if (kind === "qaEngineer" && value) {
+        nextApplied = { ...nextApplied, qaEngineers: appliedFilters.qaEngineers.filter((id) => id !== value) };
+        nextDraft = { ...nextDraft, qaEngineers: draftFilters.qaEngineers.filter((id) => id !== value) };
       } else if (kind === "tag" && value) {
         nextApplied = { ...nextApplied, tags: appliedFilters.tags.filter((id) => id !== value) };
         nextDraft = { ...nextDraft, tags: draftFilters.tags.filter((id) => id !== value) };
@@ -1888,6 +1962,8 @@ export function ReportsPage() {
     statusOptions,
     selectedStatusIds,
     assigneeOptions,
+    reporterOptions,
+    qaEngineerOptions,
     tagOptions,
     ticketTypeOptions,
     priorityOptions,
@@ -2141,6 +2217,28 @@ export function ReportsPage() {
         key: `assignee:${id}`,
         label: `Assignee: ${option.label}`,
         kind: "assignee",
+        value: id,
+        removable: true,
+      });
+  }
+  for (const id of appliedFilters.reporters) {
+    const option = reporterOptions.find((entry) => entry.id === id);
+    if (option)
+      chips.push({
+        key: `reporter:${id}`,
+        label: `Reporter: ${option.label}`,
+        kind: "reporter",
+        value: id,
+        removable: true,
+      });
+  }
+  for (const id of appliedFilters.qaEngineers) {
+    const option = qaEngineerOptions.find((entry) => entry.id === id);
+    if (option)
+      chips.push({
+        key: `qaEngineer:${id}`,
+        label: `QA Engineer: ${option.label}`,
+        kind: "qaEngineer",
         value: id,
         removable: true,
       });

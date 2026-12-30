@@ -225,6 +225,7 @@ class IssueArchiveViewSet(BaseViewSet):
         issue = (
             self.get_queryset()
             .filter(pk=pk)
+            .select_related("created_by__avatar_asset", "qa_engineer__avatar_asset")
             .prefetch_related(
                 Prefetch(
                     "issue_reactions",
@@ -317,7 +318,9 @@ class BulkArchiveIssuesEndpoint(BaseAPIView):
             return Response({"error": "Issue IDs are required"}, status=status.HTTP_400_BAD_REQUEST)
 
         issues = Issue.objects.filter(workspace__slug=slug, project_id=project_id, pk__in=issue_ids).select_related(
-            "state"
+            "state",
+            "created_by__avatar_asset",
+            "qa_engineer__avatar_asset",
         )
         bulk_archive_issues = []
         for issue in issues:

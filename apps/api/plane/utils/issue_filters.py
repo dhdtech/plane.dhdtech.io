@@ -200,6 +200,24 @@ def filter_created_by(params, issue_filter, method, prefix=""):
     return issue_filter
 
 
+def filter_qa_engineer_id(params, issue_filter, method, prefix=""):
+    if method == "GET":
+        qa_engineer_ids = [item for item in params.get("qa_engineer_id").split(",") if item != "null"]
+        if "None" in qa_engineer_ids:
+            issue_filter[f"{prefix}qa_engineer_id__isnull"] = True
+        qa_engineer_ids = filter_valid_uuids(qa_engineer_ids)
+        if len(qa_engineer_ids) and "" not in qa_engineer_ids:
+            issue_filter[f"{prefix}qa_engineer_id__in"] = qa_engineer_ids
+    else:
+        if (
+            params.get("qa_engineer_id", None)
+            and len(params.get("qa_engineer_id"))
+            and params.get("qa_engineer_id") != "null"
+        ):
+            issue_filter[f"{prefix}qa_engineer_id__in"] = params.get("qa_engineer_id")
+    return issue_filter
+
+
 def filter_name(params, issue_filter, method, prefix=""):
     if params.get("name", "") != "":
         issue_filter[f"{prefix}name__icontains"] = params.get("name")
@@ -456,6 +474,7 @@ def issue_filters(query_params, method, prefix=""):
         "assignees": filter_assignees,
         "mentions": filter_mentions,
         "created_by": filter_created_by,
+        "qa_engineer_id": filter_qa_engineer_id,
         "logged_by": filter_logged_by,
         "name": filter_name,
         "created_at": filter_created_at,

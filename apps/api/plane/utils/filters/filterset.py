@@ -153,6 +153,8 @@ class IssueFilterSet(BaseFilterSet):
     # Direct field lookups remain the same
     created_by_id = filters.UUIDFilter(field_name="created_by_id")
     created_by_id__in = UUIDInFilter(field_name="created_by_id", lookup_expr="in")
+    qa_engineer_id = filters.UUIDFilter(field_name="qa_engineer_id")
+    qa_engineer_id__in = UUIDInFilter(field_name="qa_engineer_id", lookup_expr="in")
 
     is_archived = filters.BooleanFilter(method="filter_is_archived")
 

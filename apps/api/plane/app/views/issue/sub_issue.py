@@ -258,6 +258,7 @@ class SubIssuesEndpoint(BaseAPIView):
 
         updated_sub_issues = (
             Issue.issue_objects.filter(id__in=sub_issue_ids)
+            .select_related("created_by__avatar_asset", "qa_engineer__avatar_asset")
             .annotate(state_group=F("state__group"))
             .annotate(**issue_relation_count_annotations())
         )

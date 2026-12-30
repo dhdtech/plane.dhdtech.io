@@ -173,6 +173,8 @@ export interface ReportFilters {
   dateBasis: DateBasis;
   statuses: StatusSelection;
   assignees: string[];
+  reporters: string[];
+  qaEngineers: string[];
   tags: string[];
   ticketTypes: string[];
   priorities: string[];
@@ -189,6 +191,8 @@ export function defaultReportFilters(): ReportFilters {
     dateBasis: "status_entry",
     statuses: "default",
     assignees: [],
+    reporters: [],
+    qaEngineers: [],
     tags: [],
     ticketTypes: [],
     priorities: [],
@@ -762,6 +766,32 @@ export function collectAccessibleAssigneeIds(dataset: ReportDataset | null): str
   return Array.from(ids);
 }
 
+export function collectAccessibleReporterIds(dataset: ReportDataset | null): string[] {
+  if (!dataset) return [];
+  const ids = new Set<string>();
+  for (const projectData of dataset.projects) {
+    for (const issue of projectData.core.issues) {
+      if (issue.archived_at) continue;
+      const id = issue.created_by ?? issue.created_by_detail?.id;
+      if (id) ids.add(id);
+    }
+  }
+  return Array.from(ids);
+}
+
+export function collectAccessibleQaEngineerIds(dataset: ReportDataset | null): string[] {
+  if (!dataset) return [];
+  const ids = new Set<string>();
+  for (const projectData of dataset.projects) {
+    for (const issue of projectData.core.issues) {
+      if (issue.archived_at) continue;
+      const id = issue.qa_engineer_id ?? issue.qa_engineer_detail?.id;
+      if (id) ids.add(id);
+    }
+  }
+  return Array.from(ids);
+}
+
 export function resolveSelectedStatusIds(filters: ReportFilters, options: StatusFilterOption[]): Set<string> {
   const defaultIds = defaultCompletedStatusIds(options);
   if (filters.statuses === "default") return new Set(defaultIds);
@@ -775,6 +805,8 @@ export function filtersAreDefaults(filters: ReportFilters): boolean {
     filters.dateBasis === "status_entry" &&
     filters.statuses === "default" &&
     filters.assignees.length === 0 &&
+    filters.reporters.length === 0 &&
+    filters.qaEngineers.length === 0 &&
     filters.tags.length === 0 &&
     filters.ticketTypes.length === 0 &&
     filters.priorities.length === 0
@@ -785,6 +817,8 @@ export function hasNarrowingFilters(filters: ReportFilters): boolean {
   return (
     Array.isArray(filters.statuses) ||
     filters.assignees.length > 0 ||
+    filters.reporters.length > 0 ||
+    filters.qaEngineers.length > 0 ||
     filters.tags.length > 0 ||
     filters.ticketTypes.length > 0 ||
     filters.priorities.length > 0
@@ -861,6 +895,8 @@ export function qualifyReportItems(
     (option) => selectedStatusIds.has(option.id) && option.group === "completed"
   );
   const assigneeFilter = new Set(filters.assignees);
+  const reporterFilter = new Set(filters.reporters);
+  const qaEngineerFilter = new Set(filters.qaEngineers);
   const tagFilter = new Set(filters.tags);
   const ticketTypeFilter = new Set(filters.ticketTypes);
   const priorityFilter = new Set(filters.priorities.map((value) => value.toLowerCase()));
@@ -880,6 +916,14 @@ export function qualifyReportItems(
       if (assigneeFilter.size > 0) {
         const ids = issue.assignee_ids ?? [];
         if (!ids.some((id) => assigneeFilter.has(id))) continue;
+      }
+      if (reporterFilter.size > 0) {
+        const reporterId = issue.created_by ?? issue.created_by_detail?.id;
+        if (!reporterId || !reporterFilter.has(reporterId)) continue;
+      }
+      if (qaEngineerFilter.size > 0) {
+        const qaId = issue.qa_engineer_id ?? issue.qa_engineer_detail?.id;
+        if (!qaId || !qaEngineerFilter.has(qaId)) continue;
       }
       if (tagFilter.size > 0) {
         const ids = issue.label_ids ?? [];
@@ -1521,6 +1565,16 @@ export function parseReportQuery(pathOrQuery: string): ParsedReportQuery {
     hadFilterValues = true;
     filters.assignees = assigneesRaw;
   }
+  const reportersRaw = parseListValue(params, ["reporters", "reporter", "created_by"]);
+  if (reportersRaw) {
+    hadFilterValues = true;
+    filters.reporters = reportersRaw;
+  }
+  const qaEngineersRaw = parseListValue(params, ["qa_engineers", "qa_engineer", "qa"]);
+  if (qaEngineersRaw) {
+    hadFilterValues = true;
+    filters.qaEngineers = qaEngineersRaw;
+  }
   const tagsRaw = parseListValue(params, ["tags", "tag"]);
   if (tagsRaw) {
     hadFilterValues = true;
@@ -1596,6 +1650,8 @@ export function serializeReportQuery(filters: ReportFilters): string {
   if (filters.statuses === "all") params.set("statuses", "all");
   else if (Array.isArray(filters.statuses)) params.set("statuses", filters.statuses.join(","));
   if (filters.assignees.length) params.set("assignees", filters.assignees.join(","));
+  if (filters.reporters.length) params.set("reporters", filters.reporters.join(","));
+  if (filters.qaEngineers.length) params.set("qa_engineers", filters.qaEngineers.join(","));
   if (filters.tags.length) params.set("tags", filters.tags.join(","));
   if (filters.ticketTypes.length) params.set("work_item_types", filters.ticketTypes.join(","));
   if (filters.priorities.length) params.set("priority", filters.priorities.join(","));

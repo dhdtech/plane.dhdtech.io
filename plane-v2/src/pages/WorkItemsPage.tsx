@@ -207,6 +207,8 @@ function parseAddressState(address: string) {
     priorityFilter: params.get("priority") ?? "all",
     statusFilter: params.get("status") ?? "all",
     assigneeFilter: params.get("assignee") ?? "all",
+    reporterFilter: params.get("reporter") ?? "all",
+    qaEngineerFilter: params.get("qa") ?? params.get("qa_engineer") ?? "all",
     sortBy: validSort,
     sortDir: validDir,
     display,
@@ -250,6 +252,8 @@ export function WorkItemsPage() {
   const [priorityFilter, setPriorityFilter] = useState(initialAddress.priorityFilter);
   const [statusFilter, setStatusFilter] = useState(initialAddress.statusFilter);
   const [assigneeFilter, setAssigneeFilter] = useState(initialAddress.assigneeFilter);
+  const [reporterFilter, setReporterFilter] = useState(initialAddress.reporterFilter);
+  const [qaEngineerFilter, setQaEngineerFilter] = useState(initialAddress.qaEngineerFilter);
   const [createOpen, setCreateOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [savingMessage, setSavingMessage] = useState<string | null>(null);
@@ -302,6 +306,8 @@ export function WorkItemsPage() {
     if (priorityFilter !== "all") params.set("priority", priorityFilter);
     if (statusFilter !== "all") params.set("status", statusFilter);
     if (assigneeFilter !== "all") params.set("assignee", assigneeFilter);
+    if (reporterFilter !== "all") params.set("reporter", reporterFilter);
+    if (qaEngineerFilter !== "all") params.set("qa", qaEngineerFilter);
     if (sortBy !== "updated") params.set("sort", sortBy);
     if (sortDir !== "desc") params.set("dir", sortDir);
     const displayFlags: string[] = [];
@@ -315,7 +321,18 @@ export function WorkItemsPage() {
     const queryString = params.toString();
     const nextPath = `/app/projects/${project.id}/work-items${queryString ? `?${queryString}` : ""}`;
     rememberWorkItemsPath(project.id, nextPath);
-    const viewState = { view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display };
+    const viewState = {
+      view,
+      query,
+      priorityFilter,
+      statusFilter,
+      assigneeFilter,
+      reporterFilter,
+      qaEngineerFilter,
+      sortBy,
+      sortDir,
+      display,
+    };
     const matched = matchingSavedView(project.id, viewState);
     const usageKey = matched ? savedViewUsageKey(matched.id) : viewStateKey(viewState);
     const dedupeKey = `${project.id}:${usageKey}`;
@@ -327,7 +344,7 @@ export function WorkItemsPage() {
       statePathRef.current = nextPath;
       navigate(nextPath, { replace: true });
     }
-  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, sortBy, sortDir, display, navigate, isMobile]);
+  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, reporterFilter, qaEngineerFilter, sortBy, sortDir, display, navigate, isMobile]);
 
   useEffect(() => {
     if (!parseProjectRoute(path).isWorkItems) return;
@@ -338,6 +355,8 @@ export function WorkItemsPage() {
     setPriorityFilter(address.priorityFilter);
     setStatusFilter(address.statusFilter);
     setAssigneeFilter(address.assigneeFilter);
+    setReporterFilter(address.reporterFilter);
+    setQaEngineerFilter(address.qaEngineerFilter);
     setSortBy(address.sortBy);
     setSortDir(address.sortDir);
     setDisplay(address.display);
@@ -593,6 +612,38 @@ export function WorkItemsPage() {
     },
     [membersById]
   );
+  const issuePersonName = useCallback(
+    (
+      detail: PlaneIssue["created_by_detail"] | PlaneIssue["qa_engineer_detail"] | undefined,
+      fallbackId: string | null | undefined
+    ) => {
+      const fromDetail = detail
+        ? detail.display_name || `${detail.first_name ?? ""} ${detail.last_name ?? ""}`.trim() || detail.email || ""
+        : "";
+      if (fromDetail) return fromDetail;
+      if (fallbackId) return memberNameFor(fallbackId) || membersById[fallbackId]?.member.display_name || "";
+      return "";
+    },
+    [memberNameFor, membersById]
+  );
+  const reporterNameFor = useCallback(
+    (issue: PlaneIssue) =>
+      issuePersonName(issue.created_by_detail, issue.created_by ?? issue.created_by_detail?.id ?? null),
+    [issuePersonName]
+  );
+  const qaNameFor = useCallback(
+    (issue: PlaneIssue) =>
+      issuePersonName(issue.qa_engineer_detail, issue.qa_engineer_id ?? issue.qa_engineer_detail?.id ?? null),
+    [issuePersonName]
+  );
+  const reporterIdOf = useCallback(
+    (issue: PlaneIssue) => issue.created_by ?? issue.created_by_detail?.id ?? null,
+    []
+  );
+  const qaIdOf = useCallback(
+    (issue: PlaneIssue) => issue.qa_engineer_id ?? issue.qa_engineer_detail?.id ?? null,
+    []
+  );
   const estimateText = useCallback(
     (issue: PlaneIssue) => {
       const raw = issue.estimate_point;
@@ -630,9 +681,28 @@ export function WorkItemsPage() {
         if (priorityFilter !== "all" && (issue.priority ?? "none").toLowerCase() !== priorityFilter) return false;
         if (statusFilter !== "all" && issue.state_id !== statusFilter) return false;
         if (assigneeFilter !== "all" && !(issue.assignee_ids ?? []).includes(assigneeFilter)) return false;
+        if (reporterFilter !== "all") {
+          const reporterId = reporterIdOf(issue);
+          if (reporterFilter === "none" ? Boolean(reporterId) : reporterId !== reporterFilter) return false;
+        }
+        if (qaEngineerFilter !== "all") {
+          const qaId = qaIdOf(issue);
+          if (qaEngineerFilter === "none" ? Boolean(qaId) : qaId !== qaEngineerFilter) return false;
+        }
         return true;
       }),
-    [issues, query, priorityFilter, statusFilter, assigneeFilter, project]
+    [
+      issues,
+      query,
+      priorityFilter,
+      statusFilter,
+      assigneeFilter,
+      reporterFilter,
+      qaEngineerFilter,
+      project,
+      reporterIdOf,
+      qaIdOf,
+    ]
   );
 
   const sortedFiltered = useMemo(() => {
@@ -706,6 +776,21 @@ export function WorkItemsPage() {
       window.history.replaceState(Object.keys(rest).length ? rest : null, "");
     }
   }, []);
+
+  useEffect(() => {
+    const onLabelUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ projectId?: string; label?: PlaneLabel }>).detail;
+      if (!detail?.label || !project || detail.projectId !== project.id) return;
+      const nextLabel = detail.label;
+      setBundle((previous) => {
+        if (!previous) return previous;
+        if (previous.labels.some((entry) => entry.id === nextLabel.id)) return previous;
+        return { ...previous, labels: [...previous.labels, nextLabel] };
+      });
+    };
+    window.addEventListener("plane:project-labels-updated", onLabelUpdated);
+    return () => window.removeEventListener("plane:project-labels-updated", onLabelUpdated);
+  }, [project]);
 
   const toggleParent = (issueId: string) => {
     setExpandedParents((prev) => {
@@ -941,6 +1026,8 @@ export function WorkItemsPage() {
     setPriorityFilter("all");
     setStatusFilter("all");
     setAssigneeFilter("all");
+    setReporterFilter("all");
+    setQaEngineerFilter("all");
   };
 
   const resetView = () => {
@@ -966,6 +1053,8 @@ export function WorkItemsPage() {
       priorityFilter,
       statusFilter,
       assigneeFilter,
+      reporterFilter,
+      qaEngineerFilter,
       sortBy,
       sortDir,
       display,
@@ -992,6 +1081,8 @@ export function WorkItemsPage() {
     setPriorityFilter(entry.priorityFilter);
     setStatusFilter(entry.statusFilter);
     setAssigneeFilter(entry.assigneeFilter);
+    setReporterFilter(entry.reporterFilter ?? "all");
+    setQaEngineerFilter(entry.qaEngineerFilter ?? "all");
     setSortBy(entry.sortBy);
     setSortDir(entry.sortDir);
     setDisplay({ ...DEFAULT_DISPLAY, ...entry.display });
@@ -1060,14 +1151,27 @@ export function WorkItemsPage() {
     setNotice(failed ? `${message}: ${succeeded} updated, ${failed} failed.` : `${message}: ${succeeded} updated.`);
   };
 
-  const hasFilters = query !== "" || priorityFilter !== "all" || statusFilter !== "all" || assigneeFilter !== "all";
+  const hasFilters =
+    query !== "" ||
+    priorityFilter !== "all" ||
+    statusFilter !== "all" ||
+    assigneeFilter !== "all" ||
+    reporterFilter !== "all" ||
+    qaEngineerFilter !== "all";
   const activeFilterCount =
-    (priorityFilter !== "all" ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (assigneeFilter !== "all" ? 1 : 0);
+    (priorityFilter !== "all" ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (assigneeFilter !== "all" ? 1 : 0) +
+    (reporterFilter !== "all" ? 1 : 0) +
+    (qaEngineerFilter !== "all" ? 1 : 0);
   const clearMobileFilters = () => {
     setPriorityFilter("all");
     setStatusFilter("all");
     setAssigneeFilter("all");
+    setReporterFilter("all");
+    setQaEngineerFilter("all");
   };
+  const filterPersonLabel = (id: string) => (id === "none" ? "None" : memberNameFor(id) || membersById[id]?.member.display_name || id);
 
   if (previewState === "loading" || loading) {
     return (
@@ -1356,6 +1460,30 @@ export function WorkItemsPage() {
                   </button>
                 </span>
               ) : null}
+              {reporterFilter !== "all" ? (
+                <span className="filter-chip wi-mobile-chip">
+                  Reporter: {filterPersonLabel(reporterFilter)}
+                  <button
+                    type="button"
+                    aria-label="Remove reporter filter"
+                    onClick={() => setReporterFilter("all")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
+              {qaEngineerFilter !== "all" ? (
+                <span className="filter-chip wi-mobile-chip">
+                  QA Engineer: {filterPersonLabel(qaEngineerFilter)}
+                  <button
+                    type="button"
+                    aria-label="Remove QA Engineer filter"
+                    onClick={() => setQaEngineerFilter("all")}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </span>
+              ) : null}
               <button type="button" className="filter-chip wi-mobile-chip-clear" onClick={clearMobileFilters}>
                 Clear all
               </button>
@@ -1590,6 +1718,8 @@ export function WorkItemsPage() {
                               const childIssues = childMap.get(issue.id) ?? [];
                               const expanded = expandedMobileParents.has(issue.id);
                               const assignee = memberNameFor((issue.assignee_ids ?? [])[0]);
+                              const reporterName = reporterNameFor(issue);
+                              const qaName = qaNameFor(issue);
                               const estimate = display.showEstimate ? scoreDisplayFor(issue) : null;
                               return (
                                 <article key={issue.id} className="mobile-card">
@@ -1619,6 +1749,16 @@ export function WorkItemsPage() {
                                       {display.showAssignee && assignee ? (
                                         <span className="muted" style={{ fontSize: 11 }}>
                                           {assignee}
+                                        </span>
+                                      ) : null}
+                                      {reporterName ? (
+                                        <span className="muted" style={{ fontSize: 11 }}>
+                                          Reporter: {reporterName}
+                                        </span>
+                                      ) : null}
+                                      {qaName ? (
+                                        <span className="muted" style={{ fontSize: 11 }}>
+                                          QA: {qaName}
                                         </span>
                                       ) : null}
                                     </span>
@@ -1754,6 +1894,8 @@ export function WorkItemsPage() {
                     const expanded = expandedParents.has(issue.id);
                     const row = (item: PlaneIssue, className: string, onOpen: () => void) => {
                       const itemName = memberNameFor((item.assignee_ids ?? [])[0]);
+                      const reporterName = reporterNameFor(item);
+                      const qaName = qaNameFor(item);
                       return (
                         <button
                           type="button"
@@ -1785,7 +1927,24 @@ export function WorkItemsPage() {
                               {(item.label_ids ?? []).map((id) => labelMap.get(id) ?? "Unavailable label").join(", ")}
                             </span>
                           ) : null}
-                          {display.showAssignee && itemName ? <AvatarChip name={itemName} /> : null}
+                          {display.showAssignee && itemName ? (
+                            <span className="wi-person" title={`Assignee: ${itemName}`}>
+                              <span className="sr-only">Assignee: {itemName}</span>
+                              <AvatarChip name={itemName} />
+                            </span>
+                          ) : null}
+                          {reporterName ? (
+                            <span className="wi-person" title={`Reporter: ${reporterName}`}>
+                              <span className="sr-only">Reporter: {reporterName}</span>
+                              <AvatarChip name={reporterName} />
+                            </span>
+                          ) : null}
+                          {qaName ? (
+                            <span className="wi-person" title={`QA Engineer: ${qaName}`}>
+                              <span className="sr-only">QA Engineer: {qaName}</span>
+                              <AvatarChip name={qaName} />
+                            </span>
+                          ) : null}
                         </button>
                       );
                     };
@@ -1860,6 +2019,8 @@ export function WorkItemsPage() {
                 {display.showPriority ? <th>Priority</th> : null}
                 {display.showEstimate ? <th>Points</th> : null}
                 {display.showAssignee ? <th>Assignee</th> : null}
+                <th>Reporter</th>
+                <th>QA Engineer</th>
                 {display.showTargetDate ? <th>Target date</th> : null}
                 <th>Created</th>
               </tr>
@@ -1867,7 +2028,7 @@ export function WorkItemsPage() {
             <tbody>
               {sortedFiltered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ padding: 24, textAlign: "center" }}>
+                  <td colSpan={11} style={{ padding: 24, textAlign: "center" }}>
                     <span className="muted">No work items match these filters.</span>
                   </td>
                 </tr>
@@ -1875,6 +2036,8 @@ export function WorkItemsPage() {
                 sortedFiltered.map((issue) => {
                   const state = stateMap.get(issue.state_id);
                   const name = memberNameFor((issue.assignee_ids ?? [])[0]);
+                  const reporterName = reporterNameFor(issue);
+                  const qaName = qaNameFor(issue);
                   return (
                     <tr
                       key={issue.id}
@@ -1948,6 +2111,26 @@ export function WorkItemsPage() {
                           )}
                         </td>
                       ) : null}
+                      <td>
+                        {reporterName ? (
+                          <span className="row" style={{ gap: 6 }}>
+                            <AvatarChip name={reporterName} />
+                            <span style={{ fontSize: 12 }}>{reporterName}</span>
+                          </span>
+                        ) : (
+                          <span className="muted">None</span>
+                        )}
+                      </td>
+                      <td>
+                        {qaName ? (
+                          <span className="row" style={{ gap: 6 }}>
+                            <AvatarChip name={qaName} />
+                            <span style={{ fontSize: 12 }}>{qaName}</span>
+                          </span>
+                        ) : (
+                          <span className="muted">None</span>
+                        )}
+                      </td>
                       {display.showTargetDate ? (
                         <td className="mono" style={{ fontSize: 11 }}>
                           {issue.target_date ? issue.target_date.slice(0, 10) : "—"}
@@ -2153,6 +2336,84 @@ export function WorkItemsPage() {
                             className="wi-sheet-opt"
                             aria-pressed={assigneeFilter === entry.member.id}
                             onClick={() => setAssigneeFilter(entry.member.id)}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="wi-sheet-group">
+                    <div className="wi-sheet-group-label">Reporter</div>
+                    <div className="wi-sheet-opt-grid" role="group" aria-label="Reporter">
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={reporterFilter === "all"}
+                        onClick={() => setReporterFilter("all")}
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={reporterFilter === "none"}
+                        onClick={() => setReporterFilter("none")}
+                      >
+                        None
+                      </button>
+                      {assignees.map((entry) => {
+                        const name =
+                          entry.member.display_name ||
+                          `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
+                          entry.member.email ||
+                          entry.member.id;
+                        return (
+                          <button
+                            key={`reporter-${entry.member.id}`}
+                            type="button"
+                            className="wi-sheet-opt"
+                            aria-pressed={reporterFilter === entry.member.id}
+                            onClick={() => setReporterFilter(entry.member.id)}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <section className="wi-sheet-group">
+                    <div className="wi-sheet-group-label">QA Engineer</div>
+                    <div className="wi-sheet-opt-grid" role="group" aria-label="QA Engineer">
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={qaEngineerFilter === "all"}
+                        onClick={() => setQaEngineerFilter("all")}
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        className="wi-sheet-opt"
+                        aria-pressed={qaEngineerFilter === "none"}
+                        onClick={() => setQaEngineerFilter("none")}
+                      >
+                        None
+                      </button>
+                      {assignees.map((entry) => {
+                        const name =
+                          entry.member.display_name ||
+                          `${entry.member.first_name ?? ""} ${entry.member.last_name ?? ""}`.trim() ||
+                          entry.member.email ||
+                          entry.member.id;
+                        return (
+                          <button
+                            key={`qa-${entry.member.id}`}
+                            type="button"
+                            className="wi-sheet-opt"
+                            aria-pressed={qaEngineerFilter === entry.member.id}
+                            onClick={() => setQaEngineerFilter(entry.member.id)}
                           >
                             {name}
                           </button>

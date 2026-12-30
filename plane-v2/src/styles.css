@@ -2016,6 +2016,165 @@ textarea.field-input {
   font-size: 12px;
   padding: 0 6px;
 }
+.prop-value-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-body);
+  font: inherit;
+  font-size: 12px;
+  text-align: right;
+  cursor: pointer;
+}
+.prop-value-btn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-border-default);
+}
+.prop-value-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.prop-edit-caret {
+  flex: none;
+  color: var(--color-text-muted);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.prop-value-btn:hover .prop-edit-caret,
+.prop-value-btn:focus-visible .prop-edit-caret {
+  opacity: 0.65;
+}
+.prop-value-btn--labels {
+  flex-wrap: wrap;
+}
+.prop-label-chips {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.prop-user-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  text-align: right;
+}
+.prop-edit-control {
+  min-height: 30px;
+  max-width: 100%;
+}
+.prop-row--undo {
+  justify-content: flex-end;
+  min-height: 0;
+  padding: 2px 0;
+  border-bottom: 0;
+}
+.prop-edit-anchor {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-end;
+}
+.prop-label-picker {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 45;
+  display: flex;
+  width: min(260px, 78vw);
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-surface-raised);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+.prop-label-search {
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 7px;
+  background: var(--color-surface-default);
+  color: var(--color-text-body);
+  font: inherit;
+  font-size: 12px;
+}
+.prop-label-search:focus {
+  outline: 0;
+  border-color: var(--color-focus-ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-focus-ring) 18%, transparent);
+}
+.prop-label-options {
+  display: flex;
+  max-height: 220px;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.prop-label-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-body);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.prop-label-option:hover {
+  background: var(--color-surface-hover);
+}
+.prop-label-option[aria-selected="true"] {
+  color: var(--color-text-heading);
+  font-weight: 600;
+}
+.prop-label-dot {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border-radius: 50%;
+}
+.prop-label-name {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.prop-label-empty {
+  padding: 6px;
+  font-size: 11px;
+}
+.prop-label-create {
+  color: var(--color-brand-600);
+  font-weight: 600;
+}
+.prop-label-picker .field-error {
+  font-size: 11px;
+}
+.wi-person {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
 .comment-composer {
   display: flex;
   align-items: flex-start;

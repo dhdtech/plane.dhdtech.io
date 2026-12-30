@@ -20,6 +20,8 @@ export interface SavedWorkItemView {
   priorityFilter: string;
   statusFilter: string;
   assigneeFilter: string;
+  reporterFilter: string;
+  qaEngineerFilter: string;
   sortBy: SortField;
   sortDir: "asc" | "desc";
   display: DisplayOptions;
@@ -32,6 +34,8 @@ export interface WorkItemsViewState {
   priorityFilter: string;
   statusFilter: string;
   assigneeFilter: string;
+  reporterFilter: string;
+  qaEngineerFilter: string;
   sortBy: SortField;
   sortDir: "asc" | "desc";
   display: DisplayOptions;
@@ -107,6 +111,8 @@ export function viewStateKey(state: WorkItemsViewState): string {
     state.priorityFilter,
     state.statusFilter,
     state.assigneeFilter,
+    state.reporterFilter,
+    state.qaEngineerFilter,
     state.sortBy,
     state.sortDir,
     state.display,
@@ -126,6 +132,8 @@ export function savedViewToState(entry: SavedWorkItemView): WorkItemsViewState {
     priorityFilter: entry.priorityFilter ?? "all",
     statusFilter: entry.statusFilter ?? "all",
     assigneeFilter: entry.assigneeFilter ?? "all",
+    reporterFilter: entry.reporterFilter ?? "all",
+    qaEngineerFilter: entry.qaEngineerFilter ?? "all",
     sortBy: entry.sortBy ?? "updated",
     sortDir: entry.sortDir === "asc" ? "asc" : "desc",
     display: { ...DEFAULT_DISPLAY, ...entry.display },
@@ -150,6 +158,8 @@ export function sameViewState(a: WorkItemsViewState, b: WorkItemsViewState): boo
     a.priorityFilter === b.priorityFilter &&
     a.statusFilter === b.statusFilter &&
     a.assigneeFilter === b.assigneeFilter &&
+    a.reporterFilter === b.reporterFilter &&
+    a.qaEngineerFilter === b.qaEngineerFilter &&
     a.sortBy === b.sortBy &&
     a.sortDir === b.sortDir &&
     sameDisplay(a.display, b.display)
@@ -167,6 +177,8 @@ export function buildWorkItemsPath(projectId: string, state: WorkItemsViewState)
   if (state.priorityFilter !== "all") params.set("priority", state.priorityFilter);
   if (state.statusFilter !== "all") params.set("status", state.statusFilter);
   if (state.assigneeFilter !== "all") params.set("assignee", state.assigneeFilter);
+  if (state.reporterFilter !== "all") params.set("reporter", state.reporterFilter);
+  if (state.qaEngineerFilter !== "all") params.set("qa", state.qaEngineerFilter);
   if (state.sortBy !== "updated") params.set("sort", state.sortBy);
   if (state.sortDir !== "desc") params.set("dir", state.sortDir);
   const displayFlags: string[] = [];

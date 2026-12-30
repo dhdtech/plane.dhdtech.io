@@ -13,6 +13,15 @@ export interface PlaneUser {
   last_project_id?: string | null;
 }
 
+export interface PlaneIssueUserDetail {
+  id: string;
+  display_name?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  avatar_url?: string | null;
+}
+
 export interface PlaneWorkspace {
   id: string;
   name: string;
@@ -92,7 +101,10 @@ export interface PlaneIssue {
   created_at: string;
   updated_at: string;
   created_by?: string;
+  created_by_detail?: PlaneIssueUserDetail | null;
   updated_by?: string | null;
+  qa_engineer_id?: string | null;
+  qa_engineer_detail?: PlaneIssueUserDetail | null;
   description_html?: string;
   is_draft?: boolean;
   archived_at?: string | null;

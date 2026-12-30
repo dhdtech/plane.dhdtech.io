@@ -72,6 +72,7 @@ from plane.utils.exception_logger import log_exception
 from plane.utils.filters import ComplexFilterBackend, IssueFilterSet
 from plane.utils.global_paginator import paginate
 from plane.utils.grouper import (
+    attach_issue_user_details,
     normalize_issue_group_by,
     issue_group_values,
     issue_on_results,
@@ -132,9 +133,14 @@ class IssueListEndpoint(BaseAPIView):
 
         # Add select_related, prefetch_related if fields or expand is not None
         if self.fields or self.expand:
-            issue_queryset = issue_queryset.select_related("workspace", "project", "state", "parent").prefetch_related(
-                "assignees", "labels", "issue_module__module"
-            )
+            issue_queryset = issue_queryset.select_related(
+                "workspace",
+                "project",
+                "state",
+                "parent",
+                "created_by__avatar_asset",
+                "qa_engineer__avatar_asset",
+            ).prefetch_related("assignees", "labels", "issue_module__module")
 
         # Add annotations
         issue_queryset = (
@@ -204,6 +210,7 @@ class IssueListEndpoint(BaseAPIView):
                 "project_id",
                 "parent_id",
                 "type_id",
+                "qa_engineer_id",
                 "cycle_id",
                 "module_ids",
                 "label_ids",
@@ -224,6 +231,7 @@ class IssueListEndpoint(BaseAPIView):
             )
             datetime_fields = ["created_at", "updated_at"]
             issues = user_timezone_converter(issues, datetime_fields, request.user.user_timezone)
+            issues = attach_issue_user_details(issues)
         return Response(issues, status=status.HTTP_200_OK)
 
 
@@ -509,6 +517,7 @@ class IssueViewSet(BaseViewSet):
                     "project_id",
                     "parent_id",
                     "type_id",
+                    "qa_engineer_id",
                     "cycle_id",
                     "module_ids",
                     "label_ids",
@@ -531,6 +540,8 @@ class IssueViewSet(BaseViewSet):
             )
             datetime_fields = ["created_at", "updated_at"]
             issue = user_timezone_converter(issue, datetime_fields, request.user.user_timezone)
+            if issue:
+                issue = attach_issue_user_details([issue])[0]
             # Send the model activity
             model_activity.delay(
                 model_name="issue",
@@ -563,6 +574,7 @@ class IssueViewSet(BaseViewSet):
                 workspace__slug=self.kwargs.get("slug"),
                 pk=pk,
             )
+            .select_related("created_by__avatar_asset", "qa_engineer__avatar_asset")
             .annotate(cycle_id=Subquery(CycleIssue.objects.filter(issue=OuterRef("id")).values("cycle_id")[:1]))
             .annotate(
                 link_count=Subquery(
@@ -687,6 +699,7 @@ class IssueViewSet(BaseViewSet):
     def partial_update(self, request, slug, project_id, pk=None):
         queryset = self.get_queryset()
         queryset = self.apply_annotations(queryset)
+        queryset = queryset.select_related("created_by__avatar_asset", "qa_engineer__avatar_asset")
 
         skip_activity = request.data.pop("skip_activity", False)
         is_description_update = request.data.get("description_html") is not None
@@ -936,7 +949,7 @@ class IssuePaginatedViewSet(BaseViewSet):
         datetime_fields = ["created_at", "updated_at"]
         paginated_data = user_timezone_converter(paginated_data, datetime_fields, timezone)
 
-        return paginated_data
+        return attach_issue_user_details(paginated_data)
 
     @allow_permission([ROLE.ADMIN, ROLE.MEMBER, ROLE.GUEST])
     def list(self, request, slug, project_id):
@@ -960,6 +973,7 @@ class IssuePaginatedViewSet(BaseViewSet):
             "project_id",
             "parent_id",
             "type_id",
+            "qa_engineer_id",
             "cycle_id",
             "created_at",
             "updated_at",
@@ -1164,9 +1178,9 @@ class IssueDetailEndpoint(BaseAPIView):
             order_by=order_by_param,
             queryset=issue,
             total_count_queryset=total_issue_queryset,
-            on_results=lambda issue: IssueListDetailSerializer(
-                issue, many=True, fields=self.fields, expand=self.expand
-            ).data,
+            on_results=lambda issue: attach_issue_user_details(
+                IssueListDetailSerializer(issue, many=True, fields=self.fields, expand=self.expand).data
+            ),
         )
 
 
@@ -1313,6 +1327,7 @@ class IssueDetailIdentifierEndpoint(BaseAPIView):
             sequence_id=issue_identifier,
         )
         related = [field for field in ("workspace", "project", "state", "parent") if field in expand]
+        issue_queryset = issue_queryset.select_related("created_by__avatar_asset", "qa_engineer__avatar_asset")
         if related:
             issue_queryset = issue_queryset.select_related(*related)
         issue_queryset = (
