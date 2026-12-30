@@ -1,7 +1,7 @@
 /**
  * Kanban board component with drag-and-drop, keyboard moves and responsive lanes.
  */
-import { AlertOctagon, Ban, ChevronDown, ChevronRight, CircleDot, GitPullRequest, GripVertical, Loader, Move, Rows3 } from 'lucide-react';
+import { AlertOctagon, Ban, ChevronDown, ChevronRight, CircleDot, GitPullRequest, GripVertical, Layers, Loader, Move, Rows3 } from 'lucide-react';
 import { Avatar } from '../avatar/Avatar';
 import { Button } from '../button/Button';
 import {
@@ -58,6 +58,8 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   onCardOpen?: (card: BoardCard) => void;
   /** Pointer/focus hint so the page can prefetch the card's detail before it is opened. */
   onCardPrefetch?: (card: BoardCard) => void;
+  /** Inline score edit commit; resolving false leaves the parent's notice/rollback in charge. */
+  onCardScoreChange?: (cardId: string, value: string | null) => Promise<boolean | void> | boolean | void;
   onLaneToggle?: (payload: { columnId: string; collapsed: boolean }) => void;
   /** Swimlane sub-grouping (PLAN-02): bands drawn across columns; cards place by laneId. */
   swimlanes?: ReadonlyArray<{ id: string; label: string }>;
@@ -88,7 +90,7 @@ export interface KanbanBoardProps extends Omit<HTMLAttributes<HTMLElement>, 'id'
   /** Lazy rows per column: render at most this many, revealing the rest on demand. */
   lazyRows?: number;
   /** Nested sub-issue expansion data and callback. */
-  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean; leading?: ReactNode; estimate?: ReactNode }>;
+  subIssues?: ReadonlyArray<{ id: string; parentId: string; label: string; done?: boolean; leading?: ReactNode; estimate?: ReactNode; score?: string | null }>;
   onSubIssueToggle?: (payload: { cardId: string; expanded: boolean }) => void;
   /** Custom drag preview for a lifted card. */
   dragPreview?: (card: BoardCard) => Slot;
@@ -273,7 +275,7 @@ function CardList({ columnId, items, store, props, t, say, label, slotAt, slot, 
 export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function KanbanBoard(
   {
     id, columns, cards, lanes = [], keyboardMove = true, saving = false, error = null, status, label = null,
-    filterLabel = null, total = null, onMove, onCardOpen, onCardPrefetch, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
+    filterLabel = null, total = null, onMove, onCardOpen, onCardPrefetch, onCardScoreChange, onLaneToggle, swimlanes = [], quickAdd = false, fillHeight = false, ribbon = false,
     quickAddTypes, quickAddDefaultTypeId, onQuickAdd, deletable = false, onDelete, disabledGroups = [], dragAllowed = true, hasMore = false,
     onLoadMore, loadingMore = false, loadMoreError = null, onRetryLoadMore, lazyRows = 0, subIssues = [],
     onSubIssueToggle, dragPreview, className, ...rest
@@ -355,9 +357,28 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
   const [quickAt, setQuickAt] = useState<string | null>(null);
   const [quickLabel, setQuickLabel] = useState('');
   const [quickTypeId, setQuickTypeId] = useState<string>('');
+  const [scoreEditId, setScoreEditId] = useState<string | null>(null);
+  const [scoreDraft, setScoreDraft] = useState('');
+  const scoreInputRef = useRef<HTMLInputElement | null>(null);
+  const scoreCancelRef = useRef<string | null>(null);
+  const scoreEditIdRef = useRef<string | null>(null);
   const [confirmCard, setConfirmCard] = useState<string | null>(null);
   const [expandedSub, setExpandedSub] = useState<ReadonlySet<string>>(() => new Set());
   const [lazyShown, setLazyShown] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (scoreEditId === null) return;
+    const input = scoreInputRef.current;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }, [scoreEditId]);
+  useEffect(() => {
+    scoreEditIdRef.current = null;
+    setScoreEditId(null);
+    setScoreDraft('');
+    scoreCancelRef.current = null;
+  }, [id]);
   const say = useCallback((text: string) => {
     setAnnounce(text);
   }, []);
@@ -532,6 +553,129 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
     );
   };
 
+  useEffect(() => {
+    if (scoreEditId === null) return;
+    if (!mergedCards.some((entry) => entry.id === scoreEditId)) {
+      scoreEditIdRef.current = null;
+      setScoreEditId(null);
+      setScoreDraft('');
+    }
+  }, [mergedCards, scoreEditId]);
+
+  const beginScoreEdit = (c: BoardCard) => {
+    if (!c.scoreEditable) return;
+    scoreCancelRef.current = null;
+    scoreEditIdRef.current = c.id;
+    setScoreDraft(c.score ?? '');
+    setScoreEditId(c.id);
+  };
+  const cancelScoreEdit = (c: BoardCard) => {
+    if (scoreEditIdRef.current !== c.id) return;
+    scoreEditIdRef.current = null;
+    scoreCancelRef.current = c.id;
+    setScoreEditId(null);
+    setScoreDraft('');
+  };
+  const commitScoreEdit = (c: BoardCard, value?: string) => {
+    if (scoreEditIdRef.current !== c.id) return;
+    scoreEditIdRef.current = null;
+    const raw = (value ?? scoreDraft).trim();
+    setScoreEditId(null);
+    setScoreDraft('');
+    if (raw === (c.score ?? '')) return;
+    if (!onCardScoreChange) return;
+    try {
+      void Promise.resolve(onCardScoreChange(c.id, raw === '' ? null : raw)).catch(() => undefined);
+    } catch {
+      /* parent reports validation errors */
+    }
+  };
+  const scoreSlot = (c: BoardCard): ReactNode => {
+    if (c.score === undefined) return null;
+    if (scoreEditId === c.id) {
+      const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
+      return (
+        <span
+          className="ribbon-score-edit"
+          onClick={stop}
+          onPointerDown={stop}
+          onMouseDown={stop}
+          onKeyDown={stop}
+        >
+          <input
+            ref={scoreInputRef}
+            className="ribbon-score-input"
+            aria-label={`Score for ${c.label}`}
+            inputMode="decimal"
+            autoComplete="off"
+            autoFocus
+            value={scoreDraft}
+            onChange={(event) => setScoreDraft(event.target.value)}
+            onBlur={(event) => {
+              if (scoreCancelRef.current === c.id) {
+                scoreCancelRef.current = null;
+                return;
+              }
+              commitScoreEdit(c, event.currentTarget.value);
+            }}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitScoreEdit(c, event.currentTarget.value);
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelScoreEdit(c);
+              }
+            }}
+          />
+        </span>
+      );
+    }
+    if (c.scoreRollup) {
+      const rollupTitle = c.scoreTitle ?? 'Rollup of sub-issues';
+      return (
+        <span
+          className="ribbon-score-pill ribbon-score-pill--rollup"
+          title={rollupTitle}
+          role="img"
+          aria-label={`${c.score ?? '0'}, ${rollupTitle}`}
+        >
+          <Layers aria-hidden="true" data-icon />
+          <span>{c.score ?? '0'}</span>
+        </span>
+      );
+    }
+    if (!c.scoreEditable) {
+      return (
+        <span
+          className={`ribbon-score-pill${c.score === null || c.score === '' ? ' ribbon-score-pill--empty' : ''}`}
+          aria-label={c.score ?? 'No score'}
+        >
+          {c.score ?? '–'}
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        className={`ribbon-score-pill${c.score === null || c.score === '' ? ' ribbon-score-pill--empty' : ''}`}
+        aria-label={c.score === null || c.score === '' ? `Set score for ${c.label}` : c.score}
+        title={c.score === null || c.score === '' ? 'Set score' : `Score ${c.score}`}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          beginScoreEdit(c);
+        }}
+        onPointerDown={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        {c.score ?? '–'}
+      </button>
+    );
+  };
+
   const card = (c: BoardCard, col: BoardColumn, laneId: string | null): ReactNode => {
     const word = wordOf(col.state);
     const busy = saving && state.moved === c.id;
@@ -574,7 +718,15 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
               </span>
             ) : null}
             <span className="min-w-0 flex-1 truncate">{child.label}</span>
-            {child.estimate ? (
+            {child.score !== undefined ? (
+              <span
+                data-part="estimate"
+                className={`ribbon-score-pill${child.score === null || child.score === '' ? ' ribbon-score-pill--empty' : ''}`}
+                aria-label={child.score ?? 'No score'}
+              >
+                {child.score ?? '–'}
+              </span>
+            ) : child.estimate ? (
               <span data-part="estimate" className="shrink-0 whitespace-nowrap text-caption tabular-nums text-text-muted">
                 {child.estimate}
               </span>
@@ -606,6 +758,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           style={{ '--ribbon-accent': c.typeColor || 'var(--color-brand-500)' } as CSSProperties}
           className={[
             'ribbon-card', FOCUS,
+            c.scoreRollup ? 'ribbon-card--parent' : '',
             lifted ? 'ribbon-card--lifted' : '',
             state.focus === c.id ? 'ribbon-card--focused' : '',
             busy ? 'pointer-events-none' : '',
@@ -614,6 +767,7 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
           <div className="ribbon-card-line">
             {c.typeIcon ? <span className="ribbon-ico" aria-hidden="true">{c.typeIcon}</span> : null}
             <span className="ribbon-title">{c.label}</span>
+            {scoreSlot(c)}
           </div>
           <div className="ribbon-meta">
             {c.keyLabel ? <span className="ribbon-key">{c.keyLabel}</span> : null}
@@ -630,7 +784,6 @@ export const KanbanBoard = forwardRef<HTMLElement, KanbanBoardProps>(function Ka
             {c.overdue ? <span className="ribbon-pill">{t('overdue')}</span> : null}
             {c.blocked ? <span className="ribbon-pill">{t('blocked')}</span> : null}
             {busy ? <span className="ribbon-pill">{t('saving')}</span> : null}
-            {c.estimate ? <span className="ribbon-estimate">{c.estimate}</span> : null}
             {actorName && actorInitials ? (
               <span
                 className="ribbon-avatar"

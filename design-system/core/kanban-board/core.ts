@@ -19,6 +19,12 @@ export interface BoardCard {
   leading?: ReactNode; estimate?: ReactNode;
   typeColor?: string | null; typeIcon?: ReactNode; keyLabel?: string | null;
   prStatus?: 'open' | 'merged' | 'closed' | null; prLabel?: string | null;
+  /** Score pill text: a numeric value, an empty placeholder, or omitted to hide the pill. */
+  score?: string | null;
+  /** Parent rollup pill: brand-tinted with a stack glyph and never inline-editable. */
+  scoreRollup?: boolean;
+  scoreTitle?: string | null;
+  scoreEditable?: boolean;
 }
 export interface KBProps extends Host {
   id: string; columns: readonly BoardColumn[]; cards: readonly BoardCard[]; lanes: readonly { id: string; label: string }[];

@@ -49,6 +49,7 @@ import {
 import { usePlane } from "../app/workspace";
 import { getProjectIssuePrStatus, type GitHubIssuePrStatusEntry } from "../api/github";
 import {
+  createEstimatePoint,
   createIssue,
   getProjectCore,
   getProjectEstimates,
@@ -84,6 +85,31 @@ import {
 const GanttChart = lazy(() =>
   import("@ds/gantt-chart/GanttChart").then((module) => ({ default: module.GanttChart }))
 );
+
+function parseScoreNumber(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (value === null || value === undefined) return null;
+  const cleaned = String(value)
+    .replace(/\s*(?:pts|points?)\s*$/i, "")
+    .trim()
+    .replace(/,/g, "");
+  if (!cleaned) return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function formatScoreNumber(value: number): string {
+  if (Number.isInteger(value)) return String(value);
+  return String(Number(value.toFixed(2)));
+}
+
+function scoreLabelFromPointValue(value: string | number | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).replace(/\s*(?:pts|points?)\s*$/i, "").trim();
+  if (!raw) return null;
+  const numeric = parseScoreNumber(raw);
+  return numeric !== null ? formatScoreNumber(numeric) : raw;
+}
 
 const RIBBON_TYPE_COLORS: Record<string, string> = {
   bug: "#ef4444",
@@ -494,6 +520,69 @@ export function WorkItemsPage() {
     [estimates]
   );
   const estimatePointById = useMemo(() => new Map(estimatePoints.map((point) => [point.id, point])), [estimatePoints]);
+  const activeEstimate = useMemo(() => {
+    if (!estimates.length) return null;
+    return (
+      estimates.find((estimate) => estimate.id === project?.estimate) ??
+      estimates.find((estimate) => estimate.last_used) ??
+      estimates[0] ??
+      null
+    );
+  }, [estimates, project?.estimate]);
+  const scoreDisplayFor = useCallback(
+    (issue: PlaneIssue): string | null => {
+      const raw = issue.estimate_point;
+      if (raw === null || raw === undefined || raw === "") return null;
+      if (typeof raw === "number") return Number.isFinite(raw) ? formatScoreNumber(raw) : null;
+      const point = estimatePointById.get(raw);
+      if (point) return scoreLabelFromPointValue(point.value);
+      const numeric = parseScoreNumber(raw);
+      if (numeric !== null) return formatScoreNumber(numeric);
+      const trimmed = raw.trim();
+      if (!trimmed || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) {
+        return null;
+      }
+      return trimmed;
+    },
+    [estimatePointById]
+  );
+  const scoreNumericFor = useCallback(
+    (issue: PlaneIssue): number | null => {
+      const raw = issue.estimate_point;
+      if (raw === null || raw === undefined || raw === "") return null;
+      if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+      const point = estimatePointById.get(raw);
+      if (point) return parseScoreNumber(point.value);
+      return parseScoreNumber(raw);
+    },
+    [estimatePointById]
+  );
+  const allChildrenByParent = useMemo(() => {
+    const map = new Map<string, PlaneIssue[]>();
+    for (const issue of issues) {
+      if (!issue.parent_id) continue;
+      const list = map.get(issue.parent_id);
+      if (list) list.push(issue);
+      else map.set(issue.parent_id, [issue]);
+    }
+    return map;
+  }, [issues]);
+  const scoreRollups = useMemo(() => {
+    const map = new Map<string, { value: string; count: number; title: string }>();
+    for (const [parentId, children] of allChildrenByParent) {
+      let total = 0;
+      for (const child of children) {
+        const value = scoreNumericFor(child);
+        if (value !== null) total += value;
+      }
+      map.set(parentId, {
+        value: formatScoreNumber(total),
+        count: children.length,
+        title: `Rollup of ${children.length} sub-issue${children.length === 1 ? "" : "s"}`,
+      });
+    }
+    return map;
+  }, [allChildrenByParent, scoreNumericFor]);
   const memberNameFor = useCallback(
     (memberId: string | undefined) => {
       if (!memberId) return "";
@@ -517,14 +606,6 @@ export function WorkItemsPage() {
       return trimmed !== "" && Number.isFinite(Number(trimmed)) ? `${trimmed} pts` : "No points";
     },
     [estimatePointById]
-  );
-  const boardEstimate = useCallback(
-    (issue: PlaneIssue) => {
-      if (!display.showEstimate) return undefined;
-      const text = estimateText(issue);
-      return text === "No points" ? undefined : text;
-    },
-    [display.showEstimate, estimateText]
   );
   const ticketIcon = (typeId: string | null | undefined, size = 14) => (
     <TicketTypeIcon typeId={typeId} ticketTypesById={ticketTypesById} size={size} />
@@ -713,6 +794,111 @@ export function WorkItemsPage() {
       setNotice(`Created ${issueKey(project, next)} — ${next.name}`);
     } catch (err) {
       setNotice(`Could not create work item: ${err instanceof Error ? err.message : "request failed"}`);
+    }
+  };
+
+  const updateIssueScore = async (issueId: string, rawValue: string | null): Promise<boolean> => {
+    if (!workspace || !project) return false;
+    const issue = issues.find((entry) => entry.id === issueId);
+    if (!issue) return false;
+    const keyLabel = issueKey(project, issue);
+    if ((allChildrenByParent.get(issueId) ?? []).length > 0) {
+      setNotice(`${keyLabel} score rolls up from its sub-issues.`);
+      return false;
+    }
+    const previous = issue.estimate_point ?? null;
+    const trimmed = rawValue === null ? "" : rawValue.trim();
+    const applyOptimistic = (next: string | number | null) => {
+      setIssues((prev) =>
+        prev.map((entry) => (entry.id === issueId ? { ...entry, estimate_point: next } : entry))
+      );
+    };
+    const rollback = () => {
+      setIssues((prev) =>
+        prev.map((entry) => (entry.id === issueId ? { ...entry, estimate_point: previous } : entry))
+      );
+    };
+    if (trimmed === "") {
+      applyOptimistic(null);
+      try {
+        await patchIssue(workspace.slug, project.id, issueId, { estimate_point: null });
+        invalidateProjectCache(project.id);
+        setNotice(`Score cleared for ${keyLabel}.`);
+        return true;
+      } catch (err) {
+        rollback();
+        setNotice(`Could not clear score: ${err instanceof Error ? err.message : "request failed"}`);
+        return false;
+      }
+    }
+    const numeric = parseScoreNumber(trimmed);
+    if (numeric === null || numeric < 0) {
+      setNotice(`Enter a non-negative number to score ${keyLabel}.`);
+      return false;
+    }
+    const numericText = formatScoreNumber(numeric);
+    const existingPoint =
+      activeEstimate?.points?.find((point) => parseScoreNumber(point.value) === numeric) ??
+      estimatePoints.find((point) => parseScoreNumber(point.value) === numeric) ??
+      null;
+    let pointId: string | null = existingPoint?.id ?? null;
+    if (!pointId) {
+      if (!activeEstimate) {
+        setNotice("Create a project estimate before scoring work items.");
+        return false;
+      }
+      applyOptimistic(numeric);
+      try {
+        const keys = (activeEstimate.points ?? []).map((point) => point.key ?? 0);
+        const nextKey = keys.length ? Math.max(...keys) + 1 : 1;
+        const created = await createEstimatePoint(workspace.slug, project.id, activeEstimate.id, {
+          key: nextKey,
+          value: numericText,
+        });
+        if (!created || created.id === undefined || created.id === null || String(created.id) === "") {
+          throw new Error("The estimate point was not created.");
+        }
+        const newPoint: PlaneEstimatePoint = {
+          ...created,
+          id: String(created.id),
+          key: created.key ?? nextKey,
+          value: created.value ?? numericText,
+          estimate: created.estimate ?? activeEstimate.id,
+          project_id: created.project_id ?? project.id,
+        };
+        pointId = newPoint.id;
+        setEstimates((prev) =>
+          prev.map((estimate) =>
+            estimate.id === activeEstimate.id
+              ? {
+                  ...estimate,
+                  points: [
+                    ...(estimate.points ?? []).filter((point) => point.id !== newPoint.id),
+                    newPoint,
+                  ],
+                }
+              : estimate
+          )
+        );
+        invalidateProjectCache(project.id);
+        applyOptimistic(newPoint.id);
+      } catch (err) {
+        rollback();
+        setNotice(`Could not create estimate point: ${err instanceof Error ? err.message : "request failed"}`);
+        return false;
+      }
+    } else {
+      applyOptimistic(pointId);
+    }
+    try {
+      await patchIssue(workspace.slug, project.id, issueId, { estimate_point: pointId });
+      invalidateProjectCache(project.id);
+      setNotice(`Score set to ${numericText} for ${keyLabel}.`);
+      return true;
+    } catch (err) {
+      rollback();
+      setNotice(`Could not update score: ${err instanceof Error ? err.message : "request failed"}`);
+      return false;
     }
   };
 
@@ -981,6 +1167,7 @@ export function WorkItemsPage() {
       : null;
     const pr = issuePrStatus[issue.id];
     const typeMeta = ribbonTypeMeta(issue.type_id, ticketTypesById);
+    const rollup = scoreRollups.get(issue.id);
     return {
       id: issue.id,
       label: issue.name,
@@ -991,7 +1178,14 @@ export function WorkItemsPage() {
       overdue: isOverdue(issue),
       blocked: false,
       leading: ticketIcon(issue.type_id, 16),
-      estimate: boardEstimate(issue),
+      ...(display.showEstimate
+        ? {
+            score: rollup ? rollup.value : scoreDisplayFor(issue),
+            scoreRollup: Boolean(rollup),
+            scoreTitle: rollup?.title ?? null,
+            scoreEditable: !rollup,
+          }
+        : {}),
       typeColor: typeMeta.color,
       typeIcon: typeMeta.icon,
       keyLabel: `${project.identifier}-${issue.sequence_id}`,
@@ -1008,7 +1202,7 @@ export function WorkItemsPage() {
       label: `${project.identifier}-${child.sequence_id} ${child.name}`,
       done: stateMap.get(child.state_id)?.group === "completed",
       leading: ticketIcon(child.type_id, 14),
-      estimate: boardEstimate(child),
+      ...(display.showEstimate ? { score: scoreDisplayFor(child) } : {}),
     }))
   );
 
@@ -1396,7 +1590,7 @@ export function WorkItemsPage() {
                               const childIssues = childMap.get(issue.id) ?? [];
                               const expanded = expandedMobileParents.has(issue.id);
                               const assignee = memberNameFor((issue.assignee_ids ?? [])[0]);
-                              const estimate = boardEstimate(issue);
+                              const estimate = display.showEstimate ? scoreDisplayFor(issue) : null;
                               return (
                                 <article key={issue.id} className="mobile-card">
                                   <button
@@ -1520,6 +1714,7 @@ export function WorkItemsPage() {
                 const issue = issues.find((i) => i.id === card.id);
                 prefetchIssue(issue);
               }}
+              onCardScoreChange={(cardId, value) => updateIssueScore(cardId, value)}
               onQuickAdd={(payload) => {
                 void quickAdd(payload);
               }}
