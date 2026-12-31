@@ -3,6 +3,7 @@ import { AppContext, useApp, type PreviewState } from "./app/context";
 import { getActiveProjectId } from "./app/activeProject";
 import {
   clearPendingShortPath,
+  deepWorkItemsInternalPath,
   navigate,
   prettyKeyFromPathname,
   prettyPathForInternalPath,
@@ -11,6 +12,7 @@ import {
   registerProjectEntryResolver,
   registerRouteProject,
   registerRouteProjects,
+  registerRouteWorkspaceSlug,
   rememberPendingShortPath,
   useHashPath,
   legacyAuthPathFor,
@@ -189,12 +191,29 @@ function currentPrettyKey(): PrettyKey | null {
   return prettyKeyFromPathname(window.location.pathname, window.location.search);
 }
 
-async function resolvePrettyTarget(slug: string, projects: PlaneProject[], key: PrettyKey): Promise<string> {
+async function resolvePrettyTarget(
+  slug: string,
+  projects: PlaneProject[],
+  key: PrettyKey,
+  lastProjectId?: string | null
+): Promise<string> {
+  if (key.deep && key.workspaceSlug && key.workspaceSlug.toLowerCase() !== slug.toLowerCase()) {
+    return "/app/home";
+  }
+  if (key.kind === "workspace") {
+    const project =
+      (lastProjectId ? projects.find((entry) => entry.id === lastProjectId) : null) ?? projects[0] ?? null;
+    return project ? deepWorkItemsInternalPath(project.id, null, key.search) : "/app/home";
+  }
   if (key.kind === "issue") {
     const dash = key.raw.lastIndexOf("-");
     const projectKey = key.raw.slice(0, dash);
     const sequence = key.raw.slice(dash + 1);
     const project = projects.find((entry) => entry.identifier.toLowerCase() === projectKey.toLowerCase());
+    if (key.deep) {
+      if (!project) return "/app/home";
+      return deepWorkItemsInternalPath(project.id, `${project.identifier}-${sequence}`, key.search);
+    }
     if (project) {
       return `/app/projects/${project.id}/issues/${encodeURIComponent(`${project.identifier}-${sequence}`)}`;
     }
@@ -215,6 +234,7 @@ async function resolvePrettyTarget(slug: string, projects: PlaneProject[], key: 
   }
   const project = projects.find((entry) => entry.identifier.toLowerCase() === key.raw.toLowerCase());
   if (!project) return "/app/home";
+  if (key.deep) return deepWorkItemsInternalPath(project.id, null, key.search);
   if (key.search) return `/app/projects/${project.id}/work-items${key.search}`;
   return mostViewedProjectPath(project.id);
 }
@@ -223,6 +243,7 @@ function AuthenticatedApp() {
   const path = useHashPath();
   const { sessionLoading, authenticated, user, workspace, projects } = usePlane();
   registerRouteProjects(projects);
+  registerRouteWorkspaceSlug(workspace?.slug ?? null);
   const [previewState, setPreviewState] = useState<PreviewState>("ready");
   const [createSignal, setCreateSignal] = useState(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -280,7 +301,7 @@ function AuthenticatedApp() {
     (async () => {
       let target = "/app/home";
       try {
-        target = await resolvePrettyTarget(workspace.slug, projects, pending);
+        target = await resolvePrettyTarget(workspace.slug, projects, pending, user?.last_project_id);
       } catch {
         target = "/app/home";
       }
@@ -300,7 +321,7 @@ function AuthenticatedApp() {
       cancelled = true;
       if (!completed) resolvingShortRef.current = false;
     };
-  }, [sessionLoading, authenticated, workspace, projects, path]);
+  }, [sessionLoading, authenticated, workspace, projects, user?.last_project_id, path]);
 
   useEffect(() => {
     const mapping = mapLegacyAnalyticsAddress(path);
@@ -314,6 +335,8 @@ function AuthenticatedApp() {
       return;
     }
     if (!isPublicRoute(path) && !authenticated) {
+      const pretty = prettyKeyFromPathname(window.location.pathname, window.location.search);
+      if (pretty) rememberPendingShortPath(pretty);
       navigate("/sign-in");
     }
   }, [sessionLoading, authenticated, path, user]);

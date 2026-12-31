@@ -16,8 +16,19 @@ export function legacyAuthPathFor(pathname: string): string | null {
 
 export interface PrettyKey {
   raw: string;
-  kind: "issue" | "project";
+  kind: "issue" | "project" | "workspace";
   search: string;
+  workspaceSlug?: string;
+  deep?: boolean;
+  trailingSlash?: boolean;
+}
+
+export interface DeepBrowseRoute {
+  workspaceSlug: string;
+  kind: "issue" | "project" | "workspace";
+  key: string;
+  search: string;
+  trailingSlash: boolean;
 }
 
 const RESERVED_PRETTY_SEGMENTS = new Set([
@@ -34,8 +45,50 @@ const ISSUE_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_]*-\d+$/;
 const PROJECT_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 const SEQUENCE_PATTERN = /^\d+$/;
 
+export function deepBrowseRouteFromPathname(pathname: string, search = ""): DeepBrowseRoute | null {
+  if (!pathname) return null;
+  const segments = pathname.split("/").filter((segment) => segment.length > 0);
+  if (segments.length < 2 || segments.length > 3 || segments[1].toLowerCase() !== "browse") return null;
+  let workspaceSlug: string;
+  let key = "";
+  try {
+    workspaceSlug = decodeURIComponent(segments[0]);
+    if (segments.length === 3) key = decodeURIComponent(segments[2]);
+  } catch {
+    return null;
+  }
+  if (!workspaceSlug || workspaceSlug.includes(".") || RESERVED_PRETTY_SEGMENTS.has(workspaceSlug.toLowerCase())) {
+    return null;
+  }
+  const normalizedSearch = search && search.startsWith("?") ? search : "";
+  const trailingSlash = pathname.endsWith("/");
+  if (segments.length === 2) {
+    return { workspaceSlug, kind: "workspace", key: "", search: normalizedSearch, trailingSlash };
+  }
+  if (!key || key.includes(".")) return null;
+  if (ISSUE_KEY_PATTERN.test(key)) {
+    return { workspaceSlug, kind: "issue", key, search: normalizedSearch, trailingSlash };
+  }
+  if (PROJECT_KEY_PATTERN.test(key)) {
+    return { workspaceSlug, kind: "project", key, search: normalizedSearch, trailingSlash };
+  }
+  return null;
+}
+
 export function prettyKeyFromPathname(pathname: string, search = ""): PrettyKey | null {
   if (!pathname) return null;
+  const normalizedSearch = search && search.startsWith("?") ? search : "";
+  const deep = deepBrowseRouteFromPathname(pathname, search);
+  if (deep) {
+    return {
+      raw: deep.key,
+      kind: deep.kind,
+      search: normalizedSearch,
+      workspaceSlug: deep.workspaceSlug,
+      deep: true,
+      trailingSlash: deep.trailingSlash,
+    };
+  }
   const segments = pathname.split("/").filter((segment) => segment.length > 0);
   if (segments.length !== 1) return null;
   let raw: string;
@@ -46,7 +99,6 @@ export function prettyKeyFromPathname(pathname: string, search = ""): PrettyKey 
   }
   if (!raw || raw.includes(".")) return null;
   if (RESERVED_PRETTY_SEGMENTS.has(raw.toLowerCase())) return null;
-  const normalizedSearch = search && search.startsWith("?") ? search : "";
   if (ISSUE_KEY_PATTERN.test(raw)) return { raw, kind: "issue", search: normalizedSearch };
   if (PROJECT_KEY_PATTERN.test(raw)) return { raw, kind: "project", search: normalizedSearch };
   return null;
@@ -59,9 +111,35 @@ interface RouteProject {
 
 let routeProjects: RouteProject[] = [];
 let extraRouteProjects: RouteProject[] = [];
+let routeWorkspaceSlug: string | null = null;
 
 export function registerRouteProjects(projects: readonly RouteProject[]): void {
   routeProjects = projects.map((project) => ({ id: project.id, identifier: project.identifier }));
+}
+
+export function registerRouteWorkspaceSlug(slug: string | null): void {
+  routeWorkspaceSlug = slug ? slug.trim() : null;
+}
+
+function workspaceSlugMatches(workspaceSlug: string | undefined): boolean {
+  if (!workspaceSlug) return true;
+  if (!routeWorkspaceSlug) return true;
+  return routeWorkspaceSlug.toLowerCase() === workspaceSlug.toLowerCase();
+}
+
+export function deepWorkItemsInternalPath(projectId: string, peekKey: string | null, search = ""): string {
+  const source = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const params = new URLSearchParams();
+  const requestedView = source.get("view");
+  if (peekKey) params.set("view", "board");
+  else if (requestedView) params.set("view", requestedView);
+  for (const [key, value] of source.entries()) {
+    if (key === "view" || key === "peek") continue;
+    params.append(key, value);
+  }
+  if (peekKey) params.set("peek", peekKey);
+  const qs = params.toString();
+  return `/app/projects/${projectId}/work-items${qs ? `?${qs}` : ""}`;
 }
 
 let projectEntryResolver: ((projectId: string) => string | null) | null = null;
@@ -100,16 +178,36 @@ function canonicalIssueKey(rawKey: string, project?: RouteProject): string | nul
 }
 
 function resolvePrettyInternalPath(pretty: PrettyKey): string | null {
+  if (pretty.deep && !workspaceSlugMatches(pretty.workspaceSlug)) return null;
+  if (pretty.kind === "workspace") {
+    return pretty.deep ? "/app/home" : null;
+  }
   if (pretty.kind === "issue") {
     const dash = pretty.raw.lastIndexOf("-");
     const project = findProjectByIdentifier(pretty.raw.slice(0, dash));
     const key = canonicalIssueKey(pretty.raw, project);
     if (!project || !key) return null;
+    if (pretty.deep) return deepWorkItemsInternalPath(project.id, key, pretty.search);
     return `/app/projects/${project.id}/issues/${encodeURIComponent(key)}`;
   }
   const project = findProjectByIdentifier(pretty.raw);
   if (!project) return null;
+  if (pretty.deep) return deepWorkItemsInternalPath(project.id, null, pretty.search);
   return `/app/projects/${project.id}/work-items${pretty.search}`;
+}
+
+function currentDeepBrowseRoute(): DeepBrowseRoute | null {
+  if (typeof window === "undefined" || !window.location) return null;
+  return deepBrowseRouteFromPathname(window.location.pathname, window.location.search);
+}
+
+function deepRouteMatchesProject(route: DeepBrowseRoute | null, project: RouteProject, workspaceSlug: string): boolean {
+  if (!route) return false;
+  if (route.workspaceSlug.toLowerCase() !== workspaceSlug.toLowerCase()) return false;
+  if (route.kind === "workspace") return true;
+  if (route.kind === "project") return route.key.toLowerCase() === project.identifier.toLowerCase();
+  const dash = route.key.lastIndexOf("-");
+  return dash > 0 && route.key.slice(0, dash).toLowerCase() === project.identifier.toLowerCase();
 }
 
 export function prettyPathForInternalPath(path: string): string | null {
@@ -121,6 +219,31 @@ export function prettyPathForInternalPath(path: string): string | null {
   if (route.isWorkItems && route.projectId) {
     const project = findProjectById(route.projectId);
     if (!project) return null;
+    const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+    const peekRaw = params.get("peek")?.trim() || null;
+    const currentDeep = currentDeepBrowseRoute();
+    const workspaceSlug = routeWorkspaceSlug ?? currentDeep?.workspaceSlug ?? null;
+    const prefix = peekRaw ? peekRaw.slice(0, peekRaw.lastIndexOf("-")) : "";
+    const peekValid = Boolean(
+      peekRaw && peekRaw.lastIndexOf("-") > 0 && prefix.toLowerCase() === project.identifier.toLowerCase()
+    );
+    const deepStyle = Boolean(
+      workspaceSlug &&
+        (peekValid ||
+          deepRouteMatchesProject(currentDeep, project, workspaceSlug))
+    );
+    if (deepStyle && workspaceSlug) {
+      const out = new URLSearchParams();
+      for (const [key, value] of params.entries()) {
+        if (key === "peek") continue;
+        if (key === "view" && value === "board") continue;
+        if (key === "display" && value === "priority,assignee,estimate,target") continue;
+        out.set(key, value);
+      }
+      const suffix = out.toString() ? `?${out.toString()}` : "";
+      const keySegment = peekValid && peekRaw ? canonicalIssueKey(peekRaw, project) ?? project.identifier : project.identifier;
+      return `/${encodeURIComponent(workspaceSlug)}/browse/${encodeURIComponent(keySegment)}/${suffix}`;
+    }
     return `/${encodeURIComponent(project.identifier)}${query}`;
   }
   if (route.isIssue && route.issueKeyValue) {
@@ -232,7 +355,14 @@ export function rememberPendingShortPath(pretty: PrettyKey): void {
   try {
     window.sessionStorage.setItem(
       PENDING_SHORT_PATH_KEY,
-      JSON.stringify({ raw: pretty.raw, kind: pretty.kind, search: pretty.search })
+      JSON.stringify({
+        raw: pretty.raw,
+        kind: pretty.kind,
+        search: pretty.search,
+        workspaceSlug: pretty.workspaceSlug,
+        deep: pretty.deep,
+        trailingSlash: pretty.trailingSlash,
+      })
     );
   } catch {
     /* storage unavailable */
@@ -243,9 +373,46 @@ export function readPendingShortPath(): PrettyKey | null {
   try {
     const stored = window.sessionStorage.getItem(PENDING_SHORT_PATH_KEY);
     if (!stored) return null;
-    const parsed = JSON.parse(stored) as { raw?: unknown; kind?: unknown; search?: unknown };
+    const parsed = JSON.parse(stored) as {
+      raw?: unknown;
+      kind?: unknown;
+      search?: unknown;
+      workspaceSlug?: unknown;
+      deep?: unknown;
+      trailingSlash?: unknown;
+    };
     if (typeof parsed?.raw !== "string") return null;
     const raw = parsed.raw;
+    const search = typeof parsed.search === "string" && parsed.search.startsWith("?") ? parsed.search : "";
+    const deep = parsed.deep === true;
+    const workspaceSlug =
+      typeof parsed.workspaceSlug === "string" && parsed.workspaceSlug.trim()
+        ? parsed.workspaceSlug.trim()
+        : undefined;
+    if (deep && workspaceSlug) {
+      const kind: PrettyKey["kind"] =
+        parsed.kind === "issue" || parsed.kind === "project" || parsed.kind === "workspace"
+          ? parsed.kind
+          : raw && ISSUE_KEY_PATTERN.test(raw)
+            ? "issue"
+            : raw && PROJECT_KEY_PATTERN.test(raw)
+              ? "project"
+              : "workspace";
+      if (kind === "workspace") {
+        if (raw) return null;
+      } else if (!raw || (!ISSUE_KEY_PATTERN.test(raw) && !PROJECT_KEY_PATTERN.test(raw))) {
+        return null;
+      }
+      if (raw.includes(".")) return null;
+      return {
+        raw: kind === "workspace" ? "" : raw,
+        kind,
+        search,
+        workspaceSlug,
+        deep: true,
+        trailingSlash: parsed.trailingSlash === true,
+      };
+    }
     if (!ISSUE_KEY_PATTERN.test(raw) && !PROJECT_KEY_PATTERN.test(raw)) return null;
     if (RESERVED_PRETTY_SEGMENTS.has(raw.toLowerCase()) || raw.includes(".")) return null;
     const kind: PrettyKey["kind"] =
@@ -254,11 +421,21 @@ export function readPendingShortPath(): PrettyKey | null {
         : ISSUE_KEY_PATTERN.test(raw)
           ? "issue"
           : "project";
-    const search = typeof parsed.search === "string" && parsed.search.startsWith("?") ? parsed.search : "";
     return { raw, kind, search };
   } catch {
     return null;
   }
+}
+
+export function prettyHrefForPendingKey(key: PrettyKey): string | null {
+  const slash = key.trailingSlash ? "/" : "";
+  if (key.deep && key.workspaceSlug) {
+    const base = `/${encodeURIComponent(key.workspaceSlug)}/browse`;
+    if (key.kind === "workspace") return `${base}${slash}${key.search}`;
+    return `${base}/${encodeURIComponent(key.raw)}${slash}${key.search}`;
+  }
+  if (key.kind === "workspace") return null;
+  return `/${encodeURIComponent(key.raw)}${key.search}`;
 }
 
 export function clearPendingShortPath(): void {

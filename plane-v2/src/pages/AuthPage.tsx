@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, Eye, EyeOff, Globe } from 'lucide-react';
 import { AnimatedBackgroundOrbit } from '@ds/animated-background/AnimatedBackgroundOrbit';
 import { useApp } from '../app/context';
+import { prettyHrefForPendingKey, readPendingShortPath } from '../app/router';
 import { usePlane } from '../app/workspace';
 import {
   completeMagicSignIn,
@@ -38,6 +39,11 @@ function initialMode(): Mode {
   if (pathname === '/accounts/forgot-password') return 'forgot';
   if (pathname === '/accounts/reset-password' || pathname === '/accounts/set-password') return 'reset';
   return 'signin';
+}
+
+function pendingReturnTarget(): string | null {
+  const pending = readPendingShortPath();
+  return pending ? prettyHrefForPendingKey(pending) : null;
 }
 
 function GoogleIcon() {
@@ -99,7 +105,8 @@ export function AuthPage() {
 
   const startSocial = (provider: string) => {
     clearMessages();
-    const query = nextPath ? `?next_path=${encodeURIComponent(nextPath)}` : '';
+    const returnPath = nextPath ?? pendingReturnTarget() ?? undefined;
+    const query = returnPath ? `?next_path=${encodeURIComponent(returnPath)}` : '';
     window.location.assign(`/auth/${provider}/${query}`);
   };
 
@@ -123,6 +130,11 @@ export function AuthPage() {
     setLoading(true);
     try {
       await signIn(email.trim(), password);
+      const returnTarget = pendingReturnTarget() ?? nextPath ?? null;
+      if (returnTarget) {
+        window.location.assign(returnTarget.startsWith('/') ? returnTarget : `/${returnTarget}`);
+        return;
+      }
       navigate('/app/home');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Incorrect email or password.');
@@ -160,7 +172,8 @@ export function AuthPage() {
     setLoading(true);
     try {
       await completeMagicSignIn(email.trim().toLowerCase(), code.trim(), nextPath);
-      window.location.assign('/#/app/home');
+      const returnTarget = pendingReturnTarget() ?? nextPath ?? '/#/app/home';
+      window.location.assign(returnTarget.startsWith('/') ? returnTarget : `/${returnTarget}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The code is invalid or has expired.');
       setLoading(false);

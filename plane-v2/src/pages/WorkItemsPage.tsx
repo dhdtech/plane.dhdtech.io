@@ -183,8 +183,12 @@ function parseAddressState(address: string) {
   const viewValue = params.get("view");
   const sortValue = params.get("sort");
   const dirValue = params.get("dir");
-  const fallbackView: ViewMode =
-    typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches ? "list" : "board";
+  const peekKey = params.get("peek")?.trim() || null;
+  const fallbackView: ViewMode = peekKey
+    ? "board"
+    : typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches
+      ? "list"
+      : "board";
   const validView = VIEWS.some((entry) => entry.id === viewValue) ? (viewValue as ViewMode) : fallbackView;
   const validSort = SORT_OPTIONS.some((entry) => entry.value === sortValue) ? (sortValue as SortField) : "updated";
   const validDir: "asc" | "desc" = dirValue === "asc" ? "asc" : "desc";
@@ -207,6 +211,7 @@ function parseAddressState(address: string) {
     priorityFilter: params.get("priority") ?? "all",
     statusFilter: params.get("status") ?? "all",
     assigneeFilter: params.get("assignee") ?? "all",
+    peekKey,
     reporterFilter: params.get("reporter") ?? "all",
     qaEngineerFilter: params.get("qa") ?? params.get("qa_engineer") ?? "all",
     sortBy: validSort,
@@ -286,10 +291,12 @@ export function WorkItemsPage() {
   const [mobileLane, setMobileLane] = useState(0);
   const [expandedMobileParents, setExpandedMobileParents] = useState<Set<string>>(() => new Set());
   const [peekKey, setPeekKey] = useState<string | null>(() => {
+    if (initialAddress.peekKey) return initialAddress.peekKey;
     if (typeof window === "undefined") return null;
     const state = window.history.state as { planePeekKey?: string } | null;
     return typeof state?.planePeekKey === "string" ? state.planePeekKey : null;
   });
+  const [peekInUrl, setPeekInUrl] = useState(() => initialAddress.peekKey !== null);
   const settingsProjectRef = useRef<string | null>(null);
   const lastUsageKeyRef = useRef<string | null>(null);
   const statePathRef = useRef(path);
@@ -301,7 +308,8 @@ export function WorkItemsPage() {
     if (statePathRef.current !== path) return;
     const params = new URLSearchParams();
     const defaultView: ViewMode = isMobile ? "list" : "board";
-    if (view !== defaultView) params.set("view", view);
+    if (peekInUrl) params.set("view", view);
+    else if (view !== defaultView) params.set("view", view);
     if (query) params.set("q", query);
     if (priorityFilter !== "all") params.set("priority", priorityFilter);
     if (statusFilter !== "all") params.set("status", statusFilter);
@@ -317,10 +325,18 @@ export function WorkItemsPage() {
     if (display.showTargetDate) displayFlags.push("target");
     if (display.showTags) displayFlags.push("labels");
     if (display.density === "compact") displayFlags.push("compact");
-    params.set("display", displayFlags.join(","));
+    const displayValue = displayFlags.join(",");
+    if (displayValue !== "priority,assignee,estimate,target") params.set("display", displayValue);
+    if (peekInUrl && peekKey) params.set("peek", peekKey);
     const queryString = params.toString();
     const nextPath = `/app/projects/${project.id}/work-items${queryString ? `?${queryString}` : ""}`;
-    rememberWorkItemsPath(project.id, nextPath);
+    const rememberParams = new URLSearchParams(params);
+    rememberParams.delete("peek");
+    const rememberQuery = rememberParams.toString();
+    rememberWorkItemsPath(
+      project.id,
+      `/app/projects/${project.id}/work-items${rememberQuery ? `?${rememberQuery}` : ""}`
+    );
     const viewState = {
       view,
       query,
@@ -344,7 +360,7 @@ export function WorkItemsPage() {
       statePathRef.current = nextPath;
       navigate(nextPath, { replace: true });
     }
-  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, reporterFilter, qaEngineerFilter, sortBy, sortDir, display, navigate, isMobile]);
+  }, [project, path, view, query, priorityFilter, statusFilter, assigneeFilter, reporterFilter, qaEngineerFilter, sortBy, sortDir, display, navigate, isMobile, peekInUrl, peekKey]);
 
   useEffect(() => {
     if (!parseProjectRoute(path).isWorkItems) return;
@@ -370,25 +386,46 @@ export function WorkItemsPage() {
       setMobileSheet(null);
     }
     const historyPeek = (window.history.state as { planePeekKey?: string } | null)?.planePeekKey;
-    setPeekKey(typeof historyPeek === "string" ? historyPeek : null);
+    if (address.peekKey) {
+      setPeekKey(address.peekKey);
+      setPeekInUrl(true);
+    } else {
+      setPeekKey(typeof historyPeek === "string" ? historyPeek : null);
+      setPeekInUrl(false);
+    }
     statePathRef.current = path;
   }, [path, projectId]);
 
   useEffect(() => {
     const syncPeekFromHistory = () => {
-      if (!parseProjectRoute(readPath()).isWorkItems) return;
+      const currentPath = readPath();
+      if (!parseProjectRoute(currentPath).isWorkItems) return;
+      const address = parseAddressState(currentPath);
       const state = window.history.state as Record<string, unknown> | null;
-      const nextPeek = typeof state?.planePeekKey === "string" ? state.planePeekKey : null;
+      const statePeek = typeof state?.planePeekKey === "string" ? state.planePeekKey : null;
+      const nextPeek = address.peekKey ?? statePeek;
       if (!nextPeek && state && ("planePeekKey" in state || "planeReturnTo" in state)) {
         const { planePeekKey: _peek, planeReturnTo: _returnTo, ...rest } = state;
         window.history.replaceState(Object.keys(rest).length ? rest : null, "");
       }
+      setPeekInUrl(address.peekKey !== null);
       setPeekKey(nextPeek);
     };
     syncPeekFromHistory();
     window.addEventListener("popstate", syncPeekFromHistory);
     return () => window.removeEventListener("popstate", syncPeekFromHistory);
   }, []);
+
+  useEffect(() => {
+    if (!workspace || !peekKey) return;
+    preloadIssueDetailPage();
+    prefetchIssueByKey(workspace.slug, peekKey);
+    if (!project) return;
+    const match = issues.find(
+      (issue) => issueKey(project, issue).toLowerCase() === peekKey.toLowerCase()
+    );
+    if (match) prefetchIssueRelated(workspace.slug, match.project_id, match.id);
+  }, [workspace, project, peekKey, issues]);
 
   const load = useCallback(async () => {
     if (!workspace || !project) {
@@ -766,6 +803,15 @@ export function WorkItemsPage() {
 
   const closePeek = useCallback(() => {
     const state = window.history.state as { planePeekKey?: string; planeReturnTo?: string } | null;
+    if (peekInUrl) {
+      setPeekKey(null);
+      setPeekInUrl(false);
+      if (state && ("planePeekKey" in state || "planeReturnTo" in state)) {
+        const { planePeekKey: _peek, planeReturnTo: _returnTo, ...rest } = state;
+        window.history.replaceState(Object.keys(rest).length ? rest : null, "");
+      }
+      return;
+    }
     setPeekKey(null);
     if (state?.planePeekKey && window.history.length > 1) {
       window.history.back();
@@ -775,7 +821,7 @@ export function WorkItemsPage() {
       const { planePeekKey: _peek, planeReturnTo: _returnTo, ...rest } = state;
       window.history.replaceState(Object.keys(rest).length ? rest : null, "");
     }
-  }, []);
+  }, [peekInUrl]);
 
   useEffect(() => {
     const onLabelUpdated = (event: Event) => {
@@ -801,35 +847,101 @@ export function WorkItemsPage() {
     });
   };
 
-  const moveCard = async (moved: { cardId: string; fromColumnId: string; toColumnId: string }) => {
+  const moveCard = async (moved: {
+    cardId: string;
+    fromColumnId: string;
+    toColumnId: string;
+    index: number;
+  }) => {
     if (!workspace || !project) return;
-    const issue = issues.find((i) => i.id === moved.cardId);
-    if (!issue || issue.state_id === moved.toColumnId) return;
+    const issue = issues.find((entry) => entry.id === moved.cardId);
+    if (!issue) return;
     const targetState = stateMap.get(moved.toColumnId);
-    const affectedIds = new Set([issue.id, ...issues.filter((i) => i.parent_id === issue.id).map((i) => i.id)]);
-    const previousStates = new Map(
-      issues
-        .filter((i) => affectedIds.has(i.id))
-        .map((i) => [i.id, { state_id: i.state_id, state__group: i.state__group }] as const)
+    const sameLane = issue.state_id === moved.toColumnId;
+    const targetCards = issues
+      .filter((entry) => entry.id !== issue.id && entry.state_id === moved.toColumnId)
+      .sort(
+        (a, b) =>
+          (a.sort_order ?? 0) - (b.sort_order ?? 0) || (a.sequence_id ?? 0) - (b.sequence_id ?? 0)
+      );
+    const safeIndex = Math.max(0, Math.min(moved.index, targetCards.length));
+    const orderedTarget = [
+      ...targetCards.slice(0, safeIndex),
+      issue,
+      ...targetCards.slice(safeIndex),
+    ];
+    const nextOrderById = new Map<string, number>();
+    orderedTarget.forEach((entry, index) => {
+      nextOrderById.set(entry.id, index * 1000);
+    });
+    const movedOrder = nextOrderById.get(issue.id) ?? safeIndex * 1000;
+    const changedSiblings = targetCards.filter(
+      (entry) => entry.sort_order !== nextOrderById.get(entry.id)
     );
+
+    type IssueSnapshot = Pick<PlaneIssue, "state_id" | "state__group" | "sort_order">;
+    type IssueUpdate = Partial<IssueSnapshot>;
+    const previous = new Map<string, IssueSnapshot>();
+    const optimistic = new Map<string, IssueUpdate>();
+    const record = (targetIssue: PlaneIssue, update: IssueUpdate) => {
+      if (!previous.has(targetIssue.id)) {
+        previous.set(targetIssue.id, {
+          state_id: targetIssue.state_id,
+          state__group: targetIssue.state__group,
+          sort_order: targetIssue.sort_order,
+        });
+      }
+      optimistic.set(targetIssue.id, { ...(optimistic.get(targetIssue.id) ?? {}), ...update });
+    };
+    record(issue, {
+      ...(sameLane ? {} : { state_id: moved.toColumnId, state__group: targetState?.group }),
+      sort_order: movedOrder,
+    });
+    for (const sibling of changedSiblings) {
+      record(sibling, { sort_order: nextOrderById.get(sibling.id) });
+    }
+    if (!sameLane) {
+      for (const child of issues.filter((entry) => entry.parent_id === issue.id)) {
+        record(child, { state_id: moved.toColumnId, state__group: targetState?.group });
+      }
+    }
+
     setIssues((prev) =>
-      prev.map((i) =>
-        affectedIds.has(i.id) ? { ...i, state_id: moved.toColumnId, state__group: targetState?.group } : i
-      )
+      prev.map((entry) => {
+        const update = optimistic.get(entry.id);
+        return update ? { ...entry, ...update } : entry;
+      })
     );
     setSavingMessage(`Updating ${issueKey(project, issue)}…`);
     try {
-      await patchIssue(workspace.slug, project.id, issue.id, { state_id: moved.toColumnId });
+      const requests: Array<Promise<void>> = [];
+      const movedPatch: Partial<PlaneIssue> = { sort_order: movedOrder };
+      if (!sameLane) movedPatch.state_id = moved.toColumnId;
+      requests.push(patchIssue(workspace.slug, project.id, issue.id, movedPatch));
+      for (const sibling of changedSiblings) {
+        requests.push(
+          patchIssue(workspace.slug, project.id, sibling.id, {
+            sort_order: nextOrderById.get(sibling.id),
+          })
+        );
+      }
+      await Promise.all(requests);
       invalidateProjectCache(project.id);
-      setNotice(`${issueKey(project, issue)} moved to ${targetState?.name ?? "new state"}`);
+      setNotice(
+        sameLane
+          ? `${issueKey(project, issue)} reordered`
+          : `${issueKey(project, issue)} moved to ${targetState?.name ?? "new state"}`
+      );
     } catch (err) {
       setIssues((prev) =>
-        prev.map((i) => {
-          const previous = previousStates.get(i.id);
-          return previous ? { ...i, ...previous } : i;
+        prev.map((entry) => {
+          const snapshot = previous.get(entry.id);
+          return snapshot ? { ...entry, ...snapshot } : entry;
         })
       );
-      setNotice(`Could not move ${issueKey(project, issue)}: ${err instanceof Error ? err.message : "request failed"}`);
+      setNotice(
+        `Could not move ${issueKey(project, issue)}: ${err instanceof Error ? err.message : "request failed"}`
+      );
     } finally {
       setSavingMessage(null);
     }
@@ -1795,6 +1907,7 @@ export function WorkItemsPage() {
                                             cardId: issue.id,
                                             fromColumnId: issue.state_id,
                                             toColumnId: target.id,
+                                            index: 0,
                                           });
                                       }}
                                     >
